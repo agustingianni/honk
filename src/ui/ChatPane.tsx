@@ -38,6 +38,7 @@ import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { hasText } from "./useSelectionCopy.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
+import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
@@ -131,8 +132,7 @@ const PROMPT_ARROW = ` ${glyphs.prompt} `;
  */
 export function typingText(nicks: readonly string[]): string {
   if (nicks.length === 1) return `${nicks[0]} is typing`;
-  if (nicks.length > 3) return `${nicks.length} people are typing`;
-  return `${nicks.slice(0, -1).join(", ")} and ${nicks.at(-1)} are typing`;
+  return nicks.length > 3 ? `${nicks.length} people are typing` : `${andList(nicks)} are typing`;
 }
 
 /** The longest line the input holds. Tab leaves out a match that would make it longer. */
@@ -1093,10 +1093,12 @@ export function ChatPane({
     ? `${server.name}/${title}`
     : title;
 
+  // The prompt and its arrow, before the text you type.
+  const promptWidth = cellWidth(promptLabel) + cellWidth(PROMPT_ARROW);
   // Who is typing, at the right end of the input row, while the text you type leaves
   // room for it: one cell for the cursor between them.
   const typingLabel = buffer?.typing?.length ? typingText(buffer.typing) : "";
-  const inputRoom = paneWidth - INPUT_BAR_PADDING - INPUT_BAR_PADDING_RIGHT - cellWidth(promptLabel) - cellWidth(PROMPT_ARROW);
+  const inputRoom = paneWidth - INPUT_BAR_PADDING - INPUT_BAR_PADDING_RIGHT - promptWidth;
   const typingShown = typingLabel !== "" && cellWidth(inputValue) + 1 + cellWidth(typingLabel) <= inputRoom;
 
   const handleInput = (val: string) => {
@@ -1310,8 +1312,7 @@ export function ChatPane({
           // Under the word being completed: after the prompt and the text before the word.
           left={
             INPUT_BAR_PADDING +
-            cellWidth(promptLabel) +
-            cellWidth(PROMPT_ARROW) +
+            promptWidth +
             cellWidth(wordAt(completion.typed, completion.cursor).before)
           }
           // Right above the input line: over the input bar's empty top row, if it has one.
@@ -1343,7 +1344,7 @@ export function ChatPane({
             line={inputValue}
             // The input row is under the bar's top padding, after the prompt.
             top={bar.paddingTop}
-            left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
+            left={INPUT_BAR_PADDING + promptWidth}
           />
         ) : null}
         <input

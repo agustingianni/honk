@@ -1816,7 +1816,7 @@ export class FakeIrcd {
           if (command === "PRIVMSG") this.reply(c, "403", `${target} :No such channel`);
           continue;
         }
-        if (ch.members.get(this.lower(c.nick!))?.client !== c || this.moderated.has(this.lower(target))) {
+        if (!this.mayPost(c, ch)) {
           if (command === "PRIVMSG") this.reply(c, "404", `${target} :Cannot send to channel`);
           continue;
         }
@@ -1832,6 +1832,11 @@ export class FakeIrcd {
     }
   }
 
+  /** True when `c` is in `ch` and the channel is not +m (see moderate). */
+  private mayPost(c: Client, ch: { name: string; members: Map<string, Member> }): boolean {
+    return ch.members.get(this.lower(c.nick!))?.client === c && !this.moderated.has(this.lower(ch.name));
+  }
+
   /**
    * A TAGMSG, as Ergo answers it: 401 for a nick that is not here, 403 or 404 for a
    * channel it can't go to, else an ACK. Each answer carries the TAGMSG's label. The
@@ -1843,9 +1848,7 @@ export class FakeIrcd {
     if (isChannel(target)) {
       const ch = this.channels.get(this.lower(target));
       if (!ch) return error("403", "No such channel");
-      if (ch.members.get(this.lower(c.nick!))?.client !== c || this.moderated.has(this.lower(target))) {
-        return error("404", "Cannot send to channel");
-      }
+      if (!this.mayPost(c, ch)) return error("404", "Cannot send to channel");
     } else if (!this.clientByNick(target) && !this.isFakeUser(target)) {
       return error("401", "No such nick/channel");
     }

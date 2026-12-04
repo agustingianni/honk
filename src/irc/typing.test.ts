@@ -10,21 +10,17 @@ function setup(options: { canSend?: boolean } = {}) {
   const server = testServer("lab");
   for (const name of ["#honk", "#rust", "alice"]) addBuffer(server, testBuffer(name));
   const sent: string[] = [];
-  const labels: string[] = [];
   const typing = new Typing(
     {
       server: () => server,
       canSend: () => options.canSend ?? true,
-      send: (_id, target, state, label) => {
-        sent.push(`${target} ${state}`);
-        labels.push(label);
-      },
+      send: (_id, target, state) => void sent.push(`${target} ${state}`),
       emit: () => {},
     },
     clock,
   );
   const shown = (name: string) => server.buffers[name]?.typing ?? [];
-  return { clock, server, sent, labels, typing, shown };
+  return { clock, server, sent, typing, shown };
 }
 
 test("an active notice shows the nick for 6 seconds", () => {
@@ -149,23 +145,10 @@ test("a lost connection drops a done that waits", () => {
   expect(sent).toEqual(["#honk active"]);
 });
 
-test("each notice has its own label, and only Typing's labels are its answers", () => {
-  const { clock, typing, labels } = setup();
-  typing.typed("lab", "#honk", "h");
-  clock.advance(3_000);
-  typing.typed("lab", "#honk", "he");
-  expect(new Set(labels).size).toBe(2);
-  expect(typing.answered("lab", labels[0]!, false)).toBe(true);
-  // An answer comes once.
-  expect(typing.answered("lab", labels[0]!, false)).toBe(false);
-  expect(typing.answered("lab", "h7", false)).toBe(false);
-  expect(typing.answered("other", labels[1]!, false)).toBe(false);
-});
-
 test("after a refusal, honk sends that target nothing until you send it a message", () => {
-  const { clock, typing, sent, labels } = setup();
+  const { clock, typing, sent } = setup();
   typing.typed("lab", "alice", "h");
-  typing.answered("lab", labels[0]!, true);
+  typing.refused("lab", "alice");
   clock.advance(3_000);
   typing.typed("lab", "alice", "he");
   typing.typed("lab", "alice", "");

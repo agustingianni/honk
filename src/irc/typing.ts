@@ -26,28 +26,19 @@ export function isTypingState(value: string | undefined): value is TypingState {
   return value === "active" || value === "paused" || value === "done";
 }
 
-/** True for an answer that refuses a command: an error numeric (4xx or 5xx), or FAIL. */
-export function isRefusal(command: string): boolean {
-  return command === "FAIL" || /^[45]\d\d$/.test(command);
-}
-
 /** What Typing needs from the manager. */
 export interface TypingHost {
   server(serverId: string): ServerState | undefined;
   /** False unless "sendTyping" is on and the server lets the tag through. */
   canSend(serverId: string): boolean;
-  /**
-   * Sends `@+typing=<state>;label=<label> TAGMSG <target>`. The server's answer comes
-   * back with the label, for `answered`.
-   */
-  send(serverId: string, target: string, state: TypingState, label: string): void;
+  /** Sends `@+typing=<state> TAGMSG <target>`. A refusal comes back as `refused`. */
+  send(serverId: string, target: string, state: TypingState): void;
   /** Tells React the state changed. */
   emit(): void;
 }
 
 /** One nick shown as typing, and the timer that ends it. */
 interface Shown {
-  readonly serverId: string;
   readonly buffer: string;
   /** Folded with the server's casemapping. */
   readonly nick: string;
@@ -66,17 +57,16 @@ interface Told {
   refused?: boolean;
 }
 
-/** The most notices that wait for the server's answer, on all servers together. */
-const MAX_WAITING_ANSWERS = 100;
+/** The typing on one server. */
+interface ServerTyping {
+  /** Each nick shown as typing, by Buffer and folded nick. */
+  readonly shown: Map<string, Shown>;
+  /** What honk told each target about your typing, by target. */
+  readonly told: Map<string, Told>;
+}
 
 export class Typing {
-  /** Each nick shown as typing, by server, Buffer and folded nick. */
-  private readonly shown = new Map<string, Shown>();
-  /** The targets honk sent a notice to, by server and target. */
-  private readonly told = new Map<string, Told>();
-  /** The notices that wait for the server's answer: the target, by server and label. */
-  private readonly waiting = new Map<string, string>();
-  private seq = 0;
+  private readonly servers = new Map<string, ServerTyping>();
 
   constructor(
     private readonly host: TypingHost,
@@ -86,35 +76,42 @@ export class Typing {
   /** A `+typing` notice from `nick` in Buffer `buffer` (its key). */
   received(serverId: string, buffer: string, nick: string, state: TypingState): void {
     if (state === "done") return this.stopped(serverId, buffer, nick);
-    const key = this.key(serverId, buffer, nick);
-    if (key === undefined) return;
-    this.clock.clearTimeout(this.shown.get(key)?.timer);
-    const timer = this.clock.setTimeout(() => this.end(key), state === "active" ? ACTIVE_FOR_MS : PAUSED_FOR_MS);
-    this.shown.set(key, { serverId, buffer, nick: this.fold(serverId, nick), timer });
+    const server = this.host.server(serverId);
+    if (!server?.buffers[buffer]) return;
+    const { shown } = this.of(serverId);
+    const folded = nameKey(nick, casemappingOf(server));
+    const key = `${buffer}\0${folded}`;
+    this.clock.clearTimeout(shown.get(key)?.timer);
+    const timer = this.clock.setTimeout(() => this.end(serverId, key), state === "active" ? ACTIVE_FOR_MS : PAUSED_FOR_MS);
+    shown.set(key, { buffer, nick: folded, timer });
     this.setShown(serverId, buffer, nick, true);
   }
 
   /** `nick` stopped typing in Buffer `buffer`: a done notice, or a message from them. */
   stopped(serverId: string, buffer: string, nick: string): void {
-    const key = this.key(serverId, buffer, nick);
-    if (key !== undefined) this.end(key);
+    if (this.someoneTypes(serverId)) this.end(serverId, `${buffer}\0${this.fold(serverId, nick)}`);
   }
 
-  /** `nick` left the server (QUIT): it types nowhere now. */
+  /** `nick` left the server (QUIT), or took a new nick: it types nowhere now. */
   quit(serverId: string, nick: string): void {
+    if (!this.someoneTypes(serverId)) return;
     const folded = this.fold(serverId, nick);
-    for (const [key, s] of this.shown) if (s.serverId === serverId && s.nick === folded) this.end(key);
+    for (const [key, s] of this.of(serverId).shown) if (s.nick === folded) this.end(serverId, key);
+  }
+
+  /** True when someone on the server shows as typing. Cheap: for every incoming line. */
+  someoneTypes(serverId: string): boolean {
+    return (this.servers.get(serverId)?.shown.size ?? 0) > 0;
   }
 
   /**
    * The input for `target` holds `text` now, after a change you made. Sends "active"
    * while there is text that is not a slash command (but /me, which sends a message
-   * too), at most every SEND_EVERY_MS, and
-   * "done" once when that text goes away without being sent.
+   * too), at most every SEND_EVERY_MS, and "done" once when that text goes away
+   * without being sent.
    */
   typed(serverId: string, target: string, text: string): void {
-    const key = `${serverId}\0${target}`;
-    const told = this.told.get(key);
+    const told = this.servers.get(serverId)?.told.get(target);
     if (told?.refused) return;
     const typing = text !== "" && (!text.startsWith("/") || /^\/me /i.test(text));
     if (!typing) {
@@ -127,53 +124,24 @@ export class Typing {
       }
       return;
     }
-    if (told?.doneTimer !== undefined) {
-      this.clock.clearTimeout(told.doneTimer);
-      told.doneTimer = undefined;
-    }
+    if (told) this.cancelDone(told);
     if (told && this.clock.now() - told.at < SEND_EVERY_MS) return;
     this.notify(serverId, target, "active");
   }
 
   /** You sent a message to `target`: it ends your typing there, with no "done". */
   sentMessage(serverId: string, target: string): void {
-    const told = this.told.get(`${serverId}\0${target}`);
-    if (!told) return;
-    this.clock.clearTimeout(told.doneTimer);
-    told.doneTimer = undefined;
-    told.active = false;
-    told.refused = false;
+    const told = this.servers.get(serverId)?.told.get(target);
+    if (told) this.quiet(told, false);
   }
 
   /**
-   * The server answered the line with `label`. True when it was one of honk's typing
-   * notices, which shows nothing: a refusal (`refused`), such as 401 for a nick that
-   * left or 404 in a +m channel, stops the notices to that target until you send it a
-   * message.
+   * The server refused a notice to `target`, such as 401 for a nick that left or 404
+   * in a +m channel: honk sends it no more until you send it a message.
    */
-  answered(serverId: string, label: string, refused: boolean): boolean {
-    const key = `${serverId}\0${label}`;
-    const target = this.waiting.get(key);
-    if (target === undefined) return false;
-    this.waiting.delete(key);
-    const told = this.told.get(`${serverId}\0${target}`);
-    if (refused && told) {
-      this.clock.clearTimeout(told.doneTimer);
-      told.doneTimer = undefined;
-      told.active = false;
-      told.refused = true;
-    }
-    return true;
-  }
-
-  /** Sends `state` to `target` when "sendTyping" is on and the server lets it through. */
-  private notify(serverId: string, target: string, state: "active" | "done"): void {
-    if (!this.host.canSend(serverId)) return;
-    this.told.set(`${serverId}\0${target}`, { at: this.clock.now(), active: state === "active" });
-    const label = `ty${++this.seq}`;
-    this.waiting.set(`${serverId}\0${label}`, target);
-    if (this.waiting.size > MAX_WAITING_ANSWERS) this.waiting.delete(this.waiting.keys().next().value!);
-    this.host.send(serverId, target, state, label);
+  refused(serverId: string, target: string): void {
+    const told = this.servers.get(serverId)?.told.get(target);
+    if (told) this.quiet(told, true);
   }
 
   /**
@@ -181,11 +149,8 @@ export class Typing {
    * renamed, merged or closed. A Buffer that took another's place starts empty too.
    */
   clearBuffer(serverId: string, buffer: string): void {
-    for (const [key, s] of this.shown) {
-      if (s.serverId !== serverId || s.buffer !== buffer) continue;
-      this.clock.clearTimeout(s.timer);
-      this.shown.delete(key);
-    }
+    const shown = this.servers.get(serverId)?.shown;
+    for (const [key, s] of shown ?? []) if (s.buffer === buffer) this.drop(serverId, key);
     const server = this.host.server(serverId);
     const buf = server?.buffers[buffer];
     if (!server || !buf?.typing?.length) return;
@@ -195,31 +160,56 @@ export class Typing {
 
   /** The connection to the server ended: nobody there is typing for honk any more. */
   reset(serverId: string): void {
-    for (const [key, s] of this.shown) if (s.serverId === serverId) this.end(key);
-    for (const [key, told] of this.told) {
-      if (!key.startsWith(`${serverId}\0`)) continue;
-      this.clock.clearTimeout(told.doneTimer);
-      this.told.delete(key);
-    }
-    for (const key of this.waiting.keys()) if (key.startsWith(`${serverId}\0`)) this.waiting.delete(key);
+    const typing = this.servers.get(serverId);
+    if (!typing) return;
+    for (const key of typing.shown.keys()) this.end(serverId, key);
+    for (const told of typing.told.values()) this.clock.clearTimeout(told.doneTimer);
+    this.servers.delete(serverId);
   }
 
-  private end(key: string): void {
-    const s = this.shown.get(key);
-    if (!s) return;
+  /** Sends `state` to `target` when "sendTyping" is on and the server lets it through. */
+  private notify(serverId: string, target: string, state: "active" | "done"): void {
+    if (!this.host.canSend(serverId)) return;
+    this.of(serverId).told.set(target, { at: this.clock.now(), active: state === "active" });
+    this.host.send(serverId, target, state);
+  }
+
+  /** Your typing to that target is over: no "done" waits, and with `refused`, no more notices. */
+  private quiet(told: Told, refused: boolean): void {
+    this.cancelDone(told);
+    told.active = false;
+    told.refused = refused;
+  }
+
+  private cancelDone(told: Told): void {
+    this.clock.clearTimeout(told.doneTimer);
+    told.doneTimer = undefined;
+  }
+
+  private of(serverId: string): ServerTyping {
+    let typing = this.servers.get(serverId);
+    if (!typing) this.servers.set(serverId, (typing = { shown: new Map(), told: new Map() }));
+    return typing;
+  }
+
+  /** Ends the nick shown under `key`, and takes it off the Buffer's typing list. */
+  private end(serverId: string, key: string): void {
+    const s = this.drop(serverId, key);
+    if (s) this.setShown(serverId, s.buffer, s.nick, false);
+  }
+
+  /** Forgets the nick shown under `key` and stops its timer. Returns what it held. */
+  private drop(serverId: string, key: string): Shown | undefined {
+    const shown = this.servers.get(serverId)?.shown;
+    const s = shown?.get(key);
+    if (!s) return undefined;
     this.clock.clearTimeout(s.timer);
-    this.shown.delete(key);
-    this.setShown(s.serverId, s.buffer, s.nick, false);
+    shown!.delete(key);
+    return s;
   }
 
   private fold(serverId: string, nick: string): string {
     return nameKey(nick, casemappingOf(this.host.server(serverId)));
-  }
-
-  /** The key in `shown` for `nick` in `buffer`. Undefined when the server is gone. */
-  private key(serverId: string, buffer: string, nick: string): string | undefined {
-    if (!this.host.server(serverId)) return undefined;
-    return `${serverId}\0${buffer}\0${this.fold(serverId, nick)}`;
   }
 
   /** Adds `nick` to the Buffer's typing list, or removes it, in any case. */

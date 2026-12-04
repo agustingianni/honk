@@ -76,7 +76,8 @@ import {
 } from "./history.ts";
 import { Membership, splitOf } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { Typing, isRefusal, isTypingState } from "./typing.ts";
+import { Typing, isTypingState } from "./typing.ts";
+import { ClientTagSender } from "./clientTags.ts";
 import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
@@ -632,6 +633,12 @@ export class IrcManager {
   });
   /** Who is typing in each Buffer, and your own typing notices. See typing.ts. */
   private readonly typing: Typing;
+  /** The "sendTyping" of the config: honk sends typing notices only when true. */
+  private readonly sendTyping: boolean;
+  /** Your client-only tags, such as typing notices, and the server's answers. See clientTags.ts. */
+  private readonly clientTags = new ClientTagSender(
+    (serverId, target, tags) => this.liveSession(serverId)?.send("TAGMSG", [target], { tags, lane: "background" }) ?? false,
+  );
   /** The channel list of each Server, from LIST, for the Channel list picker. See channelList.ts. */
   private readonly channelLists: ChannelLists;
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
@@ -660,7 +667,7 @@ export class IrcManager {
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
-    statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
+    statusmsg: (serverId) => this.statusmsgOf(serverId),
     isBot: (serverId, nick) => this.conns.get(serverId)?.users.isBot(nick) === true,
     isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
@@ -823,13 +830,13 @@ export class IrcManager {
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
     this.countBotUnread = options.countBotUnread ?? true;
-    const sendTyping = options.sendTyping === true;
+    this.sendTyping = options.sendTyping === true;
     this.typing = new Typing(
       {
         server: (serverId) => this.servers.get(serverId),
-        canSend: (serverId) => sendTyping && this.tagGoesThrough(serverId, "typing"),
-        send: (serverId, target, state, label) =>
-          void this.liveSession(serverId)?.send("TAGMSG", [target], { tags: { "+typing": state, label }, lane: "background" }),
+        canSend: (serverId) => this.sendTyping && this.tagGoesThrough(serverId, "typing"),
+        send: (serverId, target, state) =>
+          this.clientTags.send(serverId, target, { "+typing": state }, () => this.typing.refused(serverId, target)),
         emit: () => this.emit(),
       },
       systemClock,
@@ -2060,10 +2067,12 @@ export class IrcManager {
     if (this.logRecorder && !line.batch && line.timeFromServer) {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
-    // The server's answer to one of your typing notices, such as a 404 in a +m
-    // channel, shows nothing (Typing.answered).
-    const label = labelOf(msg.tags, line.batch);
-    if (label !== undefined && this.typing.answered(serverId, label, isRefusal(msg.command))) return;
+    // The server's answer to one of your client tags, such as a 404 for a typing notice
+    // in a +m channel, shows nothing (ClientTagSender.answered).
+    if (this.clientTags.waitsForAnswers) {
+      const label = labelOf(msg.tags, line.batch);
+      if (label !== undefined && this.clientTags.answered(label, msg.command)) return;
+    }
     // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
     if (msg.command === "REDACT") {
       if (!ev.history) this.redactions.redact(serverId, line);
@@ -2216,19 +2225,20 @@ export class IrcManager {
    *
    *   @+typing=active :alice!a@h TAGMSG #honk   -> Typing: "alice is typing" in #honk
    *
-   * Only for a Buffer that is open: a tag opens no DM. Not from your other clients,
-   * from an old line (a Bouncer's playback), or from someone you ignore.
+   * Only for a Buffer that is open: a tag opens no DM. Each tag decides which lines
+   * count: typing, only a live one from someone else that you don't ignore.
    */
   private onTagmsg(serverId: string, v: ViewOf<"tagmsg">, tags: ReadonlyMap<string, string>, fresh: boolean): void {
-    if (!fresh || this.hidingLine || this.same(serverId, v.from, this.servers.get(serverId)?.nick)) return;
     const buffer = this.senderBuffer(serverId, v.from, v.target);
     if (buffer === undefined) return;
+    const self = this.same(serverId, v.from, this.servers.get(serverId)?.nick);
     const typing = tags.get("+typing");
-    if (isTypingState(typing)) this.typing.received(serverId, buffer, v.from, typing);
+    if (isTypingState(typing) && fresh && !self && !this.hidingLine) this.typing.received(serverId, buffer, v.from, typing);
   }
 
   /** A message from `from` to `target` ends their typing there (typing.md). */
   private typingEnds(serverId: string, from: string, target: string): void {
+    if (!this.typing.someoneTypes(serverId)) return;
     const buffer = this.senderBuffer(serverId, from, target);
     if (buffer !== undefined) this.typing.stopped(serverId, buffer, from);
   }
@@ -2240,10 +2250,14 @@ export class IrcManager {
   private senderBuffer(serverId: string, from: string, target: string): string | undefined {
     const server = this.servers.get(serverId);
     if (!server || !from) return undefined;
-    const statusmsg = this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG;
-    const name = routeLine(target, "", from, false, statusmsg, server.chantypes).target;
+    const name = routeLine(target, "", from, false, this.statusmsgOf(serverId), server.chantypes).target;
     const key = this.bufferKey(serverId, name);
     return server.buffers[key] ? key : undefined;
+  }
+
+  /** The server's STATUSMSG, such as "@+": the prefixes of "@#honk". */
+  private statusmsgOf(serverId: string): string {
+    return this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG;
   }
 
   /**
@@ -2265,7 +2279,7 @@ export class IrcManager {
    * your typing notices there with "sendTyping": true. See Typing.typed.
    */
   typed(text: string): void {
-    if (!this.active) return;
+    if (!this.sendTyping || !this.active) return;
     const { serverId, buffer } = this.active;
     const kind = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind;
     if ((kind !== "channel" && kind !== "dm") || this.demo.has(serverId) || this.whyNotTalk(serverId, buffer)) return;
