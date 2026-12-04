@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { parseColor, type CapturedLine } from "@opentui/core";
 import { act } from "react";
@@ -9,12 +9,16 @@ import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { theme } from "../theme.ts";
 import type { ComponentProps } from "react";
-import { Omnibox } from "./Omnibox.tsx";
+import { Omnibox, SEARCH_PAUSE_MS } from "./Omnibox.tsx";
+import type { SearchQuery } from "../log/search.ts";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
 
 let destroy: (() => void) | undefined;
-afterEach(() => destroy?.());
+afterEach(() => {
+  destroy?.();
+  jest.useRealTimers();
+});
 
 /** A connected server "lab" with #rust, kicked or not. */
 function lab(kicked: boolean): ServerState {
@@ -280,4 +284,75 @@ test("on a short screen, the slash command list scrolls inside the box, and the 
   lines = await render();
   const counter = lines.join("\n").match(/(\d+) of (\d+)/);
   expect(counter?.[1]).toBe(counter?.[2]);
+});
+
+/**
+ * Search mode with a Log that records each search it runs, as its words or "from:<nick>".
+ * Each search finds one Line, which says what was searched; `opened` gets each hit
+ * opened, as "<id> <query>".
+ */
+async function openSearch(initialSearch: string) {
+  const searched: string[] = [];
+  const opened: string[] = [];
+  const logSearch = {
+    search: (q: SearchQuery) => {
+      const text = q.from ? `from:${q.from}` : q.words.map((w) => w.text).join(" ");
+      searched.push(text);
+      const hit = { id: searched.length, time: 0, serverId: "lab", network: "lab", buffer: "#rust", kind: "message", nick: "bob" };
+      return { hits: [{ ...hit, text: [{ text: `found ${text}`, hit: false }] }], more: false };
+    },
+    context: () => undefined,
+  };
+  const props = {
+    ...omniboxProps([lab(false)], [], []),
+    logSearch,
+    initialSearch,
+    onOpenHit: (id: number, query: string) => void opened.push(`${id} ${query}`),
+  };
+  const { renderer, mockInput } = await testRender(<Omnibox {...props} />, { width: 80, height: 30 });
+  destroy = () => act(() => renderer.destroy());
+  /** Types `text` a key at a time, `gapMs` apart, with time faked. */
+  const type = async (text: string, gapMs: number) => {
+    for (const key of text) {
+      await act(async () => mockInput.typeText(key));
+      await act(async () => jest.advanceTimersByTime(gapMs));
+    }
+  };
+  return { searched, opened, mockInput, type };
+}
+
+test("search waits until typing pauses, so each half-typed nick doesn't read the whole Log", async () => {
+  jest.useFakeTimers();
+  const { searched, type } = await openSearch("");
+  // A key every 100 ms: no pause yet.
+  await type("from:ogra_", 100);
+  expect(searched).toEqual([]);
+  await act(async () => jest.advanceTimersByTime(SEARCH_PAUSE_MS));
+  expect(searched).toEqual(["from:ogra_"]);
+  // Typing more after a search waits again, too.
+  await type(" grub", 100);
+  expect(searched).toEqual(["from:ogra_"]);
+});
+
+test("a query emptied and typed again quickly doesn't search the old query again", async () => {
+  jest.useFakeTimers();
+  const { searched, mockInput, type } = await openSearch("grub");
+  for (let i = 0; i < 4; i++) await act(async () => mockInput.pressBackspace());
+  await type("x", 10);
+  await act(async () => jest.advanceTimersByTime(SEARCH_PAUSE_MS));
+  expect(searched).toEqual(["grub", "x"]);
+});
+
+test("Enter before typing pauses opens the first hit of the query as typed", async () => {
+  jest.useFakeTimers();
+  const { searched, opened, mockInput, type } = await openSearch("grub");
+  await type("x", 10);
+  await act(async () => mockInput.pressEnter());
+  expect(searched).toEqual(["grub", "grubx"]);
+  expect(opened).toEqual(["2 grubx"]);
+});
+
+test("search opened with a query shows its results at once", async () => {
+  const { searched } = await openSearch("grub");
+  expect(searched).toEqual(["grub"]);
 });
