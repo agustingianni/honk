@@ -38,6 +38,24 @@ export class ChatInputRenderable extends InputRenderable {
     this.height = "auto";
     this.minHeight = 1;
     this.maxRows = options.maxRows ?? 1;
+    this.on("line-info-change", () => this.fitText());
+  }
+
+  /**
+   * After each change of the text: an empty input stays one row, and a text that fits
+   * again shows from its first row.
+   *
+   * A long placeholder would grow an empty input in a narrow pane, so only its first row
+   * shows. The editor keeps its scroll when the text gets shorter, so a text that needed
+   * 6 rows and now fits in 5 would show its last 4 and a blank row.
+   */
+  private fitText(): void {
+    this.maxHeight = this.plainText === "" ? 1 : this._maxRows;
+    if (this.scrollY > 0 && this.textRows <= this._maxRows) {
+      const { offsetX, width, height } = this.editorView.getViewport();
+      // Without false, it would move the cursor into the old viewport.
+      this.editorView.setViewport(offsetX, 0, width, height, false);
+    }
   }
 
   protected override defaultDimension(kind: "width" | "height") {
@@ -50,12 +68,12 @@ export class ChatInputRenderable extends InputRenderable {
 
   set maxRows(rows: number) {
     this._maxRows = rows;
-    this.maxHeight = rows;
+    this.fitText();
   }
 
-  /** The wrapped rows of the text. */
+  /** The wrapped rows of the text. An empty input has one, whatever its placeholder. */
   private get textRows(): number {
-    return Math.max(1, this.editorView.getTotalVirtualLineCount());
+    return this.plainText === "" ? 1 : Math.max(1, this.editorView.getTotalVirtualLineCount());
   }
 
   /**

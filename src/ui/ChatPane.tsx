@@ -798,13 +798,14 @@ export function ChatPane({
     }
 
     // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history. In a line
-    // you are typing that wraps, they first move the cursor a row, as zsh does: Up goes
-    // to history from the first row, Down from the last. A line from history wraps too,
-    // but they go on walking history until you change it.
+    // that wraps, they first move the cursor a row, as zsh does: Up goes to history from
+    // the first row, Down from the last. A line from history wraps too, but while the
+    // cursor is still at its end, where history put it, they go on walking history.
     const historyUp = (key.name === "up" && plain) || (key.ctrl && key.name === "p");
     const historyDown = (key.name === "down" && plain) || (key.ctrl && key.name === "n");
     const input = inputRef.current;
-    if ((historyUp || historyDown) && input && historyIdxRef.current === -1) {
+    const walking = historyIdxRef.current !== -1 && inputCursor(current) === current.length;
+    if ((historyUp || historyDown) && input && !walking) {
       if (historyUp && !input.onFirstRow) {
         input.moveCursorUp();
         return true;

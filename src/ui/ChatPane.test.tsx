@@ -2422,6 +2422,50 @@ describe("a long line in the input", () => {
     }
   });
 
+  test("a line that needed more than 5 rows shows from its start again once it fits", async () => {
+    const pane = await inputPane();
+    try {
+      // 5 full rows, then "end" alone on a 6th.
+      await pane.type(`${words(32)} end`);
+      expect(pane.rows()).toHaveLength(5);
+      expect(pane.rows().at(-1)).toBe("end");
+      for (let i = 0; i < 4; i++) await act(async () => pane.mockInput.pressBackspace());
+      await pane.renderOnce();
+      expect(pane.rows()[0]).toStartWith("w0 ");
+      expect(pane.rows().join(" ")).toBe(words(32));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("an empty input is one row, also when its placeholder is wider than the room", async () => {
+    const pane = await inputPane({ buffer: fullBuffer({ joinOnEnter: true }) });
+    try {
+      const screen = pane.screenRows();
+      const prompt = screen.findIndex((row) => row.includes(`test/#honk ${glyphs.prompt}`));
+      // The placeholder is cut at the end of the row, and the bar's empty bottom row follows.
+      expect(screen[prompt + 1]!.trim()).toBe("");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("in a long line from history, Up and Down move between rows once the cursor has moved", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(12));
+      await pane.press("RETURN");
+      await pane.press("ARROW_UP");
+      await act(async () => pane.mockInput.pressKey("a", { ctrl: true }));
+      await pane.press("ARROW_DOWN");
+      await pane.type("X");
+      expect(pane.rows()[1]).toContain("X");
+      expect(pane.rows()[0]).toBe("w0 w1 w2 w3 w4 w5 w6 w7");
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("a long line from history wraps, and Up goes on to the line before it", async () => {
     const pane = await inputPane();
     try {
