@@ -42,10 +42,15 @@ afterEach(async () => {
   await irc.stop();
 });
 
-/** Waits for a line the server sends now, so every line it sent before has arrived. */
+let settles = 0;
+/**
+ * Waits for a line the server sends now, so every line it sent before has arrived. Each
+ * call sends its own text: a text from an earlier call is already on screen.
+ */
 async function settle(): Promise<void> {
-  irc.say("alice", "#honk", "settled");
-  await until(() => texts("#honk").includes("settled"));
+  const text = `settled ${++settles}`;
+  irc.say("alice", "#honk", text);
+  await until(() => texts("#honk").includes(text));
 }
 
 test("/who lists the people of the channel you are in, with who is away", async () => {
