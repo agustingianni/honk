@@ -7,11 +7,11 @@ import { cellWidth, inputColors, truncate, useBarRows } from "./display.ts";
 import { clamp } from "./panelWidths.ts";
 import { glyphs } from "./glyphs.ts";
 import { highlightRuns, MatchLabel, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
+import type { Control } from "../settings.ts";
 import {
   choiceList,
-  isCheckbox,
+  controlOf,
   settingTitle,
-  isTyped,
   parseTyped,
   rowNote,
   settingsLines,
@@ -37,7 +37,7 @@ interface SettingsViewProps {
   /** False while the omnibox is open over it: then it takes no keys. */
   focused: boolean;
   onClose: () => void;
-  /** Enter, Left or Right on "theme": the theme picker, with each theme shown as you move to it. */
+  /** Enter, Left or Right on a picker, "theme": the theme picker, with each theme shown as you move to it. */
   onPickTheme: () => void;
 }
 
@@ -68,6 +68,15 @@ const DESCRIPTIONS = Object.fromEntries(
   Object.entries(SETTINGS).map(([key, setting]) => [key, (setting.schema().description as string | undefined) ?? ""]),
 ) as Record<SettingKey, string>;
 const description = (key: SettingKey) => DESCRIPTIONS[key];
+
+/** What Left, Right and Enter do in the key hint, for each kind of control. */
+const CHANGE_HINTS = {
+  checkbox: ["Enter or a click: toggle"],
+  list: ["Left/Right: change", "Enter: list"],
+  number: ["Left/Right: change", "Enter: edit"],
+  text: ["Left/Right: change", "Enter: edit"],
+  picker: ["Left/Right: change", "Enter: pick"],
+} satisfies Record<Control["kind"], string[]>;
 
 /**
  * The parts of a key hint that fit whole in `room` cells, from the first, with two spaces
@@ -140,8 +149,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   };
   const step = (dir: 1 | -1) => {
     if (!current || !loaded.file) return;
-    // 65 themes are too many to step through and save one by one: the picker shows each.
-    if (current === "theme") return onPickTheme();
+    if (controlOf(current).kind === "picker") return onPickTheme();
     const next = stepValue(current, valueInEffect(current, loaded.file[current]), dir);
     if (next) save(current, next.value as never);
   };
@@ -205,14 +213,24 @@ export function SettingsView({ manager, context, height, width, focused, onClose
         return true;
       case "return":
         if (!current || !loaded.file) return true;
-        if (currentList) {
-          // The cursor starts on the value in use, as in a dropdown.
-          setMode({ kind: "choose", key: current, at: Math.max(0, currentList.findIndex((c) => Bun.deepEquals(c.value, currentValue))) });
-          setMessage(undefined);
-        } else if (isTyped(current)) {
-          setMode({ kind: "edit", key: current, text: typedText(current, loaded.file[current]) });
-          setMessage(undefined);
-        } else step(1);
+        const control = controlOf(current);
+        switch (control.kind) {
+          case "list":
+            // The cursor starts on the value in use, as in a dropdown.
+            setMode({ kind: "choose", key: current, at: Math.max(0, control.choices.findIndex((c) => Bun.deepEquals(c.value, currentValue))) });
+            setMessage(undefined);
+            break;
+          case "number":
+          case "text":
+            setMode({ kind: "edit", key: current, text: typedText(current, loaded.file[current]) });
+            setMessage(undefined);
+            break;
+          case "checkbox":
+            step(1);
+            break;
+          case "picker":
+            onPickTheme();
+        }
         return true;
     }
     if (key.ctrl && key.name === "r") {
@@ -251,12 +269,8 @@ export function SettingsView({ manager, context, height, width, focused, onClose
           onInput: (text: string) => setMode((m) => (m.kind === "edit" ? { ...m, text } : m)),
         }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
-  const change =
-    current && isCheckbox(current)
-      ? ["Enter or a click: toggle"]
-      : ["Left/Right: change", `Enter: ${currentList ? "list" : current === "theme" ? "pick" : "edit"}`];
   const hints = {
-    browse: [...change, "Ctrl+R: default", "Esc: close"],
+    browse: [...(current ? CHANGE_HINTS[controlOf(current).kind] : []), "Ctrl+R: default", "Esc: close"],
     edit: ["Enter: save", "Esc: cancel"],
     choose: ["Up/Down: move", "Enter: choose", "Esc: back"],
   } satisfies Record<Mode["kind"], string[]>;
@@ -345,7 +359,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
             const value = loaded.file![key];
             const set = value !== undefined;
             // A plain on/off setting shows a box, as in VS Code: [x] or [ ].
-            const checkbox = isCheckbox(key);
+            const checkbox = controlOf(key).kind === "checkbox";
             const on = checkbox && valueInEffect(key, value) === true;
             return (
               <Clickable

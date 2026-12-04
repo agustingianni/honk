@@ -29,31 +29,44 @@ export interface Setting<T, D extends T | undefined = T | undefined> {
    * Throws a ConfigError that names the file and the key.
    */
   read(path: string, key: string, value: unknown): T | undefined;
-  /**
-   * The values it takes, in order, when they are a short list, each with what it does.
-   * The settings screen steps through them and lists them; the schema gives the help to
-   * the editor. A value undefined is the key left out.
-   */
-  choices?: readonly Choice[];
-  /** True for a plain on/off setting, false or true: the settings screen shows a checkbox. */
-  toggle?: true;
-  /** The whole numbers it takes, when it takes a range: the settings screen steps one at a time. */
-  range?: { min: number; max?: number };
+  /** How the settings screen edits it. */
+  control: Control;
 }
+
+/**
+ * How the settings screen edits a setting, the one thing it reads to decide:
+ *
+ *   checkbox  on or off                                                  "bell"
+ *   list      one of `choices`                                           "joinPart"
+ *   number    a number from `min` to `max`, or false with `orFalse`      "nickColumnMax", "lagThreshold"
+ *   text      text you type                                              "highlights"
+ *   picker    a theme from the theme picker                              "theme"
+ *
+ * A list's `choices` are its values in order, each with what it does; the schema gives
+ * the help to the editor too. A value undefined is the key left out.
+ */
+export type Control =
+  | { kind: "checkbox" }
+  | { kind: "list"; choices: readonly Choice[] }
+  | { kind: "number"; min: number; max?: number; orFalse?: true }
+  | { kind: "text" }
+  | { kind: "picker" };
 
 /**
  * A setting whose value passes `isValid`, else a ConfigError that says what it must be:
  *
- *   checked(..., isBoolean, "true or false") on "yes"
+ *   checked(control, ..., isBoolean, "true or false") on "yes"
  *     -> config.json: "bell" must be true or false, not "yes"
  */
 function checked<T, D extends T | undefined>(
+  control: Control,
   schema: () => Schema,
   def: D,
   isValid: (value: unknown) => value is T,
   mustBe: string,
 ): Setting<T, D> {
   return {
+    control,
     schema,
     default: def,
     read(path, key, value) {
@@ -70,8 +83,8 @@ const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
  * list of them instead of a checkbox, as "ascii" has for its third value, left out.
  */
 function trueOrFalse<D extends boolean | undefined>(def: D, description: string, choices?: readonly Choice<boolean | undefined>[]): Setting<boolean, D> {
-  if (!choices) return { ...checked(() => bool(description), def, isBoolean, "true or false"), toggle: true };
-  return { ...checked(() => choiceWithHelp(choices, description), def, isBoolean, "true or false"), choices };
+  const control: Control = choices ? { kind: "list", choices } : { kind: "checkbox" };
+  return checked(control, () => (choices ? choiceWithHelp(choices, description) : bool(description)), def, isBoolean, "true or false");
 }
 
 /**
@@ -81,7 +94,12 @@ function trueOrFalse<D extends boolean | undefined>(def: D, description: string,
  */
 function oneOf<T extends string, D extends T>(values: readonly T[], help: Readonly<Record<T, string>>, def: D, description: string): Setting<T, D> {
   const choices = withHelp(values, help);
-  return { schema: () => choiceWithHelp(choices, description), default: def, read: (path, key, value) => checkOneOf(path, key, values, value), choices };
+  return {
+    control: { kind: "list", choices },
+    schema: () => choiceWithHelp(choices, description),
+    default: def,
+    read: (path, key, value) => checkOneOf(path, key, values, value),
+  };
 }
 
 /** `mustBe` is the end of the error, "a whole number from 8 to 32" when left out. */
@@ -92,7 +110,7 @@ function wholeNumber<D extends number>(
 ): Setting<number, D> {
   const isValid = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= min && (max === undefined || (v as number) <= max);
   const schema = () => ({ type: "integer", minimum: min, ...(max === undefined ? {} : { maximum: max }), description });
-  return { ...checked(schema, def, isValid, mustBe), range: { min, max } };
+  return checked({ kind: "number", min, max }, schema, def, isValid, mustBe);
 }
 
 /** The fewest cells "nickColumnMax" takes. */
@@ -125,14 +143,16 @@ const TIMESTAMP_CHOICES: readonly Choice[] = TIME_FORMATS.map((f) => ({
 /** The settings, in the order honk.schema.json lists them. */
 export const SETTINGS = {
   notifications: {
+    control: { kind: "list", choices: NOTIFICATION_CHOICES },
     schema: () =>
       choiceWithHelp(NOTIFICATION_CHOICES, "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect."),
     default: true,
-    choices: NOTIFICATION_CHOICES,
     // Any value is kept: startup warns about one it does not know (parseNotificationSetting).
     read: (_path: string, _key: string, value: unknown) => value as boolean | string,
   },
   theme: {
+    // 65 themes are too many to step through and save one by one: the picker shows each.
+    control: { kind: "picker" },
     schema: () => ({
       anyOf: [{ enum: builtinThemes().map((t) => t.id) }, { type: "string" }],
       description: `The color theme, such as "nord". A theme file in ~/.config/honk/themes/ adds its own name. Default: "${DEFAULT_THEME_ID}".`,
@@ -180,16 +200,15 @@ export const SETTINGS = {
   ),
   // The schema names the formats, but any string passes: startup warns about one it
   // does not know and uses the default (selectTimeFormat).
-  timestamps: {
-    ...checked(
-      () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
-      DEFAULT_TIME_FORMAT,
-      (v): v is string => typeof v === "string",
-      `a format such as "${DEFAULT_TIME_FORMAT}"`,
-    ),
-    choices: TIMESTAMP_CHOICES,
-  },
+  timestamps: checked(
+    { kind: "list", choices: TIMESTAMP_CHOICES },
+    () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
+    DEFAULT_TIME_FORMAT,
+    (v): v is string => typeof v === "string",
+    `a format such as "${DEFAULT_TIME_FORMAT}"`,
+  ),
   highlights: {
+    control: { kind: "text" },
     schema: () => words('Words that make a channel line a mention on every server, like your nick does, such as ["honk", "deploy failed"].', nonBlank),
     default: [] as string[],
     read: (path: string, _key: string, value: unknown) => readHighlights(path, value),
@@ -206,6 +225,7 @@ export const SETTINGS = {
     'The time a CTCP TIME reply tells. "utc" when left out.',
   ),
   linkCommand: {
+    control: { kind: "text" },
     schema: () => ({
       anyOf: [command(), { const: false }],
       description: 'The command a clicked link opens with, such as ["/usr/bin/open", "-a", "Safari"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open.',
@@ -218,10 +238,9 @@ export const SETTINGS = {
     },
   },
   sendTyping: trueOrFalse(false, "Send typing notices to the channel or DM you type in. Off when left out."),
-  // The settings screen steps it in whole seconds, and from 0 to false: see stepValue.
-  lagThreshold: {
-    range: { min: 0 },
-    ...checked(
+  // The settings screen steps it in whole seconds, and from 0 to false (never).
+  lagThreshold: checked(
+    { kind: "number", min: 0, orFalse: true },
     () => ({
       anyOf: [{ type: "number", minimum: 0 }, { const: false }],
       description: `Show the lag in the status bar when it is above this many seconds. ${LAG_THRESHOLD_DEFAULT} when left out; 0 always; false never.`,
@@ -229,9 +248,9 @@ export const SETTINGS = {
     LAG_THRESHOLD_DEFAULT as number | false,
     (v): v is number | false => v === false || (typeof v === "number" && v >= 0),
     "a number of seconds, such as 1, or false",
-    ),
-  },
+  ),
   proxy: {
+    control: { kind: "text" },
     schema: () => proxy('A SOCKS5, HTTP or HTTPS proxy URL that every server without its own "proxy" connects through, such as "socks5h://127.0.0.1:9050" for Tor.'),
     default: undefined,
     read: (path: string, _key: string, value: unknown) => readProxy(path, value),

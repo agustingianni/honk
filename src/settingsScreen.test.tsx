@@ -134,3 +134,17 @@ test("Esc closes an open list first, then the screen", async () => {
   await app.screenUntil((x) => !x.includes("Search settings"));
   expect(file()).toEqual({ servers: [] });
 });
+
+test("the key hint says what Enter does for each kind of setting, and Enter on the theme opens the picker", async () => {
+  const { app, press } = await openSettings({ servers: [] });
+  // Theme, Density, Timestamps, Nick column max, Color names in text.
+  await app.screenUntil((s) => s.includes("Enter: pick"));
+  await press("down");
+  await app.screenUntil((s) => s.includes("Enter: list"));
+  await press("down", "down");
+  await app.screenUntil((s) => s.includes("Enter: edit"));
+  await press("down");
+  await app.screenUntil((s) => s.includes("Enter or a click: toggle"));
+  await press("up", "up", "up", "up", "enter");
+  await app.screenUntil((s) => s.includes("Color theme (Up/Down to preview"));
+});

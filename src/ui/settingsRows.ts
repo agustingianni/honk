@@ -6,7 +6,8 @@
 //   stepValue("joinPart", "all", 1)   -> "smart"          Right on the row
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
 
-import { SETTING_SCOPE, SETTINGS, type Setting, type SettingKey, type SettingValues } from "../settings.ts";
+import type { Choice } from "../schemaParts.ts";
+import { type Control, SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
 /** The screen's sections, in order. Each setting is in one; settingsRows.test.ts checks it. */
@@ -22,9 +23,12 @@ export interface SettingsContext {
   themes: readonly { id: string; name: string }[];
 }
 
+/** How the screen edits `key`, from the table: a checkbox, a list, a number, text or the theme picker. */
+export const controlOf = (key: SettingKey): Control => SETTINGS[key].control;
+
 /**
  * The values Enter offers in a list under the row, each with what it does, for a
- * setting with a few fixed values. undefined for the others: a toggle, a number, text.
+ * setting with a few fixed values. undefined for the others: a checkbox, a number, text.
  *
  *   choiceList("joinPart", ctx) -> [{ value: "all", label: "all", help: "every join, part and quit line" }, ...]
  */
@@ -32,25 +36,11 @@ export function choiceList(key: SettingKey, ctx: SettingsContext): { value: unkn
   return choicesOf(key)?.map(({ value, help }) => ({ value, label: shownValue(key, value, ctx), help }));
 }
 
-/**
- * True for a plain on/off setting: its row shows a checkbox, as in VS Code. "ascii" is
- * not one: it has a third value, auto.
- *
- *   isCheckbox("bell") -> true     isCheckbox("ascii") -> false
- */
-export function isCheckbox(key: SettingKey): boolean {
-  return (SETTINGS[key] as Setting<unknown>).toggle === true;
+/** The values of a list, with their help, from the table. undefined for the other controls. */
+function choicesOf(key: SettingKey): readonly Choice[] | undefined {
+  const control = controlOf(key);
+  return control.kind === "list" ? control.choices : undefined;
 }
-
-/** True for a setting you change by typing: Enter opens a field for it. */
-export function isTyped(key: SettingKey): boolean {
-  return key === "highlights" || key === "linkCommand" || key === "proxy" || rangeOf(key) !== undefined;
-}
-
-/** The values of a setting with a few values, with their help, from the table. undefined in the list is "left out". */
-const choicesOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).choices;
-/** The whole numbers Left and Right go through, from the table. */
-const rangeOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).range;
 
 /**
  * The value after one step of Left (-1) or Right (1), from the value in use. A list
@@ -61,22 +51,22 @@ const rangeOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).range;
  *   stepValue("lagThreshold", 0, -1)        -> false   (never)
  */
 export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1): { value: unknown } | undefined {
-  const list = isCheckbox(key) ? [false, true] : choicesOf(key)?.map((c) => c.value);
+  const control = controlOf(key);
+  const list = control.kind === "checkbox" ? [false, true] : choicesOf(key)?.map((c) => c.value);
   if (list) {
     const at = list.findIndex((v) => v === value);
     // A value not in the list, such as a time format of your own: the first or the last.
     if (at === -1) return { value: list[dir === 1 ? 0 : list.length - 1] };
     return { value: list[(at + dir + list.length) % list.length] };
   }
-  const range = rangeOf(key);
-  if (!range) return undefined;
-  if (key === "lagThreshold") {
-    if (value === false) return dir === 1 ? { value: 0 } : undefined;
-    if (value === 0 && dir === -1) return { value: false };
+  if (control.kind !== "number") return undefined;
+  if (control.orFalse) {
+    if (value === false) return dir === 1 ? { value: control.min } : undefined;
+    if (value === control.min && dir === -1) return { value: false };
   }
   // From 1.5, Right goes to 2 and Left to 1.
-  const n = typeof value === "number" ? (dir === 1 ? Math.floor(value) : Math.ceil(value)) : range.min;
-  const next = Math.max(range.min, Math.min(range.max ?? Infinity, n + dir));
+  const n = typeof value === "number" ? (dir === 1 ? Math.floor(value) : Math.ceil(value)) : control.min;
+  const next = Math.max(control.min, Math.min(control.max ?? Infinity, n + dir));
   return next === value ? undefined : { value: next };
 }
 
