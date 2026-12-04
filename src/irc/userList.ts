@@ -11,6 +11,9 @@
  *   366 goose #honk :End of /NAMES list.     -> #honk: alice (@), bob (+), carol
  *   :bob!b@h QUIT :bye                       -> #honk: alice (@), carol
  *
+ * A change heard while a NAMES reply is open is replayed on top of it at the 366, since
+ * the reply may be older (#543): a JOIN of dave before the 366 keeps dave in the list.
+ *
  * The order on screen: the highest mode first (in PREFIX order: ~ & @ % +), then the
  * nick without case, as the server folds it (#187).
  */
@@ -41,6 +44,20 @@ export function ranksOf(entry: NickEntry): string {
   return entry.ranks ?? entry.prefix;
 }
 
+/** Moves the value of `from` in `map`, if it has one, to `to`. */
+function moveKey<V>(map: Map<string, V>, from: string, to: string): void {
+  const value = map.get(from);
+  if (value === undefined) return;
+  map.delete(from);
+  map.set(to, value);
+}
+
+/** A change to a channel's users, kept while its NAMES reply is open. */
+type Change =
+  | { kind: "join" | "leave"; nick: string }
+  | { kind: "rename"; from: string; to: string }
+  | { kind: "mode"; args: readonly string[] };
+
 export class UserLists {
   /** Channel key -> its members by nick key. */
   private readonly channels = new Map<string, Map<string, Member>>();
@@ -48,6 +65,11 @@ export class UserLists {
   private readonly nicks = new Map<string, Set<string>>();
   /** NAMES replies (353) that wait for their 366, by channel key. */
   private readonly names = new Map<string, Map<string, Member>>();
+  /**
+   * The changes to each channel whose NAMES reply is open, in order, by channel key.
+   * The 366 replaces the list with the reply, then replays them (#543). See openNames.
+   */
+  private readonly kept = new Map<string, Change[]>();
   /** Channel keys whose sorted list must be made again. */
   private readonly dirty = new Set<string>();
   /** The sorted list of each channel, as last made. */
@@ -76,11 +98,29 @@ export class UserLists {
     return this.channels.get(this.server.fold(channel))?.has(this.server.fold(nick)) === true;
   }
 
+  /**
+   * Your own JOIN of `channel`: its NAMES reply is open until the 366. The JOINs, PARTs,
+   * KICKs, QUITs, NICKs and prefix MODEs heard until then are kept, and replayed on top
+   * of the reply, which may be older than they are (#543).
+   *
+   * Only the 366, forget or clear closes it, so a JOIN must bring a NAMES reply. It does
+   * while honk does not ask for the no-implicit-names cap.
+   */
+  openNames(channel: string): void {
+    const key = this.server.fold(channel);
+    if (!this.kept.has(key)) this.kept.set(key, []);
+  }
+
   /** 353: "= #honk :@alice +bob carol!c@host". Kept until the 366 for the channel. */
   namesReply(channel: string, text: string): void {
     const key = this.server.fold(channel);
     let list = this.names.get(key);
-    if (!list) this.names.set(key, (list = new Map()));
+    if (!list) {
+      this.names.set(key, (list = new Map()));
+      // A /names you typed: the reply is open from its first 353. The reply to your
+      // own JOIN is open already: Membership.join called openNames.
+      this.openNames(channel);
+    }
     const { symbols } = parsePrefix(this.server.prefix());
     for (const word of text.split(" ")) {
       let i = 0;
@@ -105,23 +145,27 @@ export class UserLists {
   endOfNames(channel: string, asked = false): NickEntry[] {
     const key = this.server.fold(channel);
     const list = this.names.get(key);
+    const kept = this.kept.get(key) ?? [];
+    this.kept.delete(key);
     if (!list) return [];
     this.names.delete(key);
-    const reply = asked ? this.sort(list) : [];
-    if (asked && !this.channels.has(key)) return reply;
+    if (asked && !this.channels.has(key)) return this.sort(list);
     // A host honk saw before stays, for a NAMES without userhost-in-names.
     const old = this.channels.get(key);
     if (old) for (const [nickKey, m] of list) m.host ??= old.get(nickKey)?.host;
     this.dropMembers(key);
     this.channels.set(key, list);
     for (const nickKey of list.keys()) this.index(nickKey, key);
+    for (const change of kept) this.replay(key, list, change);
     for (const marks of [this.bots, this.away]) for (const nickKey of marks) this.dropMarksIfGone(nickKey);
     this.dirty.add(key);
-    return reply;
+    // After the replay, so the reply you see matches the list.
+    return asked ? this.sort(list) : [];
   }
 
   join(channel: string, nick: string): void {
     const key = this.server.fold(channel);
+    this.kept.get(key)?.push({ kind: "join", nick });
     let list = this.channels.get(key);
     if (!list) this.channels.set(key, (list = new Map()));
     const nickKey = this.server.fold(nick);
@@ -187,6 +231,7 @@ export class UserLists {
   /** A PART or KICK of someone else. */
   leave(channel: string, nick: string): void {
     const key = this.server.fold(channel);
+    this.kept.get(key)?.push({ kind: "leave", nick });
     const nickKey = this.server.fold(nick);
     if (!this.channels.get(key)?.delete(nickKey)) return;
     this.unindex(nickKey, key);
@@ -205,6 +250,7 @@ export class UserLists {
     for (const nickKey of members) this.dropMarksIfGone(nickKey);
     this.channels.delete(key);
     this.names.delete(key);
+    this.kept.delete(key);
     this.sorted.delete(key);
     this.dirty.add(key);
   }
@@ -212,6 +258,8 @@ export class UserLists {
   /** A QUIT. Returns the keys of the channels the nick was in. */
   quit(nick: string): string[] {
     const nickKey = this.server.fold(nick);
+    // Honk can't tell yet if the nick was in a channel whose NAMES reply is open.
+    for (const changes of this.kept.values()) changes.push({ kind: "leave", nick });
     const chans = [...(this.nicks.get(nickKey) ?? [])];
     for (const key of chans) {
       this.channels.get(key)?.delete(nickKey);
@@ -226,6 +274,7 @@ export class UserLists {
   rename(from: string, to: string): string[] {
     const fromKey = this.server.fold(from);
     const toKey = this.server.fold(to);
+    for (const changes of this.kept.values()) changes.push({ kind: "rename", from, to });
     const chans = [...(this.nicks.get(fromKey) ?? [])];
     for (const key of chans) {
       const list = this.channels.get(key);
@@ -256,37 +305,19 @@ export class UserLists {
         this.index(nickKey, toKey);
       }
     }
-    const pending = this.names.get(fromKey);
-    if (pending) {
-      this.names.delete(fromKey);
-      this.names.set(toKey, pending);
-    }
-    const cached = this.sorted.get(fromKey);
-    if (cached) {
-      this.sorted.delete(fromKey);
-      this.sorted.set(toKey, cached);
-    } else {
-      this.sorted.delete(toKey);
-    }
+    moveKey(this.names, fromKey, toKey);
+    moveKey(this.kept, fromKey, toKey);
+    this.sorted.delete(toKey);
+    moveKey(this.sorted, fromKey, toKey);
     if (this.dirty.delete(fromKey)) this.dirty.add(toKey);
   }
 
   /** A channel MODE: "+o-v alice bob" gives alice "@" and takes "+" from bob. */
   mode(channel: string, args: readonly string[]): void {
     const key = this.server.fold(channel);
+    this.kept.get(key)?.push({ kind: "mode", args });
     const list = this.channels.get(key);
-    if (!list) return;
-    const { modes, symbols } = parsePrefix(this.server.prefix());
-    for (const c of parseModes(args, this.server.chanmodes(), modes)) {
-      const at = modes.indexOf(c.mode);
-      if (at === -1 || c.arg === undefined) continue;
-      const m = list.get(this.server.fold(c.arg));
-      const symbol = symbols[at];
-      if (!m || symbol === undefined) continue;
-      const without = m.prefixes.replace(symbol, "");
-      m.prefixes = c.add ? without + symbol : without;
-      this.dirty.add(key);
-    }
+    if (list && this.applyModes(list, args)) this.dirty.add(key);
   }
 
   /**
@@ -298,6 +329,7 @@ export class UserLists {
     this.channels.clear();
     this.nicks.clear();
     this.names.clear();
+    this.kept.clear();
     this.sorted.clear();
     this.dirty.clear();
     for (const marks of [this.bots, this.away]) marks.clear();
@@ -331,6 +363,53 @@ export class UserLists {
       this.dirty.delete(key);
     }
     return this.sorted.get(key)!;
+  }
+
+  /** Applies a kept change to `list`, the NAMES reply that is now the channel's list. */
+  private replay(key: string, list: Map<string, Member>, change: Change): void {
+    if (change.kind === "mode") {
+      this.applyModes(list, change.args);
+      return;
+    }
+    if (change.kind === "rename") {
+      // The reply may have the new nick already, or neither: then there is nothing to do.
+      // An old nick in a reply that has the new one is someone who took it since.
+      const fromKey = this.server.fold(change.from);
+      const toKey = this.server.fold(change.to);
+      const m = list.get(fromKey);
+      if (!m || (toKey !== fromKey && list.has(toKey))) return;
+      list.delete(fromKey);
+      this.unindex(fromKey, key);
+      list.set(toKey, { ...m, nick: change.to });
+      this.index(toKey, key);
+      return;
+    }
+    const nickKey = this.server.fold(change.nick);
+    if (change.kind === "leave") {
+      if (list.delete(nickKey)) this.unindex(nickKey, key);
+      return;
+    }
+    // The reply may show the JOIN already, with a prefix or a host: keep those.
+    if (list.has(nickKey)) return;
+    list.set(nickKey, { nick: change.nick, prefixes: "" });
+    this.index(nickKey, key);
+  }
+
+  /** Gives and takes the prefixes of a MODE's args in `list`. True if one changed. */
+  private applyModes(list: Map<string, Member>, args: readonly string[]): boolean {
+    let changed = false;
+    const { modes, symbols } = parsePrefix(this.server.prefix());
+    for (const c of parseModes(args, this.server.chanmodes(), modes)) {
+      const at = modes.indexOf(c.mode);
+      if (at === -1 || c.arg === undefined) continue;
+      const m = list.get(this.server.fold(c.arg));
+      const symbol = symbols[at];
+      if (!m || symbol === undefined) continue;
+      const without = m.prefixes.replace(symbol, "");
+      m.prefixes = c.add ? without + symbol : without;
+      changed = true;
+    }
+    return changed;
   }
 
   private sort(list: Map<string, Member>): NickEntry[] {
