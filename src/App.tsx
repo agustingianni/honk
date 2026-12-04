@@ -143,11 +143,14 @@ export function App({
   const previewsOn = imageProtocol !== undefined;
   // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
   const activeMessages = useRef<readonly ChatMessage[]>([]);
+  // The Server whose Lines are on screen, for openPreview. Set while rendering, below.
+  const shownServer = useRef<string | undefined>(undefined);
   /**
    * /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link
    * here. The newest link may be anyone's, such as a flooder's, so the box then shows its
-   * name and host and loads it only after Enter. The link belongs to the Server on screen:
-   * the image loads through its proxy, and never for an onion (#512).
+   * name and host and loads it only after Enter. The link belongs to the Server whose
+   * Lines are on screen, also in a Context view of another Server's Log: the image loads
+   * through its proxy, and never for an onion (#512) or a Server set to "off" (#545).
    */
   const openPreview = useCallback(
     (href?: string) => {
@@ -155,7 +158,7 @@ export function App({
         manager.addNoticeHere(PREVIEWS_OFF_TEXT);
         return;
       }
-      const route = manager.previewRoute(manager.getSnapshot().active?.serverId);
+      const route = manager.previewRoute(shownServer.current);
       if (route.kind === "off") {
         manager.addNoticeHere(route.why);
         return;
@@ -510,8 +513,10 @@ export function App({
     [jumpHere, jump, closeHit],
   );
   const activeServerId = activeServer?.id;
-  // An onion Server: its placeholders say that previews are off there (#512).
-  const previewsOffHere = previewsOn && manager.previewRoute(activeServerId).kind === "off";
+  // An onion Server (#512), or one set to "off" (#545): its placeholders say that previews
+  // are off there. In a Context view, the Server is the one whose Log it shows.
+  shownServer.current = context ? context.view.serverId : activeServerId;
+  const previewsOffHere = previewsOn && manager.previewRoute(shownServer.current).kind === "off";
   const selectUser = useCallback(
     (nick: string) => {
       if (activeServerId) manager.openDm(activeServerId, nick);

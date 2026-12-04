@@ -750,7 +750,8 @@ Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsServerName`
-(see [Over SSH](#over-ssh)), `tlsCert`, `tlsKey` and `proxy` (see [Proxy and Tor](#proxy-and-tor)).
+(see [Over SSH](#over-ssh)), `tlsCert`, `tlsKey`, `proxy` (see [Proxy and Tor](#proxy-and-tor)) and
+`images` (see [Image previews](#image-previews)).
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -1953,7 +1954,7 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | Typing     | nothing; with the key, that you are typing in a channel or DM, and when you stop | `"sendTyping": true`         |
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
-| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
+| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }`, at the top level or on one server |
 | Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `linkCommand`: another command, or `false` |
 
 ### Image previews
@@ -1996,6 +1997,26 @@ the proxy. Tor refuses private addresses by itself; an `ssh -D` proxy reaches
 the network of the machine it runs on. For a `.onion` server, previews are
 always off, and the placeholder line says so: you did not choose to load
 anything from the open web.
+
+Behind a bouncer, honk sees only the bouncer's host, not the server it
+connects on to, which may be an onion. To turn previews off on one server
+only, give that server its own `"images"`:
+
+```json
+{
+  "servers": [
+    { "id": "libera", "host": "irc.libera.chat", "nick": "goose" },
+    { "id": "hidden", "host": "bnc.home.example", "nick": "goose", "images": { "preview": "off" } }
+  ]
+}
+```
+
+Previews work on libera. On hidden, the placeholder lines say previews are off
+for this server, and `/preview` and Ctrl+O make no request. A server can only
+turn previews off: its `"click"` changes nothing when the top level says
+`"off"`, and a `.onion` server stays off. `/reload` applies a changed server
+value without a new connection. `"protocol"` is top-level only, since it
+depends on the terminal, not on the server.
 
 `"protocol"` picks how the image is drawn: `"auto"` (the default) uses Kitty
 graphics or Sixel when the terminal has them, and Unicode half blocks

@@ -297,6 +297,32 @@ test("the nick column keeps its width after a Context view opens and closes", as
   }
 });
 
+test('a Context view from a server with "preview": "off" says previews are off, also when another server is on screen (#545)', async () => {
+  const T = Date.now() - 3_600_000;
+  // The hit is in a channel that is not open, so it shows in a Context view (#119).
+  const old = { name: "#old", kind: "channel" } as const;
+  log.add("hidden", old, { kind: "message", nick: "bob", text: "the borrow checker https://i.example.com/cat.png", time: T, timeFromServer: true });
+  log.flush();
+  const manager = new IrcManager({ log });
+  manager.addServer({ id: "libera", host: "127.0.0.1", nick: "goose", autoConnect: false });
+  manager.addServer({ id: "hidden", host: "127.0.0.2", nick: "goose", autoConnect: false, images: { preview: "off" } });
+  manager.openDm("libera", "alice");
+
+  const app = await renderApp(log, manager, { imageProtocol: "blocks" });
+  try {
+    await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
+    await act(async () => app.mockInput.typeText("borrow"));
+    await app.screen();
+    await act(async () => app.mockInput.pressEnter());
+    const screen = await app.screen();
+    expect(screen).toContain("from the log");
+    expect(screen).toContain("previews are off for this server");
+  } finally {
+    await app.destroy();
+    manager.disconnectAll();
+  }
+});
+
 test("a click on a link opens it with the openLink of App (the linkCommand of the config)", async () => {
   const manager = oneServer();
   manager.addAppNotice("docs at https://honk.example/docs today");

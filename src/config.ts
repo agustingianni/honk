@@ -18,6 +18,7 @@ import {
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
+  type ImagePreviewMode,
   type ImageSettings,
   JOIN_PART_MODES,
   type ServerConfig,
@@ -411,6 +412,36 @@ function readImageSettings(path: string, value: unknown): Partial<ImageSettings>
   return { ...(preview && { preview }), ...(protocol && { protocol }) };
 }
 
+/**
+ * A server's own "images" (#545), checked. Only "preview": "protocol" depends on the
+ * terminal, not on the server. Left out or null, the server has none:
+ *
+ *   readServerImages("honk.json", { preview: "off" }, "bnc.example") -> { preview: "off" }
+ *   readServerImages("honk.json", { preview: "auto" }, "bnc.example")
+ *   // honk.json: "images.preview" of bnc.example must be "click" or "off", not "auto"
+ */
+function readServerImages(path: string, value: unknown, host: string): ServerConfig["images"] {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new ConfigError(`${path}: "images" of ${host} must be an object, such as {"preview": "off"}`);
+  }
+  const { preview, protocol, ...rest } = value as Record<string, unknown>;
+  if (protocol !== undefined && protocol !== null) {
+    throw new ConfigError(`${path}: "images.protocol" of ${host} can't be set on a server, only at the top level: it depends on the terminal, not on the server`);
+  }
+  // A typo such as "Preview" would leave previews on where you wanted them off.
+  const [unknown] = Object.keys(rest);
+  if (unknown !== undefined) {
+    throw new ConfigError(`${path}: "images" of ${host} has an unknown key ${JSON.stringify(unknown)}: a server takes only "preview"`);
+  }
+  if (preview === undefined || preview === null) return undefined;
+  if (!IMAGE_PREVIEW_MODES.includes(preview as ImagePreviewMode)) {
+    const modes = IMAGE_PREVIEW_MODES.map((m) => `"${m}"`).join(" or ");
+    throw new ConfigError(`${path}: "images.preview" of ${host} must be ${modes}, not ${JSON.stringify(preview)}`);
+  }
+  return { preview: preview as ImagePreviewMode };
+}
+
 /** `file` from the config: "~/" is the home folder, and a relative path starts at the config file's folder. */
 function configRelativePath(configPath: string, file: string): string {
   return file.startsWith("~/") ? join(homedir(), file.slice(2)) : resolve(dirname(configPath), file);
@@ -644,6 +675,7 @@ function readConfigFile(path: string): AppConfig | null {
       highlights: readHighlights(path, s.highlights),
       ignore: readIgnore(path, s.ignore),
       proxy: readProxy(path, s.proxy, s.host ?? "this server"),
+      images: readServerImages(path, s.images, s.host ?? "this server"),
       onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.tlsServerName !== undefined ? { tlsServerName: s.tlsServerName } : {}),
