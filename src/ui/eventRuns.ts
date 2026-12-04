@@ -130,7 +130,12 @@ export function rowIndexWith(rows: readonly FeedRow[], lines: readonly ChatMessa
   const at = rows.findIndex((row) => row.line.id === id || row.run?.some((line) => line.id === id));
   if (at !== -1) return at;
   const line = lines.findIndex((line) => line.id === id);
-  return line === -1 ? -1 : rows.findIndex((row) => row.index > line);
+  return line === -1 ? -1 : firstRowAfter(rows, line);
+}
+
+/** The index in `rows` of the first row that shows a Line after index `line`, or -1. */
+export function firstRowAfter(rows: readonly FeedRow[], line: number): number {
+  return rows.findIndex((row) => row.index > line);
 }
 
 /** What a nick did over a whole run. */

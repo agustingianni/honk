@@ -1845,6 +1845,20 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
   const lines = (from: number, count: number) => Array.from({ length: count }, (_, i) => message(from + i));
   const drawn = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) =>
     pane.renderer.root.findDescendantById(rowId(id)) !== undefined;
+  type Scroller = { parent: unknown; scrollBy: (n: number) => void; scrollTo: (n: number) => void; scrollHeight: number };
+  /** The scrollbox: the closest parent of the row of Line `id` that scrolls. */
+  const scrollbox = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) => {
+    let sb = pane.renderer.root.findDescendantById(rowId(id)) as Partial<Scroller>;
+    while (!sb.scrollTo) sb = sb.parent as Partial<Scroller>;
+    return sb as Scroller;
+  };
+  /** Each step moved the view by the same rows; only the last one may stop short at the edge. */
+  const expectEvenSteps = (tops: number[], last: "may stop short" | "same" = "may stop short") => {
+    const steps = tops.slice(1).map((top, i) => Math.abs(top - tops[i]!));
+    if (last === "same") return expect(new Set(steps)).toEqual(new Set([steps[0]!]));
+    expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]!]));
+    expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
+  };
 
   /** A pane of `count` Lines with the keys, and a PageUp/PageDown that runs its slide to the end. */
   async function longPane(count: number, props: Partial<PaneProps> = {}) {
@@ -1868,6 +1882,21 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     };
     const top = async () => firstLineNumber((await pane.screen()).join("\n"));
     return { ...pane, press, drain, settle, top, scrollFrames };
+  }
+
+  /** A pane of 300 Lines after 15 PageUps, far from the end. */
+  async function scrolledUp() {
+    const pane = await longPane(300);
+    for (let i = 0; i < 15; i++) await pane.press("pageup");
+    return pane;
+  }
+
+  /** As scrolledUp, then `messages` in the Buffer, as new Lines arrive or the limit drops old ones. */
+  async function scrolledUpWith(messages: ChatMessage[]) {
+    const pane = await scrolledUp();
+    await pane.update({ buffer: { messages } });
+    await pane.settle();
+    return pane;
   }
 
   test("at the bottom, only the last 100 rows are drawn", async () => {
@@ -1895,9 +1924,7 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       expect(tops.at(-1)).toBe(0);
       // Each PageUp moves the view up by the same rows, also where more rows are drawn
       // above; only the last one stops at the top.
-      const steps = tops.slice(1).map((top, i) => tops[i]! - top);
-      expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]!]));
-      expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
+      expectEvenSteps(tops);
       expect(drawn(pane, "m0")).toBe(true);
       expect(loads).toBeGreaterThan(0);
     } finally {
@@ -1928,8 +1955,7 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
         tops.push(await pane.top());
       }
       expect(loads).toBe(3);
-      const steps = tops.slice(1).map((top, i) => tops[i]! - top);
-      expect(new Set(steps)).toEqual(new Set([steps[0]!]));
+      expectEvenSteps(tops, "same");
     } finally {
       await pane.destroy();
     }
@@ -1980,10 +2006,110 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     }
   });
 
-  test("new Lines while scrolled up don't move the view, and back at the bottom the old rows go", async () => {
-    const pane = await longPane(300);
+  test("new Lines while scrolled up are counted, not drawn (#537)", async () => {
+    const pane = await scrolledUp();
     try {
-      for (let i = 0; i < 15; i++) await pane.press("pageup");
+      const top = await pane.top();
+      await pane.update({ buffer: { messages: lines(0, 450) } });
+      await pane.settle();
+      expect(await pane.top()).toBe(top);
+      expect(drawn(pane, "m299")).toBe(true);
+      expect(drawn(pane, "m300")).toBe(false);
+      expect((await pane.screen()).join("\n")).toContain("150 new messages below");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("PageDown from far up goes through the Lines that were not drawn, without a jump (#537)", async () => {
+    const pane = await scrolledUpWith(lines(0, 450));
+    try {
+      const tops = [await pane.top()];
+      for (let i = 0; i < 80 && !(await pane.screen()).join("\n").includes("line 449"); i++) {
+        await pane.press("pagedown");
+        tops.push(await pane.top());
+      }
+      // Each PageDown moves the view down by the same rows, also where more rows are
+      // drawn below; only the last one stops at the end.
+      expectEvenSteps(tops);
+      expect((await pane.screen()).join("\n")).not.toContain("new messages below");
+      // At the end again, the view follows new Lines.
+      await pane.update({ buffer: { messages: lines(0, 460) } });
+      await pane.settle();
+      expect((await pane.screen()).join("\n")).toContain("line 459");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a click on the new messages bar shows the newest Line (#537)", async () => {
+    const pane = await scrolledUpWith(lines(0, 1000));
+    try {
+      const screen = await pane.screen();
+      const y = screen.findIndex((row) => row.includes("new messages below"));
+      await act(() => pane.mockMouse.click(4, y));
+      await pane.settle();
+      const after = (await pane.screen()).join("\n");
+      expect(after).toContain("line 999");
+      expect(after).not.toContain("new messages below");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a scroll to the bottom of the drawn rows stops there, not at the newest Line (#537)", async () => {
+    const pane = await scrolledUpWith(lines(0, 1000));
+    try {
+      // As a drag of the scrollbar to its end does.
+      const sb = scrollbox(pane, "m299");
+      await act(async () => sb.scrollTo(sb.scrollHeight));
+      await pane.settle();
+      await pane.settle();
+      expect(await pane.top()).toBeLessThan(400);
+      expect((await pane.screen()).join("\n")).toContain("new messages below");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("after the Buffer's limit drops the first drawn Line, closing a search hit below keeps the view (#537)", async () => {
+    // The Buffer's limit dropped m0..m199, and 200 new Lines came, not drawn.
+    const pane = await scrolledUpWith(lines(200, 300));
+    try {
+      await pane.update({ jump: { lineId: "m450", onBack: () => {} } });
+      await pane.settle();
+      const top = await pane.top();
+      expect(top).toBeGreaterThan(400);
+      await pane.update({ jump: undefined });
+      await pane.settle();
+      expect(await pane.top()).toBe(top);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("scrolled to the top of a long Buffer, the drawn rows stay a few windows, and PageDown goes back without a jump (#537)", async () => {
+    const pane = await longPane(600);
+    const count = () => lines(0, 600).filter((line) => drawn(pane, line.id)).length;
+    try {
+      for (let i = 0; i < 120 && (await pane.top()) > 0; i++) await pane.press("pageup");
+      expect(await pane.top()).toBe(0);
+      expect(count()).toBeLessThanOrEqual(300);
+      const tops = [0];
+      for (let i = 0; i < 120 && !(await pane.screen()).join("\n").includes("line 599"); i++) {
+        await pane.press("pagedown");
+        tops.push(await pane.top());
+        expect(count()).toBeLessThanOrEqual(300);
+      }
+      expectEvenSteps(tops);
+    } finally {
+      await pane.destroy();
+    }
+  }, 30000);
+
+  test("new Lines while scrolled up don't move the view, and back at the bottom the old rows go", async () => {
+    const pane = await scrolledUp();
+    try {
       const top = await pane.top();
       expect(drawn(pane, "m150")).toBe(true);
       await pane.update({ buffer: { messages: lines(0, 450) } });
@@ -2022,9 +2148,8 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     try {
       await pane.screen();
       // The scrollbox: the closest parent of a row that scrolls.
-      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollBy?: (n: number) => void };
-      while (!sb.scrollBy) sb = sb.parent as typeof sb;
-      await act(async () => sb.scrollBy!(-1));
+      const sb = scrollbox(pane, "m299");
+      await act(async () => sb.scrollBy(-1));
       await pane.settle();
       const top = await pane.top();
       for (let n = 310; n <= 340; n += 10) {
@@ -2038,9 +2163,8 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
   });
 
   test("a selection that starts far up keeps its text when it reaches the end", async () => {
-    const pane = await longPane(300);
+    const pane = await scrolledUp();
     try {
-      for (let i = 0; i < 15; i++) await pane.press("pageup");
       const screen = await pane.screen();
       const top = await pane.top();
       const y = screen.findIndex((row) => row.includes(`line ${top}`));
@@ -2048,9 +2172,8 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       await act(() => pane.mockMouse.pressDown(x, y));
       await act(() => pane.mockMouse.moveTo(x + 6, y + 2));
       // As the scrollbox scrolls while a drag holds the bottom edge: a key would end the selection.
-      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollHeight?: number; scrollTo?: (n: number) => void };
-      while (!sb.scrollTo) sb = sb.parent as typeof sb;
-      await act(async () => sb.scrollTo!(sb.scrollHeight!));
+      const sb = scrollbox(pane, "m299");
+      await act(async () => sb.scrollTo(sb.scrollHeight));
       await pane.settle();
       await act(() => pane.mockMouse.moveTo(x + 6, y + 3));
       await act(() => pane.mockMouse.release(x + 6, y + 3));
