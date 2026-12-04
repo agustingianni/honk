@@ -1,8 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
-import { applyBindings, applyPlatform, keyName, resolveBindings } from "./keys.ts";
+import { applyBindings, applyPlatform, DEFAULT_BINDINGS, keyName, resolveBindings } from "./keys.ts";
 import { OPTION_CHARS, optionKeyHint } from "./optionKeyHint.ts";
-import { DEFAULT_BINDINGS } from "./keys.ts";
 import { description, SLASH_COMMANDS } from "./irc/commands.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
 import { leaderHints, statusHints } from "./ui/statusHints.ts";
