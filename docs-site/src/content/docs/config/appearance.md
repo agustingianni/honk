@@ -12,6 +12,15 @@ honk saves the theme in the config file it read, or creates
 `~/.config/honk/config.json` if there was none. It changes only the `theme`
 line and leaves the rest of the file as it was.
 
+<figure class="clip">
+  <video controls muted loop playsinline preload="none" width="1400" height="820"
+    poster="/honk/clips/themes.webp" aria-label="A recording of the theme picker: each theme colors the whole screen as the selection moves, and typing finds one by name">
+    <source src="/honk/clips/themes.webm" type="video/webm">
+    <source src="/honk/clips/themes.mp4" type="video/mp4">
+  </video>
+  <figcaption>Each theme shows on the whole screen as you move to it. Type to find one, such as <code>nord</code> or <code>light</code>.</figcaption>
+</figure>
+
 You can also set the theme yourself at the top level of the config file, or for
 one run with `--theme`:
 

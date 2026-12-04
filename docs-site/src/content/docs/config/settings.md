@@ -3,6 +3,15 @@ title: Settings screen
 description: Change settings inside honk with /settings, with each setting's help next to it.
 ---
 
+<figure class="clip">
+  <video controls muted loop playsinline preload="none" width="1400" height="820"
+    poster="/honk/clips/settings.webp" aria-label="A recording of the settings screen: moving through the settings with their help, finding Join part by typing, and changing it">
+    <source src="/honk/clips/settings.webm" type="video/webm">
+    <source src="/honk/clips/settings.mp4" type="video/mp4">
+  </video>
+  <figcaption>The help follows the selection. Type to find a setting, and Left or Right to change it: here the join and part lines go away.</figcaption>
+</figure>
+
 `/settings`, Ctrl+X `,`, or "Preferences: Settings" in the omnibox opens the
 settings in the chat pane's place. Each setting shows its value. Under the list
 are the selected setting's help and its key as the config file writes it:

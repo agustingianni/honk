@@ -84,6 +84,17 @@ again after a UI change, install [VHS](https://github.com/charmbracelet/vhs)
 and run `bun run record-demo`. It writes `site/demo.mp4`, `site/demo.webm`
 and `site/demo.png`.
 
+The short feature clips on the website and in the docs come from
+`scripts/tapes/`, one tape per clip. `bun run record-clips` records them all,
+and `bun run record-clips themes pins` records only those. It also needs
+`cwebp` (`brew install webp`), which turns each clip's still image into WebP.
+Each clip starts `honk --demo` with a fresh, empty HOME, so it never touches
+your own config. VHS can't send Alt with an arrow or a digit, so the tapes use
+the leader key instead: Ctrl+X 1 for Alt+1.
+The search clip needs a log, which the demo does not keep:
+`scripts/tapes/start-search.sh` fills one with made-up chat
+(`scripts/tapes/seed-log.ts`) and runs honk against fakeircd on port 16967.
+
 ## Development
 
 ```sh

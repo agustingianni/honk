@@ -41,6 +41,15 @@ its place, muted. A pin of a server you closed comes back when you reopen it.
 The pins of a server that is not in this run, such as one removed from the
 config, stay in the state file without showing, and come back with it.
 
+<figure class="clip">
+  <video controls muted loop playsinline preload="none" width="1400" height="820"
+    poster="/honk/clips/pins.webp" aria-label="A recording of pins: pinning #bun and #birds, jumping to each, and showing only the pinned and unread buffers">
+    <source src="/honk/clips/pins.webm" type="video/webm">
+    <source src="/honk/clips/pins.mp4" type="video/mp4">
+  </video>
+  <figcaption><code>/pin</code> in #bun and #birds, then Ctrl+X 1 and Ctrl+X 2 to reach them, and Ctrl+X H to hide the rest. Alt+1, Alt+2 and Alt+H do the same.</figcaption>
+</figure>
+
 ## Show only pinned and unread
 
 Alt+H, or Ctrl+X H, makes the sidebar show only the buffers you need to look

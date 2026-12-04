@@ -59,6 +59,15 @@ server. The results show as you type, newest first:
 14:02  #rust  alice: the borrow checker is happy
 ```
 
+<figure class="clip">
+  <video controls muted loop playsinline preload="none" width="1400" height="820"
+    poster="/honk/clips/search.webp" aria-label="A recording of log search: results for tls from every channel and DM, a read-only view around a DM line, narrowing to alice's lines, and jumping to a line in #rust">
+    <source src="/honk/clips/search.webm" type="video/webm">
+    <source src="/honk/clips/search.mp4" type="video/mp4">
+  </video>
+  <figcaption><code>tls</code>, then <code>from:alice</code>, then <code>in:#rust borrow*</code>. Enter opens a result. Recorded with a log of made-up chat.</figcaption>
+</figure>
+
 Every word must match. A `*` at the end of a word also matches longer words:
 `check*` finds "checker". There is no OR, NOT, or "quoted phrase". Filters
 narrow the search:
@@ -70,9 +79,16 @@ narrow the search:
   lines before that day. Together, these two find September.
 
 Filters work without words too: `from:alice in:#rust` lists what alice wrote
-there. Enter shows the lines around a result, read-only, with the result
-highlighted. Esc goes back to the results, and a second Esc goes back to where
-you were. A second honk that does not write the log can still search it.
+there. Enter opens a result, highlighted, and Esc goes back to the results:
+
+- In a channel or DM that is open, honk goes there and scrolls up to the
+  result. A second Esc closes the results and leaves you at the result. Scroll
+  down for the newest lines.
+- In one that is not open, or one with too many lines after the result, honk
+  shows the lines around the result in a read-only view. A second Esc goes back
+  to where you were.
+
+A second honk that does not write the log can still search it.
 
 To back the log up, copy `logs.db` together with `logs.db-wal` and
 `logs.db-shm` when they exist, or run

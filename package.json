@@ -23,7 +23,8 @@
     "schema": "bun scripts/config-schema.ts",
     "fetch-case-folding": "bun scripts/fetch-case-folding.ts",
     "review-themes": "bun scripts/review-themes.tsx",
-    "record-demo": "vhs scripts/demo.tape"
+    "record-demo": "vhs scripts/demo.tape",
+    "record-clips": "sh scripts/record-clips.sh"
   },
   "dependencies": {
     "@opentui/core": "0.9.13",
