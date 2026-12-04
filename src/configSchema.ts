@@ -199,6 +199,7 @@ export function configSchema(): Schema {
         ctcpReplies: bool("Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."),
         countBotUnread: bool("Count a bot's lines in the unread count. True when left out."),
         title: bool("Show the buffer on screen and the mentions waiting in the terminal title. On unless false."),
+        programStatus: bool("Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."),
         ctcpTime: choice(CTCP_TIMES, 'The time a CTCP TIME reply tells: "utc" (the default) or "local", which gives your time zone.'),
         linkCommand: {
           anyOf: [command(), { const: false }],
