@@ -6,6 +6,7 @@ import { makeSelfSignedCert } from "../../../dev/fakeircd/testing.ts";
 import { fakeHttpProxy } from "./fakeHttpProxy.ts";
 import { PROXY_CERT_REJECTED } from "./certErrors.ts";
 import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, socksProxy } from "./socks5.ts";
+import { BAD_CERTS } from "./testBadCerts.ts";
 import { TEST_PROXY_CERT, TEST_PROXY_KEY, trustForTest } from "./testProxyCert.ts";
 import { readUntil } from "./testing.ts";
 import { tempDir } from "../../testTempDir.ts";
@@ -201,4 +202,12 @@ test("an OS store that can't be read leaves Bun's list and NODE_EXTRA_CA_CERTS, 
   const proxy = await startProxy({ tls: cert });
   const link = await open({ host: "127.0.0.1", port: irc.port, tls: false }, `https://localhost:${proxy.port}`);
   expect(await register(link)).toContain(" 001 goose ");
+});
+
+test("a proxy certificate a trusted authority signed but built wrong is the proxy's error too, which stops", async () => {
+  const bad = BAD_CERTS.INVALID_PURPOSE;
+  trustForTest(bad.ca);
+  const proxy = await startProxy({ tls: bad });
+  const e = await open({ host: "127.0.0.1", port: 6667, tls: false }, `https://localhost:${proxy.port}`).catch((x: unknown) => x);
+  expect(e).toMatchObject({ code: PROXY_CERT_REJECTED, certCode: "INVALID_PURPOSE" });
 });
