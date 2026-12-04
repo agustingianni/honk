@@ -72,6 +72,14 @@ test("typing finds a setting by its name or its help, with no sections", () => {
   expect(found.every((l) => l.kind === "setting")).toBe(true);
   // "tor" is only in proxy's help.
   expect(settingsLines("for Tor", help).map((l) => l.kind === "setting" && l.key)).toContain("proxy");
+  // A value, or what it does, finds its setting too.
+  const firstFor = (q: string) => {
+    const [line] = settingsLines(q, help);
+    return line?.kind === "setting" ? line.key : undefined;
+  };
+  expect(firstFor("comfortable")).toBe("density");
+  expect(firstFor("osc777")).toBe("notifications");
+  expect(firstFor("talked in the last")).toBe("joinPart");
 });
 
 test("a row says when a flag wins, or when a saved value waits for a restart", () => {
@@ -86,10 +94,11 @@ test("Enter on a setting with a few values lists them, each with what it does", 
   expect(choiceList("joinPart", ctx)?.[1]?.help).toContain("10 minutes");
   // "auto" is the key left out of the file.
   expect(choiceList("ascii", ctx)?.[0]).toMatchObject({ value: undefined, label: "auto (from TERM)" });
-  // Each value of these settings has a help line.
-  for (const key of ["joinPart", "density", "timestamps", "ctcpTime", "ascii", "notifications"] as const) {
-    expect(choiceList(key, ctx)?.every((c) => c.help !== "")).toBe(true);
-  }
+  expect(choiceList("timestamps", ctx)?.map((c) => c.help)).toEqual(["14:05", "14:05:09", "2:05 PM", "no time on chat lines"]);
+  // Every setting with a few values in the table lists them, each with a help line.
+  const withChoices = (Object.keys(SETTINGS) as SettingKey[]).filter((key) => "choices" in SETTINGS[key]);
+  expect(withChoices.length).toBeGreaterThanOrEqual(6);
+  for (const key of withChoices) expect({ key, blank: choiceList(key, ctx)?.filter((c) => c.help.trim() === "") }).toEqual({ key, blank: [] });
   // A toggle, a number and text keep Left/Right or a field.
   expect(choiceList("bell", ctx)).toBeUndefined();
   expect(choiceList("nickColumnMax", ctx)).toBeUndefined();

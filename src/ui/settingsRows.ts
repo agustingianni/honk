@@ -8,7 +8,6 @@
 
 import { SETTING_SCOPE, SETTINGS, type Setting, type SettingKey, type SettingValues } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
-import { formatTime, TIME_FORMATS } from "./timeFormat.ts";
 
 /** The screen's sections, in order. Each setting is in one; settingsRows.test.ts checks it. */
 export const SETTING_GROUPS: readonly { name: string; keys: readonly SettingKey[] }[] = [
@@ -23,40 +22,6 @@ export interface SettingsContext {
   themes: readonly { id: string; name: string }[];
 }
 
-/** What each value of a setting with a few fixed values does, shown in its list of choices. */
-const CHOICE_HELP: Partial<Record<SettingKey, ReadonlyMap<unknown, string>>> = {
-  joinPart: new Map([
-    ["all", "every join, part and quit line"],
-    ["smart", "only of people who talked in the last 10 minutes"],
-    ["none", "no join, part or quit lines"],
-  ]),
-  density: new Map([
-    ["auto", "compact below 30 rows, else comfortable"],
-    ["comfortable", "a row of padding around the headers and bars"],
-    ["compact", "no padding, so more chat lines fit"],
-  ]),
-  // 14:05:09 in each format: "14:05", "14:05:09", " 2:05 PM".
-  timestamps: new Map(
-    TIME_FORMATS.map((f) => [f, f === "none" ? "no time on chat lines" : formatTime(new Date(2000, 0, 1, 14, 5, 9), f)]),
-  ),
-  ctcpTime: new Map([
-    ["utc", "the time in UTC"],
-    ["local", "your own time, which tells your time zone"],
-  ]),
-  ascii: new Map<unknown, string>([
-    [undefined, "honk decides from TERM"],
-    [true, "only ASCII symbols, for a font or console without the others"],
-    [false, "Unicode symbols, such as the dots and arrows"],
-  ]),
-  notifications: new Map<unknown, string>([
-    [true, "honk finds what your terminal supports"],
-    [false, "no desktop notifications"],
-    ["osc9", "OSC 9, as iTerm2 shows them"],
-    ["osc777", "OSC 777, as Ghostty, WezTerm and VTE terminals show them"],
-    ["osc99", "OSC 99, as kitty, foot and zellij show them"],
-  ]),
-};
-
 /**
  * The values Enter offers in a list under the row, each with what it does, for a
  * setting with a few fixed values. undefined for the others: a toggle, a number, text.
@@ -64,10 +29,7 @@ const CHOICE_HELP: Partial<Record<SettingKey, ReadonlyMap<unknown, string>>> = {
  *   choiceList("joinPart", ctx) -> [{ value: "all", label: "all", help: "every join, part and quit line" }, ...]
  */
 export function choiceList(key: SettingKey, ctx: SettingsContext): { value: unknown; label: string; help: string }[] | undefined {
-  const help = CHOICE_HELP[key];
-  const list = choicesOf(key);
-  if (!help || !list) return undefined;
-  return list.map((value) => ({ value, label: shownValue(key, value, ctx), help: help.get(value) ?? "" }));
+  return choicesOf(key)?.map(({ value, help }) => ({ value, label: shownValue(key, value, ctx), help }));
 }
 
 /**
@@ -77,7 +39,7 @@ export function choiceList(key: SettingKey, ctx: SettingsContext): { value: unkn
  *   isCheckbox("bell") -> true     isCheckbox("ascii") -> false
  */
 export function isCheckbox(key: SettingKey): boolean {
-  return Bun.deepEquals(choicesOf(key), [false, true]);
+  return (SETTINGS[key] as Setting<unknown>).toggle === true;
 }
 
 /** True for a setting you change by typing: Enter opens a field for it. */
@@ -85,8 +47,8 @@ export function isTyped(key: SettingKey): boolean {
   return key === "highlights" || key === "linkCommand" || key === "proxy" || rangeOf(key) !== undefined;
 }
 
-/** The values Left and Right go through, from the table. undefined in the list is "left out". */
-const choicesOf = (key: SettingKey): readonly unknown[] | undefined => (SETTINGS[key] as Setting<unknown>).choices;
+/** The values of a setting with a few values, with their help, from the table. undefined in the list is "left out". */
+const choicesOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).choices;
 /** The whole numbers Left and Right go through, from the table. */
 const rangeOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).range;
 
@@ -99,7 +61,7 @@ const rangeOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).range;
  *   stepValue("lagThreshold", 0, -1)        -> false   (never)
  */
 export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1): { value: unknown } | undefined {
-  const list = choicesOf(key);
+  const list = isCheckbox(key) ? [false, true] : choicesOf(key)?.map((c) => c.value);
   if (list) {
     const at = list.findIndex((v) => v === value);
     // A value not in the list, such as a time format of your own: the first or the last.
@@ -263,19 +225,24 @@ const TITLES = Object.fromEntries(
   }),
 ) as Record<SettingKey, string>;
 
+/** The values of a setting with a few values and what each does, for the search: "all every join, part and quit line smart ...". */
+function choicesText(key: SettingKey): string {
+  return (choicesOf(key) ?? []).map(({ value, help }) => `${value === undefined ? "" : String(value)} ${help}`).join(" ");
+}
+
 /** One line of the list: a section's name, or a setting with the letters the query matched. */
 export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; key: SettingKey; positions?: readonly number[] };
 
 /**
  * The lines of the list for `query`: every setting under its section when nothing is
- * typed, else the settings whose title, key or help matches, best first, with no
+ * typed, else the settings whose title, key, help, or a value and its help matches, best first, with no
  * sections. A match in the title ranks first; its letters are in `positions`.
  */
 export function settingsLines(query: string, descriptionOf: (key: SettingKey) => string): SettingsLine[] {
   const q = query.trim();
   if (!q) return SETTING_GROUPS.flatMap((g) => [{ kind: "group", name: g.name } as const, ...g.keys.map((key) => ({ kind: "setting", key }) as const)]);
   const keys = SETTING_GROUPS.flatMap((g) => g.keys);
-  const ranked = rankMatches(q, keys, (key) => [settingTitle(key), `${key} ${descriptionOf(key)}`], shorterFirst(settingTitle));
+  const ranked = rankMatches(q, keys, (key) => [settingTitle(key), `${key} ${descriptionOf(key)} ${choicesText(key)}`], shorterFirst(settingTitle));
   return ranked.map(({ item, match }) => ({
     kind: "setting",
     key: item,
