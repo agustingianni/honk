@@ -119,7 +119,6 @@ const INPUT_BAR_PADDING = 2;
 /** The columns right of the input in the input bar. */
 const INPUT_BAR_PADDING_RIGHT = 2;
 /** Between the prompt label ("libera/#honk") and the text you type. */
-const PROMPT_ARROW = ` ${glyphs.prompt} `;
 
 /**
  * Who is typing, as the input row shows it (#190):
@@ -926,8 +925,10 @@ export function ChatPane({
     );
   };
 
-  // The prompt and its arrow, before the text you type.
-  const promptWidth = cellWidth(promptLabel) + cellWidth(PROMPT_ARROW);
+  // The prompt and its arrow, before the text you type. Read at each render: "ascii"
+  // changes glyphs after this module loads.
+  const promptArrow = ` ${glyphs.prompt} `;
+  const promptWidth = cellWidth(promptLabel) + cellWidth(promptArrow);
   // Who is typing, at the right end of the input row, while the text you type leaves
   // room for it: one cell for the cursor between them.
   const typingLabel = buffer?.typing?.length ? typingText(buffer.typing) : "";
@@ -1041,7 +1042,7 @@ export function ChatPane({
           <span fg={theme.accent}>
             <strong>{promptLabel}</strong>
           </span>
-          <span fg={theme.cyan}>{PROMPT_ARROW}</span>
+          <span fg={theme.cyan}>{promptArrow}</span>
         </text>
         {inputFocused ? (
           <InputHint

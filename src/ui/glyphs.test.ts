@@ -52,6 +52,23 @@ test("every bordered box in src/ui spreads borderProps, so ASCII mode draws ASCI
   expect(found).toEqual([]);
 });
 
+// applyGlyphs and applyTheme change glyphs and theme in place, after the modules load
+// (at startup, and at /reload). A module-level copy of a field keeps the old value:
+// `const ARROW = ` ${glyphs.prompt} `` drew the Unicode prompt with "ascii": true.
+test("no module copies a glyph or a theme color when it loads", () => {
+  const found: string[] = [];
+  const src = join(import.meta.dir, "..");
+  for (const path of new Bun.Glob("**/*.{ts,tsx}").scanSync(src)) {
+    if (/\.test\.tsx?$/.test(path)) continue;
+    readFileSync(join(src, path), "utf-8")
+      .split("\n")
+      .forEach((line, i) => {
+        if (/^(export )?(const|let) .*\b(glyphs|theme)\.[a-zA-Z]/.test(line)) found.push(`${path}:${i + 1}: ${line}`);
+      });
+  }
+  expect(found).toEqual([]);
+});
+
 test("the ASCII set is ASCII, and draws no scrollbar", () => {
   const { border, frame, scrollbar, ...symbols } = ASCII_GLYPHS;
   for (const glyph of [...Object.values(symbols), ...Object.values(border!), ...Object.values(frame)]) {
