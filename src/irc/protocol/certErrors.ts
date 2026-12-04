@@ -15,6 +15,13 @@ export const PIN_MISMATCH = "ERR_TLS_CERT_PIN_MISMATCH";
 export const TLS_HANDSHAKE_TIMEOUT = "ERR_TLS_HANDSHAKE_TIMEOUT";
 
 /**
+ * honk's own code: an "https://" proxy sent a certificate the system does not trust
+ * (#541). Not in CERT_ERRORS: it is the proxy's, never the IRC server's, so /trust and
+ * the pin are no fix. It stops the reconnects too.
+ */
+export const PROXY_CERT_REJECTED = "ERR_TLS_PROXY_CERT_REJECTED";
+
+/**
  * The errors of a certificate nobody vouches for, as a bouncer's own one. For these
  * honk offers a pin. Not for an expired, revoked or wrong-name certificate from a
  * trusted authority: something is wrong there, and a pin would hide it.

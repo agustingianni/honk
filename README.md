@@ -1047,7 +1047,28 @@ Set `proxy` at the top level for every server, or on one server; a server's own
   login; a `:` can go in the password, not in the user name. Without a port,
   honk uses 80. Squid allows `CONNECT` only to port 443 unless its config says more,
   so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
-  port 6697. honk does not speak TLS to the proxy itself: `https://` is an error.
+  port 6697. Over `http://`, the login and the `CONNECT` line go in plain text.
+- `https://proxy.example` does the same over TLS to the proxy, so nobody between
+  you and the proxy reads the login or the server's name. Without a port, honk
+  uses 443. The proxy's certificate must come from a well-known CA, from a CA in
+  your system's store (the Keychain on macOS, `/etc/ssl` on Linux), where a
+  company puts the CA of its proxy, or from the file in `NODE_EXTRA_CA_CERTS`.
+  On macOS, the Keychain counts only for the proxy, not for IRC servers.
+  `/trust` and `tlsFingerprint` are for IRC servers, never for the proxy. Squid
+  sends only the certificates in its `tls-cert` file, so put the intermediate
+  certificate in that file after the proxy's own. If the proxy's certificate is
+  rejected, honk stops reconnecting:
+
+  ```
+  Connection problem with irc.example.org:6697: the certificate of the proxy proxy.example:443 was rejected: DEPTH_ZERO_SELF_SIGNED_CERT. honk trusts only proxy certificates your system trusts: add the proxy's CA to the system, or set NODE_EXTRA_CA_CERTS.
+  honk stopped reconnecting.
+  After you add the CA, start honk again.
+  If the network was in the way for a while, such as a hotel's login page, type:
+    /connect
+  ```
+
+  For a certificate that is for another name, honk says which name to write in
+  `proxy`. For an expired one, the proxy needs a new certificate.
 
 Without a user name in a `socks5://` or `socks5h://` URL, honk sends one of its
 own for each server, such as `honk-libera` for the server with the `id` "libera". Tor puts connections
@@ -1061,7 +1082,8 @@ no login. Write a user name in the URL, such as
 uses it as written. A reconnect sends the same name as before, so it needs no
 new circuit.
 
-TLS goes through the proxy to the IRC server, so the certificate checks,
+TLS goes through the proxy to the IRC server, also inside an `https://` proxy's
+own TLS, so the certificate checks,
 `tlsFingerprint` and `tlsCert` work as without a proxy. With a proxy set, honk
 never connects straight to the server, also when the proxy fails. It says what
 went wrong and tries again later:
@@ -1986,11 +2008,13 @@ With a `proxy` set (see [Proxy and Tor](#proxy-and-tor)), a preview loads
 through the proxy of the server whose buffer is on screen, so the image host
 sees the proxy's address, not yours. Through Tor, previews use a circuit of
 their own, apart from the IRC connection's, so the image host can't match your
-click to it. With `socks5h://` or `http://`, the proxy looks up the image host's name, and
+click to it. With `socks5h://`, `http://` or `https://`, the proxy looks up the image host's name, and
 honk can't check where that name points: it still refuses an address in the
 link and local names such as `localhost` or `router.lan`, but the rest is up to
 the proxy. Tor refuses private addresses by itself; an `ssh -D` proxy reaches
-the network of the machine it runs on. For a `.onion` server, previews are
+the network of the machine it runs on. If an `https://` proxy's certificate is
+rejected, the preview says "The image did not load: the proxy's certificate was
+rejected." For a `.onion` server, previews are
 always off, and the placeholder line says so: you did not choose to load
 anything from the open web.
 

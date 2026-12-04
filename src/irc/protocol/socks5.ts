@@ -20,6 +20,11 @@ import { bareHost } from "../../net/ip.ts";
 export interface ProxyServer {
   /** "http" speaks HTTP CONNECT (httpProxy.ts); without it, the proxy speaks SOCKS5. */
   readonly protocol?: "http";
+  /**
+   * An "https://" proxy (#541): honk speaks TLS to the proxy itself, and sends CONNECT
+   * inside it. Only a certificate the system trusts passes, never /trust or a pin.
+   */
+  readonly tls?: true;
   readonly host: string;
   readonly port: number;
   /** "proxy" (socks5h, http) sends the host name; "local" (socks5) looks it up and sends the address. */
@@ -47,13 +52,17 @@ const DEFAULT_PORT = 1080;
 /** The port of an http:// proxy URL that names none, or names 80: the URL parser can't tell them apart. */
 const HTTP_PORT = 80;
 
+/** The same for https:// and 443 (#541). */
+const HTTPS_PORT = 443;
+
 /**
  * The proxy a "proxy" config value names, or what is wrong with it:
  *
  *   "socks5h://alice:s%40cret@127.0.0.1:9050" -> { host: "127.0.0.1", port: 9050, resolve: "proxy",
  *                                                 username: "alice", password: "s@cret" }
  *   "http://proxy.example:3128"                 -> { protocol: "http", host: "proxy.example", port: 3128, resolve: "proxy" }
- *   "https://proxy.example:3128"                -> 'must start with "socks5://", "socks5h://" or "http://"'
+ *   "https://proxy.example"                     -> { protocol: "http", tls: true, host: "proxy.example", port: 443, resolve: "proxy" }
+ *   "ftp://proxy.example"                       -> 'must start with "socks5://", "socks5h://", "http://" or "https://"'
  */
 export function parseProxyUrl(text: string): ProxyServer | string {
   let url: URL;
@@ -63,15 +72,16 @@ export function parseProxyUrl(text: string): ProxyServer | string {
     return "is not a URL";
   }
   const scheme = url.protocol;
-  if (scheme !== "socks5:" && scheme !== "socks5h:" && scheme !== "http:") return 'must start with "socks5://", "socks5h://" or "http://"';
-  const socks = scheme !== "http:";
+  if (!["socks5:", "socks5h:", "http:", "https:"].includes(scheme)) return 'must start with "socks5://", "socks5h://", "http://" or "https://"';
+  const socks = scheme.startsWith("socks5");
+  const https = scheme === "https:";
   // A URL with a scheme of its own keeps the host as written: "[::1]", "Proxy.Example".
   // An http URL gets the URL parser's normal form: "0x7f.1" is "127.0.0.1".
   const host = bareHost(url).toLowerCase();
   if (!host) return "must name the proxy's host, such as socks5h://127.0.0.1:9050";
   if ((url.pathname !== "" && url.pathname !== "/") || url.search || url.hash) return "must have no path, query or fragment";
   // The URL parser drops http's own port, so "http://h:80" has none, as "http://h" does.
-  const port = url.port === "" ? (socks ? DEFAULT_PORT : HTTP_PORT) : Number(url.port);
+  const port = url.port !== "" ? Number(url.port) : socks ? DEFAULT_PORT : https ? HTTPS_PORT : HTTP_PORT;
   if (!Number.isInteger(port) || port < 1 || port > 65535) return "must have a port from 1 to 65535";
   let username: string, password: string;
   try {
@@ -89,6 +99,7 @@ export function parseProxyUrl(text: string): ProxyServer | string {
   // An HTTP proxy always gets the host name: CONNECT names it, as socks5h does.
   return {
     ...(socks ? {} : { protocol: "http" as const }),
+    ...(https ? { tls: true as const } : {}),
     host,
     port,
     resolve: scheme === "socks5:" ? "local" : "proxy",

@@ -5,6 +5,7 @@ import { gzipSync } from "node:zlib";
 import { fakeHttpProxy } from "../irc/protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "../irc/protocol/fakeSocks5.ts";
 import { socksProxy } from "../irc/protocol/socks5.ts";
+import { TEST_PROXY_CERT, TEST_PROXY_KEY, trustForTest } from "../irc/protocol/testProxyCert.ts";
 import { isPublicAddress } from "./address.ts";
 import { fetchImage, type FetchImageOptions, PreviewError } from "./fetchImage.ts";
 import { TEST_CERT, TEST_KEY } from "./testCert.ts";
@@ -485,6 +486,35 @@ describe("fetchImage", () => {
       } finally {
         proxy.stop();
       }
+    });
+
+    describe("an https:// proxy (#541)", () => {
+      /** A fake https proxy with a certificate for 127.0.0.1, trusted as NODE_EXTRA_CA_CERTS would make it when `trusted`. */
+      async function withHttpsProxy(trusted: boolean, run: (proxy: Awaited<ReturnType<typeof fakeHttpProxy>>, more: FetchImageOptions) => Promise<void>) {
+        if (trusted) trustForTest(TEST_PROXY_CERT);
+        const proxy = await fakeHttpProxy({ hosts: { "img.test": "127.0.0.1" }, tls: { cert: TEST_PROXY_CERT, key: TEST_PROXY_KEY } });
+        try {
+          await run(proxy, { proxy: socksProxy(`https://127.0.0.1:${proxy.port}`, "corp"), resolve: noDns });
+        } finally {
+          proxy.stop();
+        }
+      }
+
+      test("a preview loads through a proxy the system trusts, http and https links", async () => {
+        await withHttpsProxy(true, async (proxy, more) => {
+          expect((await fetchImage(url("/cat.png"), opts(more))).header.format).toBe("png");
+          expect((await fetchImage(`https://img.test:${tlsPort}/cat.png`, opts(more))).header.format).toBe("png");
+          expect(proxy.requests.map((r) => r.line)).toEqual([`CONNECT img.test:${port} HTTP/1.1`, `CONNECT img.test:${tlsPort} HTTP/1.1`]);
+        });
+      });
+
+      test("a proxy certificate the system does not trust fails the preview at once", async () => {
+        await withHttpsProxy(false, async (proxy, more) => {
+          expect(await failure(fetchImage(url("/cat.png"), opts(more)))).toBe("The image did not load: the proxy's certificate was rejected.");
+          expect(proxy.connections()).toBe(1);
+          expect(requests).toHaveLength(0);
+        });
+      });
     });
   });
 });

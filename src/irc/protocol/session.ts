@@ -54,7 +54,7 @@ import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.t
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { MadeUpUserRefused, PROXY_CLOSED_SILENTLY, type ProxyServer } from "./socks5.ts";
-import { certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, ProxyCertRejected, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 import { isPrivateAddress } from "../../net/localAddress.ts";
@@ -995,6 +995,11 @@ export class Session implements Disposable {
       // A stop or a timeout closes the socket, which is no refusal.
       if (e instanceof MadeUpUserRefused && this.proxy && !signal.aborted && !timeout.signal.aborted) {
         this.proxy = { ...this.proxy, madeUpUser: undefined };
+      }
+      // The proxy's certificate: a retry gets the same, and /trust is no fix (#541).
+      if (e instanceof ProxyCertRejected) {
+        const { host, port, certCode, names } = e;
+        return this.end(ac, { why: text, fatal: { code: "proxy-cert", host, port, certCode, ...(names.length ? { names } : {}) }, code });
       }
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
