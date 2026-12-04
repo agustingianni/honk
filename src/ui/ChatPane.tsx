@@ -958,7 +958,7 @@ export function ChatPane({
       backgroundColor={theme.bgBase}
     >
       {/* Keyed by buffer: each buffer gets its own scroll state and starts at the bottom,
-          so scrolling one buffer never leaves another one scrolled up. */}
+          also one that was scrolled up when you left it. */}
       <ChatFeed
         key={bufferKey}
         ref={chatFeed}
@@ -1076,8 +1076,7 @@ interface ChatFeedProps
 
 /**
  * The Lines of one Buffer, with the header above them and the "new messages below" bar.
- * ChatPane keys it by Buffer, so each Buffer starts with its own scroll state, at the
- * bottom, also one that was scrolled up when you left it.
+ * All its state is per Buffer: ChatPane keys it by Buffer.
  */
 function ChatFeed({
   ref,
