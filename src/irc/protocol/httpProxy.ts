@@ -31,7 +31,7 @@ const REFUSALS: Record<number, string> = {
   504: TIMED_OUT,
 };
 
-/** The most characters of a proxy's reason phrase that honk shows. */
+/** The most characters of a proxy's reason phrase, or of its list of login schemes, that honk shows. */
 const MAX_REASON = 60;
 
 /**
@@ -41,6 +41,39 @@ const MAX_REASON = 60;
 function reason(text: string): string {
   const clean = withoutControls(oneLine(text)).trim();
   return clean.length > MAX_REASON ? `${clean.slice(0, MAX_REASON - 3)}...` : clean;
+}
+
+/** An item of a Proxy-Authenticate list: a login scheme (an RFC 9110 token), or "name=" for a parameter. */
+const SCHEME = /^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)(\s*=)?/;
+
+/**
+ * The login schemes in the Proxy-Authenticate headers of an answer's head, each once,
+ * in the proxy's order. A header holds a comma list of challenges, and a challenge's own
+ * parameters follow its scheme after commas too (RFC 9110, section 11.6.1):
+ *
+ *   Proxy-Authenticate: Digest realm="a, b", qop=auth, Negotiate   ->  Digest, Negotiate
+ *
+ * A comma inside quotes splits nothing, and an item that starts with "name=" is a
+ * parameter, not a scheme. A token68, as in "NTLM TlRMTVNT==", follows a space.
+ * The keys are the names in lowercase, the values as the proxy wrote them.
+ */
+function loginSchemes(head: string): Map<string, string> {
+  const schemes = new Map<string, string>();
+  // A line that starts with a space or a tab goes on the line before (obs-fold).
+  for (const [, value] of head.replace(/\r\n[ \t]+/g, " ").matchAll(/^proxy-authenticate:(.*)$/gim)) {
+    for (const [item] of value!.matchAll(/(?:"(?:[^"\\]|\\.)*"?|[^,"])+/g)) {
+      const [, name, param] = SCHEME.exec(item) ?? [];
+      if (name && !param && !schemes.has(name.toLowerCase())) schemes.set(name.toLowerCase(), name);
+    }
+  }
+  return schemes;
+}
+
+/** The error for a proxy that offers only logins honk can't do, such as NTLM. */
+function cantLogIn(schemes: string[]): string {
+  // "an NTLM", "a Negotiate", "a Unix": NTLM is said letter by letter.
+  const article = /^(?:[aeio]|ntlm)/i.test(schemes[0]!) ? "an" : "a";
+  return `the proxy wants ${article} ${reason(schemes.join(" or "))} login, which honk can't do: run a local helper such as cntlm or px, and point "proxy" at it`;
 }
 
 /**
@@ -62,7 +95,11 @@ export async function httpConnect(sock: Socket, proxy: ProxyServer, host: string
     if (!status) throw proxyError("the proxy does not speak HTTP");
     const code = Number(status[1]);
     // tinyproxy answers a wrong password with 401, not 407.
-    if (code === 407 || code === 401) throw proxyError(login ? LOGIN_REFUSED : LOGIN_WANTED);
+    if (code === 407 || code === 401) {
+      const schemes = loginSchemes(head);
+      if (schemes.size && !schemes.has("basic")) throw proxyError(cantLogIn([...schemes.values()]));
+      throw proxyError(login ? LOGIN_REFUSED : LOGIN_WANTED);
+    }
     if (code >= 200 && code <= 299) return;
     // A status honk has no words for keeps the proxy's own: "(HTTP 500 Unable to connect)".
     const known = REFUSALS[code];

@@ -1048,6 +1048,18 @@ Set `proxy` at the top level for every server, or on one server; a server's own
   honk uses 80. Squid allows `CONNECT` only to port 443 unless its config says more,
   so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
   port 6697. honk does not speak TLS to the proxy itself: `https://` is an error.
+- honk logs in to an HTTP proxy only with `Basic`. Many company proxies want an
+  NTLM or Negotiate (Kerberos) login instead, and honk then says "the proxy
+  wants an NTLM or Negotiate login, which honk can't do". Run a local helper,
+  such as [cntlm](https://cntlm.sourceforge.net) or
+  [px](https://github.com/genotrance/px), which logs in to the company proxy for
+  you, and point `proxy` at it:
+
+  ```json
+  { "proxy": "http://127.0.0.1:3128" }
+  ```
+
+  cntlm and px listen on port 3128 by default.
 
 Without a user name in a `socks5://` or `socks5h://` URL, honk sends one of its
 own for each server, such as `honk-libera` for the server with the `id` "libera". Tor puts connections
