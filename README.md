@@ -1671,8 +1671,9 @@ honk writes to the system clipboard and also sends the text to the terminal
 "sent 18 chars to the terminal clipboard"; iTerm2 ignores that by default, and tmux
 passes it on only with `set -g allow-passthrough on`. Shift+Up and
 Shift+Down move the end of the selection one line up or down and copy it again,
-so after a triple-click each press adds or removes a whole line. They stop at
-the top and bottom of the chat: the chat does not scroll. Esc clears the
+so after a triple-click each press adds or removes a whole line. At the top or
+bottom of the chat they scroll it, and at the very top honk loads older lines
+from the Log, as when you scroll up. Esc clears the
 selection, and any other key clears it and then does its normal job. Ctrl+C
 with text selected clears it and does not quit. In the input, text you select
 with Shift and the arrow keys is copied by Ctrl+C.
