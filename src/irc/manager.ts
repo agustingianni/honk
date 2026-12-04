@@ -1,4 +1,5 @@
-import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
+import { defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
+import { ConfigError } from "../configValues.ts";
 import { SETTINGS } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";

@@ -4,7 +4,8 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError } from "./configValues.ts";
 import { appDisplay, SETTINGS } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
@@ -258,7 +259,7 @@ if (!g.__ircHot) {
   const tmuxInfo = () => (tmuxAnswer === undefined ? (tmuxAnswer = readTmuxInfo()) : tmuxAnswer);
   // Inside tmux and zellij, OpenTUI can't see the terminal and would send no
   // notifications, so honk picks the sequence. See src/notifyProtocol.ts.
-  const notifications = parseNotificationSetting(config.notifications);
+  const notifications = parseNotificationSetting(config.notifications ?? SETTINGS.notifications.default);
   if (notifications.warning) warnings.push(notifications.warning);
   const protocol = notifications.enabled
     ? chooseNotificationProtocol(process.env, notifications.protocol, tmuxInfo)

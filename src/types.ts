@@ -227,7 +227,7 @@ export type MessageKind =
  * in. They are part of the display settings that belong to one Client (docs/adr/0008);
  * the others, such as the theme and ascii, are applied before App renders. The file
  * keeps these at the top level, such as { "density": "compact" }. A new key goes here,
- * in AppConfig, in SETTINGS and in DEFAULT_APP_DISPLAY and appDisplay (src/settings.ts);
+ * in AppConfig, and in SETTINGS and DISPLAY_KEYS (src/settings.ts);
  * App's callers pass it on by themselves.
  */
 export type AppDisplay = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density" | "pasteConfirmLines" | "colorNamesInText">>;

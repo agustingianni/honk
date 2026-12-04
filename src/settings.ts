@@ -11,11 +11,11 @@
 // have their own readers in config.ts. A new top-level setting goes here;
 // configSchema.test.ts fails until it does.
 
-import { checkCommand, ConfigError, readHighlights, readProxy } from "./configValues.ts";
+import { checkCommand, ConfigError, oneOf as checkOneOf, readHighlights, readProxy } from "./configValues.ts";
 import { NOTIFICATION_PROTOCOLS } from "./notifyProtocol.ts";
 import { bool, choice, command, nonBlank, proxy, type Schema, words } from "./schemaParts.ts";
 import { DEFAULT_THEME_ID, builtinThemes } from "./themes/index.ts";
-import { CTCP_TIMES, DENSITIES, JOIN_PART_MODES, type AppDisplay } from "./types.ts";
+import { CTCP_TIMES, DENSITIES, JOIN_PART_MODES, type AppConfig, type AppDisplay } from "./types.ts";
 import { DEFAULT_TIME_FORMAT, TIME_FORMATS } from "./ui/timeFormat.ts";
 
 /** One setting of the config file. */
@@ -55,16 +55,20 @@ function checked<T, D extends T | undefined>(
 
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
-function trueOrFalse<D extends boolean>(def: D, description: string): Setting<boolean, D> {
+function trueOrFalse<D extends boolean | undefined>(def: D, description: string): Setting<boolean, D> {
   return checked(() => bool(description), def, isBoolean, "true or false");
 }
 
 function oneOf<T extends string, D extends T>(values: readonly T[], def: D, description: string): Setting<T, D> {
-  const isValid = (v: unknown): v is T => values.includes(v as T);
-  return checked(() => choice(values, description), def, isValid, `one of ${values.map((v) => `"${v}"`).join(", ")}`);
+  return { schema: () => choice(values, description), default: def, read: (path, key, value) => checkOneOf(path, key, values, value) };
 }
 
-function wholeNumber<D extends number>(min: number, max: number | undefined, def: D, mustBe: string, description: string): Setting<number, D> {
+/** `mustBe` is the end of the error, "a whole number from 8 to 32" when left out. */
+function wholeNumber<D extends number>(
+  { min, max, mustBe = `a whole number from ${min} to ${max}` }: { min: number; max?: number; mustBe?: string },
+  def: D,
+  description: string,
+): Setting<number, D> {
   const isValid = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= min && (max === undefined || (v as number) <= max);
   const schema = () => ({ type: "integer", minimum: min, ...(max === undefined ? {} : { maximum: max }), description });
   return checked(schema, def, isValid, mustBe);
@@ -74,6 +78,8 @@ function wholeNumber<D extends number>(min: number, max: number | undefined, def
 export const NICK_COL_MIN = 8;
 /** The most cells "nickColumnMax" takes. */
 export const NICK_COL_MAX_LIMIT = 32;
+/** "density": "auto" drops the padding on a screen with fewer rows than this. */
+export const COMPACT_BELOW_ROWS = 30;
 
 const NICK_COL_MAX_DEFAULT = 16;
 const PASTE_CONFIRM_LINES_DEFAULT = 5;
@@ -100,24 +106,20 @@ export const SETTINGS = {
     read: (_path: string, _key: string, value: unknown) => (typeof value === "string" ? value : undefined),
   },
   mouse: trueOrFalse(true, "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."),
-  ascii: checked(() => bool("Draw only ASCII symbols. When left out, honk decides from TERM."), undefined, isBoolean, "true or false"),
+  ascii: trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM."),
   nickColumnMax: wholeNumber(
-    NICK_COL_MIN,
-    NICK_COL_MAX_LIMIT,
+    { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
     NICK_COL_MAX_DEFAULT,
-    `a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}`,
     `The most cells the nick column takes. ${NICK_COL_MAX_DEFAULT} when left out.`,
   ),
   pasteConfirmLines: wholeNumber(
-    0,
-    undefined,
+    { min: 0, mustBe: "a whole number from 0 up (0: never ask)" },
     PASTE_CONFIRM_LINES_DEFAULT,
-    "a whole number from 0 up (0: never ask)",
     `A paste of more lines than this asks first. ${PASTE_CONFIRM_LINES_DEFAULT} when left out; 0 never asks.`,
   ),
   colorNamesInText: trueOrFalse(true, "Draw the nicks and channel names in a message in their colors. True when left out."),
   joinPart: oneOf(JOIN_PART_MODES, "all", 'Which join, part and quit lines a channel shows: "all" (the default), "smart" (only of people who talked in the last 10 minutes) or "none".'),
-  density: oneOf(DENSITIES, "auto", 'A row of padding around the headers and bars: "comfortable" keeps it, "compact" drops it, "auto" (the default) drops it below 30 rows.'),
+  density: oneOf(DENSITIES, "auto", `A row of padding around the headers and bars: "comfortable" keeps it, "compact" drops it, "auto" (the default) drops it below ${COMPACT_BELOW_ROWS} rows.`),
   // The schema names the formats, but any string passes: startup warns about one it
   // does not know and uses the default (selectTimeFormat).
   timestamps: checked(
@@ -169,7 +171,7 @@ export const SETTINGS = {
 export type SettingKey = keyof typeof SETTINGS;
 
 /** The value of each setting, as readConfig returns it: undefined for a key left out. */
-export type SettingValues = { [K in SettingKey]?: NonNullable<ReturnType<(typeof SETTINGS)[K]["read"]>> };
+export type SettingValues = Pick<AppConfig, SettingKey>;
 
 /**
  * Each setting of `parsed`, the config file's JSON, checked. A key left out, or null,
@@ -186,27 +188,16 @@ export function readSettings(path: string, parsed: Record<string, unknown>): Set
   return out as SettingValues;
 }
 
-/** The AppDisplay of a config that sets none of its keys. */
-export const DEFAULT_APP_DISPLAY: AppDisplay = {
-  nickColumnMax: SETTINGS.nickColumnMax.default,
-  joinPart: SETTINGS.joinPart.default,
-  lagThreshold: SETTINGS.lagThreshold.default,
-  density: SETTINGS.density.default,
-  pasteConfirmLines: SETTINGS.pasteConfirmLines.default,
-  colorNamesInText: SETTINGS.colorNamesInText.default,
-};
+/** The keys of AppDisplay, the settings App takes as one prop. */
+const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "density", "pasteConfirmLines", "colorNamesInText"] as const satisfies readonly (keyof AppDisplay)[];
 
 /**
  * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
  * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
  */
 export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
-  return {
-    nickColumnMax: from.nickColumnMax ?? DEFAULT_APP_DISPLAY.nickColumnMax,
-    joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
-    lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
-    density: from.density ?? DEFAULT_APP_DISPLAY.density,
-    pasteConfirmLines: from.pasteConfirmLines ?? DEFAULT_APP_DISPLAY.pasteConfirmLines,
-    colorNamesInText: from.colorNamesInText ?? DEFAULT_APP_DISPLAY.colorNamesInText,
-  };
+  return Object.fromEntries(DISPLAY_KEYS.map((key) => [key, from[key] ?? SETTINGS[key].default])) as AppDisplay;
 }
+
+/** The AppDisplay of a config that sets none of its keys. */
+export const DEFAULT_APP_DISPLAY: AppDisplay = appDisplay({});

@@ -10,7 +10,7 @@
 // keys.ts holds the actions and their defaults.
 
 // A cycle with config.ts, which is fine: ConfigError is only used when a check fails.
-import { ConfigError, isNameList } from "./config.ts";
+import { ConfigError, isNameList } from "./configValues.ts";
 import {
   ACTIONS,
   type Action,

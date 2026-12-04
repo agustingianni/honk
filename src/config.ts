@@ -29,9 +29,7 @@ import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
 import { appDisplay, readSettings, SETTINGS } from "./settings.ts";
-import { checkCommand, ConfigError, isNameList, readHighlights, readProxy } from "./configValues.ts";
-
-export { ConfigError, isNameList };
+import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -291,30 +289,6 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
   const passive = oneOf(path, "dcc.passive", DCC_PASSIVE, dcc.passive, false);
   if (passive !== undefined) settings.passive = passive;
   return settings;
-}
-
-/**
- * `value` when it is one of `values`, or undefined when the file leaves it out or writes
- * null. Any other value is a ConfigError that names `key` and the value. With
- * `nullIsLeftOut` false, null is an error too:
- *
- *   oneOf("honk.json", "joinPart", JOIN_PART_MODES, "some")
- *   // honk.json: "joinPart" must be one of "all", "smart", "none", not "some"
- */
-function oneOf<T extends string>(
-  path: string,
-  key: string,
-  values: readonly T[],
-  value: unknown,
-  nullIsLeftOut = true,
-): T | undefined {
-  if (value === undefined || (value === null && nullIsLeftOut)) return undefined;
-  if (!values.includes(value as T)) {
-    throw new ConfigError(
-      `${path}: "${key}" must be one of ${values.map((v) => `"${v}"`).join(", ")}, not ${JSON.stringify(value)}`,
-    );
-  }
-  return value as T;
 }
 
 /** The "images" settings when the config leaves them out. */

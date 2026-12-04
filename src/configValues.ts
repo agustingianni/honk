@@ -51,3 +51,27 @@ export function readProxy(path: string, value: unknown, host?: string): string |
   if (typeof proxy === "string") throw new ConfigError(`${path}: ${key} ${proxy}, ${example}, not ${JSON.stringify(value)}`);
   return value;
 }
+
+/**
+ * `value` when it is one of `values`, or undefined when the file leaves it out or writes
+ * null. Any other value is a ConfigError that names `key` and the value. With
+ * `nullIsLeftOut` false, null is an error too:
+ *
+ *   oneOf("honk.json", "images.preview", IMAGE_PREVIEW_MODES, "auto")
+ *   // honk.json: "images.preview" must be one of "click", "off", not "auto"
+ */
+export function oneOf<T extends string>(
+  path: string,
+  key: string,
+  values: readonly T[],
+  value: unknown,
+  nullIsLeftOut = true,
+): T | undefined {
+  if (value === undefined || (value === null && nullIsLeftOut)) return undefined;
+  if (!values.includes(value as T)) {
+    throw new ConfigError(
+      `${path}: "${key}" must be one of ${values.map((v) => `"${v}"`).join(", ")}, not ${JSON.stringify(value)}`,
+    );
+  }
+  return value as T;
+}

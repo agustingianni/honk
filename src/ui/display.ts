@@ -5,9 +5,7 @@ import type { BufferState, ConnectionStatus, Density, ServerState, StoreSnapshot
 import { plainLine } from "../safeText.ts";
 import { isPersonal } from "../irc/names.ts";
 import { glyphs } from "./glyphs.ts";
-
-/** With "density": "auto", a screen with fewer rows than this is compact. */
-const COMPACT_BELOW_ROWS = 30;
+import { COMPACT_BELOW_ROWS } from "../settings.ts";
 
 /** Whether the headers, the input bar and the status bar drop their padding, from the "density" key. */
 export function isCompact(density: Density, rows: number): boolean {

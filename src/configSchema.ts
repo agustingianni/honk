@@ -110,7 +110,7 @@ export function configSchema(): Schema {
     properties: {
       $schema: text("The URL of this schema, for your editor."),
       // honk counts null as left out for each top-level key.
-      ...allOrNull({ servers: { type: "array", items: serverSchema(), description: "The servers honk knows." } }),
+      servers: orNull({ type: "array", items: serverSchema(), description: "The servers honk knows." }),
       ...Object.fromEntries(Object.entries(SETTINGS).map(([key, setting]) => [key, settingSchema(setting)])),
       ...allOrNull({
         logs: object("The log of your chats on disk.", {
