@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
 import { type FeedRow, feedRows } from "./eventRuns.ts";
-import { MIN_WINDOW_ROWS, windowRows, windowStart } from "./feedWindow.ts";
+import { feedWindow, MIN_WINDOW_ROWS, windowRows, windowStart } from "./feedWindow.ts";
 
 function say(i: number): ChatMessage {
   return { id: `m${i}`, timestamp: i * 1000, timeFromServer: false, kind: "message", from: "fern", text: `line ${i}` };
@@ -67,5 +67,42 @@ describe("windowStart", () => {
     expect(windowStart(feed, lines, 100, null, ["m590"])).toBe(490);
     expect(windowStart(feed, lines, 100, "m400", [undefined, "m350", null])).toBe(250);
     expect(windowStart(feed, lines, 100, null, ["gone"])).toBe(500);
+  });
+});
+
+describe("feedWindow", () => {
+  test("scrolled up, new Lines past the end are not drawn", () => {
+    const { lines, feed } = plain(600);
+    expect(feedWindow(feed, lines, 100, { start: "m300", end: "m499" })).toEqual({ start: 300, end: 500 });
+    const more = plain(900);
+    expect(feedWindow(more.feed, more.lines, 100, { start: "m300", end: "m499" })).toEqual({ start: 300, end: 500 });
+  });
+
+  test("when the Buffer's limit drops the end Line, the first rows are drawn, not every row", () => {
+    // m0..m599 dropped, 500 Lines left: m600..m1099.
+    const lines = Array.from({ length: 500 }, (_, i) => say(600 + i));
+    const feed = feedRows(lines, () => false, () => false, () => false);
+    expect(feedWindow(feed, lines, 100, { start: "m300", end: "m499" })).toEqual({ start: 0, end: 100 });
+  });
+
+  test("a Line to keep below the end is drawn, with a window of rows below it", () => {
+    const { lines, feed } = plain(900);
+    expect(feedWindow(feed, lines, 100, { start: "m300", end: "m499" }, ["m700"])).toEqual({ start: 300, end: 800 });
+    expect(feedWindow(feed, lines, 100, { start: "m300", end: "m499" }, ["m850"])).toEqual({ start: 300, end: 900 });
+    expect(feedWindow(feed, lines, 100, { start: "m300", end: "m499" }, ["m400", undefined, "gone"])).toEqual({ start: 300, end: 500 });
+  });
+
+  test("an end Line that gets no row any more ends the window at the row above it", () => {
+    const at = (count: number, hidden: number) => {
+      const lines = Array.from({ length: count }, (_, i) => say(i));
+      return feedWindow(feedRows(lines, () => false, () => false, (i) => i === hidden), lines, 100, {
+        start: "m300",
+        end: `m${hidden}`,
+      });
+    };
+    // The last Line: no row comes after it.
+    expect(at(500, 499)).toEqual({ start: 300, end: 499 });
+    // A Line in the middle: the row of m451 comes right after it.
+    expect(at(600, 450)).toEqual({ start: 300, end: 450 });
   });
 });
