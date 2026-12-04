@@ -117,6 +117,22 @@ services:
     command: ["squid", "-N", "-f", "/etc/squid/squid-auth.conf"]
     networks: [irc, out]
     ports: ["127.0.0.1:17312:3128"]
+  # A company proxy that wants NTLM or Negotiate (#538): honk can't log in to it,
+  # and cntlm can, as honk's message advises.
+  squid-ntlm:
+    build: ./squid
+    command: ["squid", "-N", "-f", "/etc/squid/squid-ntlm.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17323:3128"]
+  squid-ntlm-basic:
+    build: ./squid
+    command: ["squid", "-N", "-f", "/etc/squid/squid-ntlm-basic.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17324:3128"]
+  cntlm:
+    build: ./cntlm
+    networks: [out]
+    ports: ["127.0.0.1:17325:3128"]
   tinyproxy:
     build: ./tinyproxy
     networks: [irc, out]

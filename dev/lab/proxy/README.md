@@ -30,6 +30,9 @@ run at once.
 | `squid`           | `127.0.0.1:17310`  | Squid 6 as installed: CONNECT only to port 443  |
 | `squid-open`      | `127.0.0.1:17311`, `[::1]:17322` | Squid with the IRC ports in `SSL_ports` |
 | `squid-auth`      | `127.0.0.1:17312`  | `squid-open` with user `alice`, password `s3cret` |
+| `squid-ntlm`      | `127.0.0.1:17323`  | `squid-open` that wants NTLM or Negotiate, and no Basic |
+| `squid-ntlm-basic`| `127.0.0.1:17324`  | `squid-ntlm` that also takes Basic, user `alice`, password `s3cret` |
+| `cntlm`           | `127.0.0.1:17325`  | cntlm, which logs in to `squid-ntlm` with NTLM  |
 | `tinyproxy`       | `127.0.0.1:17313`  | tinyproxy 1.11 as installed: any port           |
 | `tinyproxy-443`   | `127.0.0.1:17314`  | tinyproxy with `ConnectPort 443` and `563`, as Debian ships it |
 | `tinyproxy-auth`  | `127.0.0.1:17315`  | tinyproxy with user `alice`, password `s3cret`  |
@@ -98,6 +101,9 @@ since an HTTP proxy always gets the host name. Their "address" cases send the
 address in the CONNECT. Also for HTTP:
 
 - the password cases for gost, `squid-auth` and `tinyproxy-auth`;
+- `squid-ntlm`, with and without a login in the URL: honk says it can't do
+  an NTLM or Negotiate login and names cntlm and px (#538). `squid-ntlm-basic`
+  keeps the password messages, and `cntlm` gets through `squid-ntlm`;
 - Squid, tinyproxy with Debian's ports and Apache as installed refuse
   CONNECT to 6697, and honk says that many proxies allow only port 443;
 - a proxy on `[::1]`, one that is down, and a server's own `http://` proxy
@@ -163,6 +169,10 @@ XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../.
   port and "404 No such domain" for an unknown host.
   3proxy says 200 for a closed port, then closes. tinyproxy answers a wrong
   password with 401, not 407.
+- Squid's `ntlm_fake_auth` takes any NTLM user, but sends no "target info"
+  block, so cntlm's NTLMv2 fails against it ("No target info block. Cannot do
+  NTLMv2!"). The `cntlm` service uses NTLM (`Auth NT`). A Windows domain proxy
+  sends the block.
 - shadowsocks, Xray and 3proxy answer "connected" before they try the server. For a
   closed port or an unknown host they then close the connection, so honk can only say
   that the proxy closed it before the server said anything.
