@@ -267,8 +267,6 @@ if (!g.__ircHot) {
   const proxied = config.proxy !== undefined || config.servers.some((s) => s.proxy !== undefined);
   startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines), proxied);
 
-  // The title you had comes back when honk quits: see the "destroy" listener below.
-  titleStack("push");
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,
     // A left click would otherwise focus the clicked element (the chat scrollbox), and
@@ -279,6 +277,11 @@ if (!g.__ircHot) {
     ...(protocol.protocol && { environment: { OPENTUI_NOTIFICATION_PROTOCOL: protocol.protocol } }),
   });
   const root = createRoot(renderer);
+  // The title you had comes back when honk quits: the "destroy" listener below pops
+  // it once the renderer has closed. The "exit" handler covers a crash, and does
+  // nothing after that pop.
+  titleStack("push");
+  process.on("exit", () => titleStack("pop"));
 
   // Whether you are at the terminal: see ReadMarkerTracker.isReading. Mouse reports
   // come from the raw input (see terminalInput.ts), since a scrollbar keeps its clicks
@@ -305,6 +308,8 @@ if (!g.__ircHot) {
   if (config.title ?? true) {
     let shownTitle = "";
     const updateTitle = () => {
+      // Lines still arrive while the renderer closes, after OpenTUI cleared the title.
+      if (renderer.isDestroyed) return;
       const title = terminalTitle(manager.getSnapshot());
       if (title === shownTitle) return;
       shownTitle = title;

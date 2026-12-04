@@ -1,3 +1,5 @@
+import { writeSync } from "node:fs";
+
 /** The longest body of an escape sequence: a sequence with no end within it keeps its body. */
 const MAX_SEQUENCE = 512;
 
@@ -74,11 +76,17 @@ export function sayError(line: string): void {
   console.error(withoutControls(line));
 }
 
+let titlePushed = false;
+
 /**
- * Saves the terminal's title ("push") before the TUI starts, or gives it back ("pop")
- * after the TUI has closed, with the xterm title stack. It writes a fixed sequence and
- * takes no text, so nothing from the network goes through it. See src/terminalTitle.ts.
+ * Saves the terminal's title ("push") once the TUI has started, or gives it back
+ * ("pop") after the TUI has closed, with the xterm title stack. A pop without a push
+ * before it does nothing, so a second pop is safe. It writes a fixed sequence and takes
+ * no text, so nothing from the network goes through it. The write is synchronous: honk
+ * exits right after the pop. See src/terminalTitle.ts.
  */
 export function titleStack(op: "push" | "pop"): void {
-  process.stdout.write(op === "push" ? "\x1b[22;0t" : "\x1b[23;0t");
+  if (op === "pop" && !titlePushed) return;
+  titlePushed = op === "push";
+  writeSync(1, op === "push" ? "\x1b[22;0t" : "\x1b[23;0t");
 }

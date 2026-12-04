@@ -8,12 +8,14 @@ import type { StoreSnapshot } from "./types.ts";
 // WezTerm, iTerm2 and xterm keep the stack; a terminal without one ignores it.
 
 /**
- * The terminal title for `snapshot`: the buffer on screen, after the number of other
- * buffers with a mention waiting. The count comes first, so a narrow tab still shows
- * it. A server's *status shows the server's name.
+ * The terminal title for `snapshot`: the buffer on screen, after the number of
+ * buffers with a mention waiting, the ones whose badge marks a mention. The count comes
+ * first, so a narrow tab still shows it. It counts the buffer on screen too: a mention
+ * there keeps its badge until you read it, as when you are in another window. A
+ * server's *status shows the server's name.
  *
  *   #rust on screen, nothing waiting            -> "#rust - honk"
- *   #rust on screen, mentions in two others     -> "(2) #rust - honk"
+ *   #rust on screen, mentions in two buffers    -> "(2) #rust - honk"
  *   *status of Libera.Chat                       -> "Libera.Chat - honk"
  *   the welcome screen                           -> "honk"
  *
@@ -29,7 +31,7 @@ export function terminalTitle(snapshot: StoreSnapshot): string {
     for (const [key, buf] of Object.entries(server.buffers)) {
       const onScreen = active?.serverId === server.id && active.buffer === key;
       if (onScreen) shown = buf.kind === "status" ? server.name : buf.name;
-      else if (buf.hasMention) waiting += 1;
+      if (buf.hasMention) waiting += 1;
     }
   }
   const name = shown === undefined ? "" : withoutControls(shown).replace(/[\t\n]+/g, " ").trim();

@@ -1480,8 +1480,8 @@ To turn notifications off, add this to the top level of the config file:
 ### Terminal title
 
 honk puts the buffer on screen in the terminal's title, so the tab or window
-shows it. When other buffers have a mention or a DM waiting, the number of them
-comes first, so a narrow tab still shows it:
+shows it. When buffers have a mention or a DM you have not read, the number of
+them comes first, so a narrow tab still shows it:
 
 ```
 #rust - honk
@@ -1493,7 +1493,8 @@ Terminals that keep a title stack do this, such as kitty, Ghostty, WezTerm,
 iTerm2 and xterm. In others the title is left empty, and many shells set it
 again at the next prompt.
 
-To leave the title alone, add this to the top level of the config file:
+To keep honk's names out of the title, add this to the top level of the config
+file. honk still gives back the title you had when it quits:
 
 ```json
 { "title": false, "servers": [] }

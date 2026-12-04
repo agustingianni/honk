@@ -22,15 +22,15 @@ describe("terminalTitle", () => {
     expect(terminalTitle(snapshot([libera], { serverId: "libera", buffer: "*status" }))).toBe("Libera.Chat - honk");
   });
 
-  test("counts the other buffers with a mention, on every server, first", () => {
+  test("counts the buffers with a mention, on every server, first", () => {
     const libera = server("libera", [buffer("#rust"), buffer("#honk", { hasMention: true, unread: 3 })]);
     const oftc = server("oftc", [buffer("alice", { hasMention: true, unread: 1 }), buffer("#debian", { unread: 9 })]);
     expect(terminalTitle(snapshot([libera, oftc], { serverId: "libera", buffer: "#rust" }))).toBe("(2) #rust - honk");
   });
 
-  test("does not count the buffer on screen", () => {
+  test("counts the buffer on screen while its mention waits, as when you are in another window", () => {
     const libera = server("libera", [buffer("#rust", { hasMention: true, unread: 1 })]);
-    expect(terminalTitle(snapshot([libera], { serverId: "libera", buffer: "#rust" }))).toBe("#rust - honk");
+    expect(terminalTitle(snapshot([libera], { serverId: "libera", buffer: "#rust" }))).toBe("(1) #rust - honk");
   });
 
   test("finds the buffer on screen by its key, not its name", () => {
