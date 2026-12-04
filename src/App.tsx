@@ -59,6 +59,11 @@ interface AppProps {
   logSearch: LogSearch;
   /** The display keys of the config. See AppDisplay. */
   display: AppDisplay;
+  /**
+   * Goes up when /reload changed the theme, the glyphs or the time format: App takes
+   * `initialThemeId` again, and its memoized rows draw again.
+   */
+  styleVersion?: number;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
@@ -115,6 +120,7 @@ export function App({
   onHideReadChanged,
   logSearch,
   display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines, colorNamesInText },
+  styleVersion,
   copyText,
   imageProtocol,
   dcc = false,
@@ -217,6 +223,14 @@ export function App({
   const [recentKeys, setRecentKeys] = useState<string[]>([]);
   const [themeId, setThemeId] = useState(initialThemeId);
   const [themeVersion, setThemeVersion] = useState(0);
+  // /reload changed the theme, the glyphs or the time format (index.tsx applied them).
+  const drawnStyle = useRef(styleVersion);
+  useEffect(() => {
+    if (drawnStyle.current === styleVersion) return;
+    drawnStyle.current = styleVersion;
+    setThemeId(initialThemeId);
+    setThemeVersion((v) => v + 1);
+  }, [styleVersion, initialThemeId]);
   const [recentActions, setRecentActions] = useState(initialRecentActions);
   // The latest value, so two actions used before a re-render both count.
   const recentActionsRef = useRef(initialRecentActions);

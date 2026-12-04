@@ -167,6 +167,20 @@ export class Typing {
     this.servers.delete(serverId);
   }
 
+  /**
+   * "sendTyping" goes off: a "done" to each target that sees you typing now, sent while
+   * the notices can still go out.
+   */
+  stopSending(): void {
+    for (const [serverId, typing] of this.servers) {
+      for (const [target, told] of typing.told) {
+        if (!told.active || told.refused) continue;
+        this.cancelDone(told);
+        this.notify(serverId, target, "done");
+      }
+    }
+  }
+
   /** Sends `state` to `target` when "sendTyping" is on and the server lets it through. */
   private notify(serverId: string, target: string, state: "active" | "done"): void {
     if (!this.host.canSend(serverId)) return;

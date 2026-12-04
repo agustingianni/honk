@@ -34,6 +34,8 @@ function harness() {
     renderer,
     clock,
     fail: false,
+    /** "bell" in the config, which /reload can change. */
+    on: true,
     written: [] as string[],
     mention: (e: MentionEvent) => onMention(e),
     missed: (e: MentionEvent[]) => onMissed(e),
@@ -47,11 +49,24 @@ function harness() {
     if (h.fail) throw new Error("EIO");
     h.written.push("\x07");
   };
-  startBell(renderer as never, manager as never, writeBell, clock);
+  startBell(renderer as never, manager as never, () => h.on, writeBell, clock);
   return h;
 }
 
 describe("startBell", () => {
+  test("rings only while it is on, so /reload can turn it off and on", async () => {
+    const h = harness();
+    h.on = false;
+    h.mention(mention("#honk"));
+    await h.idle();
+    expect(h.written).toEqual([]);
+    // Off, it started no cooldown: the next mention in #honk rings at once.
+    h.on = true;
+    h.mention(mention("#honk"));
+    await h.idle();
+    expect(h.written).toEqual(["\x07"]);
+  });
+
   test("rings BEL for a mention you did not see, once OpenTUI has written its output", async () => {
     const h = harness();
     h.mention(mention("#honk"));

@@ -188,8 +188,52 @@ export function readSettings(path: string, parsed: Record<string, unknown>): Set
   return out as SettingValues;
 }
 
+/**
+ * Where /reload applies each setting while honk runs: "core" in IrcManager.applySetting,
+ * "client" in reloadLiveSettings (src/clientSettings.ts), and "start" only when honk
+ * starts, so /reload names it as waiting:
+ *
+ *   "title" changes when honk starts again.
+ */
+export const SETTING_SCOPE: Record<SettingKey, "core" | "client" | "start"> = {
+  notifications: "start",
+  theme: "client",
+  mouse: "client",
+  ascii: "client",
+  nickColumnMax: "client",
+  pasteConfirmLines: "client",
+  colorNamesInText: "client",
+  joinPart: "client",
+  density: "client",
+  timestamps: "client",
+  highlights: "core",
+  ctcpReplies: "core",
+  countBotUnread: "core",
+  title: "start",
+  bell: "client",
+  programStatus: "start",
+  ctcpTime: "core",
+  linkCommand: "client",
+  sendTyping: "core",
+  lagThreshold: "client",
+  proxy: "core",
+};
+
+/**
+ * The settings whose value differs between `before` and `after`. A key left out counts
+ * as its default, so leaving out "joinPart" and writing "all" are the same:
+ *
+ *   changedSettings({ bell: false }, { bell: true, joinPart: "all" }) -> ["bell"]
+ */
+export function changedSettings(before: Partial<SettingValues>, after: Partial<SettingValues>): SettingKey[] {
+  return (Object.keys(SETTINGS) as SettingKey[]).filter((key) => {
+    const fallback = SETTINGS[key].default;
+    return !Bun.deepEquals(before[key] ?? fallback, after[key] ?? fallback);
+  });
+}
+
 /** The keys of AppDisplay, the settings App takes as one prop. */
-const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "density", "pasteConfirmLines", "colorNamesInText"] as const satisfies readonly (keyof AppDisplay)[];
+export const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "density", "pasteConfirmLines", "colorNamesInText"] as const satisfies readonly (keyof AppDisplay)[];
 
 /**
  * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
