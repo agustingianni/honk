@@ -2342,19 +2342,20 @@ describe("a long line in the input", () => {
       await act(async () => pane.mockInput.typeText(text));
       await pane.renderOnce();
     };
-    const press = async (key: KeyInput) => {
-      await act(async () => pane.mockInput.pressKey(key));
+    const press = async (key: KeyInput, modifiers?: { ctrl?: boolean }) => {
+      await act(async () => pane.mockInput.pressKey(key, modifiers));
       await pane.renderOnce();
     };
+    const screenRows = () => pane.captureCharFrame().split("\n");
     const rows = () => {
-      const screen = pane.captureCharFrame().split("\n");
+      const screen = screenRows();
       const first = screen.findIndex((row) => row.includes(`test/#honk ${glyphs.prompt}`));
       const after = screen.slice(first + 1);
       // The rows of the text under the prompt start at its column; the bar's padding row is empty.
       const under = after.slice(0, Math.max(0, after.findIndex((row) => row.trim() === "")));
       return [screen[first]!.split(glyphs.prompt).at(-1)!.trim(), ...under.map((row) => row.trim())];
     };
-    return { ...pane, type, press, rows, screenRows: () => pane.captureCharFrame().split("\n") };
+    return { ...pane, type, press, rows, screenRows };
   }
 
   test("it wraps onto more rows under the text, and Enter sends it as one line", async () => {
@@ -2429,8 +2430,7 @@ describe("a long line in the input", () => {
       await pane.type(`${words(32)} end`);
       expect(pane.rows()).toHaveLength(5);
       expect(pane.rows().at(-1)).toBe("end");
-      for (let i = 0; i < 4; i++) await act(async () => pane.mockInput.pressBackspace());
-      await pane.renderOnce();
+      for (let i = 0; i < 4; i++) await pane.press("BACKSPACE");
       expect(pane.rows()[0]).toStartWith("w0 ");
       expect(pane.rows().join(" ")).toBe(words(32));
     } finally {
@@ -2456,7 +2456,7 @@ describe("a long line in the input", () => {
       await pane.type(words(12));
       await pane.press("RETURN");
       await pane.press("ARROW_UP");
-      await act(async () => pane.mockInput.pressKey("a", { ctrl: true }));
+      await pane.press("a", { ctrl: true });
       await pane.press("ARROW_DOWN");
       await pane.type("X");
       expect(pane.rows()[1]).toContain("X");

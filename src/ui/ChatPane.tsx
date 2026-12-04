@@ -1055,8 +1055,6 @@ export function ChatPane({
         <chatInput
           ref={inputRef}
           flexGrow={1}
-          // Wraps at the room it is given, not at the width of its text.
-          flexBasis={0}
           maxRows={INPUT_MAX_ROWS}
           // While the paste dialog asks, keys go to it.
           focused={inputFocused && !pendingPaste}
