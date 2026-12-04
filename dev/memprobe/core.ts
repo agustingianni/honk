@@ -30,6 +30,8 @@ interface SetupSpec {
   dataDir: string;
   /** Tenants already made in this process; the new ones are numbered after them. */
   first?: number;
+  /** The "dmLimit" config key of each tenant. */
+  dmLimit?: number;
 }
 
 let mod: {
@@ -115,7 +117,7 @@ async function setup(spec: SetupSpec) {
       if (!opened.log) throw new Error(`no log: ${opened.notices.join("; ")}`);
       log = opened.log;
     }
-    const manager = new IrcManager({ log, protocol: { timeouts: { backoff: 200, stable: 100 } } });
+    const manager = new IrcManager({ log, dmLimit: spec.dmLimit, protocol: { timeouts: { backoff: 200, stable: 100 } } });
     const perTenant = spec.serversPerTenant ?? 1;
     const ids: string[] = [];
     for (let s = 0; s < perTenant; s++) {

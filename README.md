@@ -1427,6 +1427,23 @@ an entry for a host hides nothing. When the server offers `SILENCE`,
 `/ignore -server spambot` also asks it to drop their messages, until you
 disconnect.
 
+### Limit on open DMs
+
+Each new nick that sends you a DM opens a buffer, and it stays open until you
+close it. To keep at most a number of DMs open on each server, set `dmLimit`.
+It is off (no limit) when unset.
+
+```json
+{ "dmLimit": 200, "servers": [] }
+```
+
+When a new DM goes over the limit, honk closes the DM that was quiet the
+longest, as `/close` does. It never closes a pinned DM, the DM on screen, or an
+unread DM that you took part in: one you wrote in, or opened yourself with
+`/query`, `/msg` or a click on a nick. An unread DM from someone you never
+answered can close. The [log](#log) keeps its lines, so `/query nick` brings
+them back.
+
 ### Notifications
 
 When someone mentions your nick or one of your [highlight

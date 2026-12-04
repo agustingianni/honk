@@ -42,7 +42,8 @@ docker run --rm -v $PWD:/src:ro -v /tmp/mp:/out -w /src oven/bun:1.4.5 \
 Other flags: `--no-log` runs without a Log. `--lines N` sets the lines per channel
 of the typical user in `tenants` (default 500). `--close-dms` makes `soak` close the
 DMs at each sample; without it, each new nick that sends a DM opens a buffer that stays,
-and the heap grows with them, which is not a leak. `--smol` starts the Cores with
+and the heap grows with them, which is not a leak. `--dm-limit N` sets the `dmLimit` config key in the
+Core, which closes the DMs over N (#560). `--smol` starts the Cores with
 `bun --smol`. `--core-bin PATH` starts a compiled Core instead, as a release runs:
 
 ```sh

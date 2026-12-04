@@ -54,6 +54,24 @@ export function dmNames(server: ServerState): string[] {
   return server.bufferOrder.filter((name) => server.buffers[name]?.kind === "dm");
 }
 
+/**
+ * The DMs to close so that at most `limit` stay open (the "dmLimit" config key, #560):
+ * the ones that were quiet longest first, by the time of their last Line. A DM for
+ * which `keep` is true is never picked, though it still counts.
+ *
+ *   limit 2, open: ann (10:00), ben (10:05), cat (10:09) -> ["ann"]
+ */
+export function dmsOverLimit(server: ServerState, limit: number, keep: (name: string) => boolean): string[] {
+  const names = dmNames(server);
+  const over = names.length - limit;
+  if (over <= 0) return [];
+  const lastTime = (name: string) => server.buffers[name]!.messages.at(-1)?.timestamp ?? 0;
+  return names
+    .filter((name) => !keep(name))
+    .sort((a, b) => lastTime(a) - lastTime(b))
+    .slice(0, over);
+}
+
 /** The names of a server's channel Buffers, in sidebar order. */
 export function channelNames(server: ServerState): string[] {
   return server.bufferOrder.flatMap((key) => {
@@ -196,6 +214,7 @@ export function mergeBuffers(
       messageLimit: limit,
       unread: src.unread + dst.unread,
       hasMention: src.hasMention || dst.hasMention,
+      ...((src.tookPart || dst.tookPart) && { tookPart: true }),
       firstUnreadId,
     },
   };

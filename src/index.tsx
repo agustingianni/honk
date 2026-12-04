@@ -157,6 +157,7 @@ if (!g.__ircHot) {
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
     countBotUnread: config.countBotUnread,
+    dmLimit: config.dmLimit,
     sendTyping: config.sendTyping,
     dcc: config.dcc,
     proxy: config.proxy,

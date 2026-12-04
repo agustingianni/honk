@@ -539,6 +539,10 @@ function readConfigFile(path: string): AppConfig | null {
   if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
+  const dmLimit = parsed.dmLimit ?? undefined;
+  if (dmLimit !== undefined && (typeof dmLimit !== "number" || !Number.isInteger(dmLimit) || dmLimit < 1)) {
+    throw new ConfigError(`${path}: "dmLimit" must be a whole number from 1 up, not ${JSON.stringify(dmLimit)}`);
+  }
   const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const linkCommand = parsed.linkCommand ?? undefined;
   if (linkCommand !== undefined && linkCommand !== false) {
@@ -636,6 +640,7 @@ function readConfigFile(path: string): AppConfig | null {
     ascii,
     ctcpReplies,
     countBotUnread,
+    dmLimit,
     ctcpTime,
     linkCommand,
     sendTyping,

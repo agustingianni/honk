@@ -195,6 +195,22 @@ describe("the countBotUnread setting", () => {
   });
 });
 
+describe("the dmLimit setting", () => {
+  test("comes from the file, and is unset (no limit) when the key is missing or null", () => {
+    expect(load('{ "dmLimit": 200, "servers": [] }').dmLimit).toBe(200);
+    expect(load('{ "servers": [] }').dmLimit).toBeUndefined();
+    expect(load('{ "dmLimit": null }').dmLimit).toBeUndefined();
+  });
+
+  test("a value that is not a whole number from 1 up is a ConfigError", () => {
+    for (const bad of ['"200"', "0", "-1", "2.5", "true"]) {
+      const err = loadError(`{ "dmLimit": ${bad}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(`honk.json: "dmLimit" must be a whole number from 1 up, not ${bad}`);
+    }
+  });
+});
+
 describe("the linkCommand setting", () => {
   test("comes from the file as a command or false, and is unset when the key is missing or null", () => {
     expect(load('{ "linkCommand": ["/usr/bin/open", "-a", "Safari"] }').linkCommand).toEqual(["/usr/bin/open", "-a", "Safari"]);
