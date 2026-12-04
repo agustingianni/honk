@@ -270,7 +270,7 @@ test("an image preview goes through the server's proxy on a Tor circuit of its o
   expect(m.previewRoute("login")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 3, resolve: "proxy", username: "alice", password: "pw" } });
   expect(m.previewRoute("tor")).toEqual({
     kind: "off",
-    why: "Image previews are off for abcdefgh.onion: it is an onion service, and a preview would load the image from the open web.",
+    why: "Image previews are off on this server because it is a .onion address. A preview would download the image from a normal website, and that website would see when you opened it.",
   });
   // No server, such as /preview on the welcome screen: the top-level proxy.
   expect(m.previewRoute(undefined)).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 1, resolve: "proxy", madeUpUser: "honk-images" } });

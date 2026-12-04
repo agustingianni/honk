@@ -10,7 +10,7 @@
  *
  *   previewRoute("irc.libera.chat", "socks5h://127.0.0.1:9050", "libera")
  *     -> { kind: "on", proxy: { host: "127.0.0.1", port: 9050, resolve: "proxy", madeUpUser: "honk-libera-images" } }
- *   previewRoute("abc.onion", "socks5h://127.0.0.1:9050", "tor") -> { kind: "off", why: "Image previews are off for abc.onion: ..." }
+ *   previewRoute("abc.onion", "socks5h://127.0.0.1:9050", "tor") -> { kind: "off", why: "Image previews are off on this server because it is a .onion address. ..." }
  *   previewRoute("irc.libera.chat", undefined, "libera")       -> { kind: "on" }
  */
 
@@ -21,7 +21,7 @@ export type PreviewRoute = { kind: "off"; why: string } | { kind: "on"; proxy?: 
 /** `host` and `serverId` are undefined when no Server is active, such as on the welcome screen. */
 export function previewRoute(host: string | undefined, proxyUrl: string | undefined, serverId: string | undefined): PreviewRoute {
   if (host !== undefined && isOnion(host)) {
-    return { kind: "off", why: `Image previews are off for ${host}: it is an onion service, and a preview would load the image from the open web.` };
+    return { kind: "off", why: "Image previews are off on this server because it is a .onion address. A preview would download the image from a normal website, and that website would see when you opened it." };
   }
   if (proxyUrl === undefined) return { kind: "on" };
   return { kind: "on", proxy: socksProxy(proxyUrl, serverId === undefined ? "images" : `${serverId}-images`) };
