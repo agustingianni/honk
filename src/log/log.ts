@@ -36,12 +36,10 @@ import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
 import type { ModeSyntax } from "../types.ts";
 import { makePrivateFolder } from "../writeFileAtomic.ts";
-import { CHAT_KINDS, checkSqlite, EVENT_KINDS, NewerSchemaError, prepare, sqlList } from "./schema.ts";
+import { CHAT_KINDS, checkSqlite, EVENT_KINDS, IS_CHAT, IS_EVENT, NewerSchemaError, prepare } from "./schema.ts";
 import { MAX_BACKFILL_LINES } from "./backfill.ts";
 
 /** The Chat kinds as an SQL list. */
-const CHAT_KIND_LIST = sqlList(CHAT_KINDS);
-const EVENT_KIND_LIST = sqlList(EVENT_KINDS);
 import {
   CONTEXT_LINES,
   type LogContext,
@@ -575,7 +573,7 @@ export class Log {
         this.db
           .query(
             `SELECT (SELECT count(*) FROM (SELECT 1 FROM message
-                       WHERE buffer_id = b.id AND kind IN (${CHAT_KIND_LIST}) LIMIT ?)) AS lines,
+                       WHERE buffer_id = b.id AND ${IS_CHAT} LIMIT ?)) AS lines,
                     (SELECT min(ts) FROM message WHERE buffer_id = b.id) AS oldest
              FROM buffer b JOIN network n ON n.id = b.network_id
              WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
@@ -933,16 +931,18 @@ export class Log {
     const time = line.serverTime ?? line.time;
     // Only a Line of the same kind matches. An Event reads the nick's Events through
     // message_event_nick_ts: History after a netsplit can bring thousands of joins in one
-    // second, and reading every Line of those seconds for each one adds up. A Chat line
-    // reads the few Lines of those seconds through (buffer_id, ts).
-    const kinds = (EVENT_KINDS as readonly string[]).includes(line.kind) ? `AND kind IN (${EVENT_KIND_LIST})` : "";
+    // second, and reading all of them for each one took 575 ms for 3000 joins instead of
+    // 4. A Chat line reads every Line of those seconds through (buffer_id, ts): a few,
+    // or about 0.5 ms each in the middle of such a burst. An index for that would be as
+    // large as the one version 6 dropped.
+    const kinds = (EVENT_KINDS as readonly string[]).includes(line.kind) ? `AND ${IS_EVENT}` : "";
     // Two queries joined with UNION, so each one uses its own index; the second one
     // (buffer_id, server_ts). One WHERE with an OR would read every row of the Buffer.
     const rows = this.db
       .query(
         `SELECT ${cols} FROM message WHERE buffer_id = ?1 AND nick = ?2 AND ts BETWEEN ?3 AND ?4 ${kinds}
          UNION
-         SELECT ${cols} FROM message WHERE buffer_id = ?1 AND server_ts BETWEEN ?3 AND ?4 AND nick = ?2
+         SELECT ${cols} FROM message WHERE buffer_id = ?1 AND server_ts BETWEEN ?3 AND ?4 AND nick = ?2 ${kinds}
          ORDER BY ts, id`,
       )
       .all(bufferId, line.nick, time - MATCH_WINDOW_MS, time + MATCH_WINDOW_MS) as KeptRow[];
@@ -1091,17 +1091,16 @@ export class Log {
   /** Deletes up to PRUNE_BATCH rows older than their retention. Returns how many. */
   pruneBatch(now: number): number {
     let deleted = 0;
-    const rules: [readonly string[], number][] = [
-      [EVENT_KINDS, this.settings.eventRetentionDays],
-      [CHAT_KINDS, this.settings.retentionDays],
+    const rules: [string, number][] = [
+      [IS_EVENT, this.settings.eventRetentionDays],
+      [IS_CHAT, this.settings.retentionDays],
     ];
-    for (const [kinds, days] of rules) {
+    for (const [kind, days] of rules) {
       if (days <= 0 || deleted >= PRUNE_BATCH) continue;
-      const list = sqlList(kinds);
       deleted += this.db
         .query(
           `DELETE FROM message WHERE id IN (
-             SELECT id FROM message WHERE kind IN (${list}) AND ts < ? LIMIT ?)`,
+             SELECT id FROM message WHERE ${kind} AND ts < ? LIMIT ?)`,
         )
         .run(now - days * DAY_MS, PRUNE_BATCH - deleted).changes;
     }

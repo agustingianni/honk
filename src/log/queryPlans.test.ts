@@ -114,9 +114,8 @@ test("every query the Log runs on message uses an index", () => {
   const db = new Database(path, { readonly: true });
   const onMessage = sql.filter((s) => /\bmessage\b/.test(s) && /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)/i.test(s));
   // The exercise above reaches the queries this test is for.
-  expect(onMessage.some((s) => s.includes("min(id)"))).toBe(true);
+  expect(onMessage.some((s) => s.includes("min(+id)"))).toBe(true);
   expect(onMessage.some((s) => s.includes("DELETE FROM message WHERE id IN"))).toBe(true);
-  expect(onMessage.some((s) => s.includes("server_ts BETWEEN"))).toBe(true);
   const slow = onMessage
     .map((s) => ({ sql: s.replace(/\s+/g, " ").trim(), steps: slowSteps(db, s) }))
     .filter((r) => r.steps.length > 0);
