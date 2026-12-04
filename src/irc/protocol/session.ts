@@ -18,7 +18,7 @@ import type { AuthMethod, Bouncer } from "../../types.ts";
 import { nameKey } from "../names.ts";
 import { READ_MARKER_CAP } from "../readMarker.ts";
 import { Channels, type RefusedJoin } from "./channels.ts";
-import type { ProtocolEvent, Snapshot } from "./events.ts";
+import type { IdentifySkipped, ProtocolEvent, Snapshot } from "./events.ts";
 import { decodeLine, LineFramer, type Encoding } from "./framer.ts";
 import { Caps, Isupport } from "./isupport.ts";
 import {
@@ -53,7 +53,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
-import { MadeUpUserRefused, PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
+import { MadeUpUserRefused, PROXY_CLOSED_SILENTLY, type ProxyServer } from "./socks5.ts";
 import { certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
@@ -237,7 +237,7 @@ const IGNORED_CAP_MS = 30_000;
 const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
 /**
- * The connect timeout through a proxy (#377): the SOCKS handshake, the proxy's own
+ * The connect timeout through a proxy (#377): the SOCKS or CONNECT handshake, the proxy's own
  * connection, and TLS. Tor can take 10 to 60 s to reach an onion it has no descriptor
  * for, and an attempt cut off at 15 s starts over the next time.
  */
@@ -311,8 +311,8 @@ export interface SessionOptions {
   /** A client certificate and key (PEM), for saslExternal. */
   readonly cert?: string;
   readonly key?: string;
-  /** The SOCKS5 proxy every connection goes through, probes too (#377). See socks5.ts. */
-  readonly proxy?: SocksProxy;
+  /** The SOCKS5 or HTTP proxy every connection goes through, probes too (#377, #516). See socks5.ts. */
+  readonly proxy?: ProxyServer;
   readonly nick: string;
   /** Nicks to try at login, in order, when `nick` is refused, before honk makes one up (#364). Read at each connect. */
   readonly altNicks?: () => readonly string[] | undefined;
@@ -380,6 +380,19 @@ export interface JoinResult {
 /** Why an attempt ended when the server refused a password honk kept from passwordCommand (#429). */
 export const PASSWORD_READ_AGAIN = "the server refused the password, so honk runs the password command again";
 
+/** The mechanisms of "authMethod": "sasl", best first. */
+function saslMethod(account: string, password: string): Mechanism[] {
+  return [scram(account, password, { hash: "SHA-512" }), scram(account, password), plain(account, password)];
+}
+
+/**
+ * The numerics of a WHOIS reply: the ones RFC 2812 lists, plus 276, 307, 310, 320, 330,
+ * 335, 338, 378, 379 and 671 that servers add. 401 for no such nick, 318 at the end.
+ */
+const WHOIS_REPLIES = new Set([
+  "276", "301", "307", "310", "311", "312", "313", "317", "318", "319",
+  "320", "330", "335", "338", "378", "379", "401", "671",
+]);
 /** ERROR texts that a retry won't fix (#181). Servers word them freely, so this is a guess. */
 const BAN_TEXT = /\b[kgzd]-?lined\b|\bbanned\b|account is disabled/i;
 
@@ -420,6 +433,11 @@ interface Attempt {
   motdDone: boolean;
   /** Waiting for 900 after the NickServ IDENTIFY. */
   identifying: boolean;
+  /**
+   * While the WHOIS NickServ before the IDENTIFY waits for its 318 (#513): what the
+   * reply says so far. "service" after a 313; "no-reply" once honk gave up waiting.
+   */
+  nickservCheck: { why: IdentifySkipped | "service" } | undefined;
   /** The token of the replay fence PING, while a Bouncer replays our channels. */
   fence: string | undefined;
   fenced: boolean;
@@ -466,7 +484,7 @@ export class Session implements Disposable {
   /** The plain-text probe ran since connect(): a port that keeps failing TLS costs one. */
   private probed = false;
   /** o.proxy, without its made-up user name once the proxy refused it (socks5.ts). */
-  private proxy: SocksProxy | undefined;
+  private proxy: ProxyServer | undefined;
   /**
    * How the passwords of readPassword and readServerPassword stand: "none" until a read
    * works, "fresh" on the attempt that read them, "kept" on the attempts after it. A
@@ -891,8 +909,22 @@ export class Session implements Disposable {
     const password = this.o.password;
     if (method === "saslExternal") return [external()];
     if (password === undefined || (method !== "sasl" && method !== "scram")) return undefined;
-    const scrams = [scram(this.account, password, { hash: "SHA-512" }), scram(this.account, password)];
-    return method === "scram" ? scrams : [...scrams, plain(this.account, password)];
+    const all = saslMethod(this.account, password);
+    return method === "scram" ? all.filter((m) => m.name.startsWith("SCRAM-")) : all;
+  }
+
+  /**
+   * True when "authMethod": "sasl" could log in here: the server offers sasl with no
+   * list (any mechanism may work), or lists one of its mechanisms. Names match as
+   * Registration matches them. False behind a Bouncer, whose SASL logs you in to the
+   * Bouncer, not to the network's services.
+   */
+  get offersSaslMethod(): boolean {
+    const value = this.caps.offered.get("sasl");
+    if (value === undefined || this.isBouncer) return false;
+    const listed = value.split(",").filter(Boolean);
+    // Only the names are read, so any account and password do.
+    return listed.length === 0 || saslMethod("x", "").some((m) => listed.includes(m.name));
   }
 
   /**
@@ -1133,6 +1165,7 @@ export class Session implements Disposable {
       account: undefined,
       motdDone: false,
       identifying: false,
+      nickservCheck: undefined,
       fence: undefined,
       fenced: false,
       restored: [],
@@ -1251,14 +1284,15 @@ export class Session implements Disposable {
     } else if (m.command === "PING") {
       a.queue.push(pong(m), "immediate");
     }
-    if (welcomed) end ??= this.afterWelcome(a, m);
+    const ours = this.nickservReply(a, m);
+    if (welcomed && !ours) end ??= this.afterWelcome(a, m);
     if (m.command === "ERROR") {
       const text = m.params[0] ?? "";
       end ??= BAN_TEXT.test(text)
         ? { why: `server said: ${text}`, fatal: { code: "banned", text } }
         : { why: `server said: ${text}` };
     }
-    this.stream.receive(m, encoding);
+    if (!ours) this.stream.receive(m, encoding);
     if (end) this.end(a.ac, end);
     else this.checkReady(a);
   }
@@ -1319,11 +1353,49 @@ export class Session implements Disposable {
 
   /**
    * The NickServ method: IDENTIFY after 001, never before (#152; four lab servers
-   * answer 451 before it). `ready` waits for 900, for at most `timeouts.identify`.
+   * answer 451 before it). First a WHOIS NickServ (#513): see nickservReply. Each
+   * wait, for the WHOIS reply and then for 900, lasts at most `timeouts.identify`,
+   * and `ready` waits for both.
    */
   private identify(a: Attempt): void {
     if (this.authMethod !== "NickServ" || this.o.password === undefined) return;
     a.identifying = true;
+    const check: NonNullable<Attempt["nickservCheck"]> = { why: "not-a-service" };
+    a.nickservCheck = check;
+    a.queue.push("WHOIS NickServ", "immediate");
+    after(this.clock, this.t.identify, () => {
+      if (a.nickservCheck !== check) return;
+      // Given up. A late reply is still hidden, and never sends the password: the user was told it stays.
+      check.why = "no-reply";
+      this.skipIdentify(a, "no-reply");
+      this.checkReady(a);
+    }, a.ac.signal);
+  }
+
+  /**
+   * The reply to the WHOIS NickServ that identify() sent. A 313 says NickServ is a
+   * network service (Atheme, ergo and InspIRCd all send one for it), and so does
+   * ngIRCd's 310 "is an IRC service" (elsewhere 310 marks a helper, who must be an
+   * oper). Only then does the password go, at the 318. Anyone can take the nick
+   * while services are down.
+   * True for a line of that reply: it is honk's own, so it is not passed on.
+   */
+  private nickservReply(a: Attempt, m: Message): boolean {
+    const check = a.nickservCheck;
+    if (!check || !WHOIS_REPLIES.has(m.command)) return false;
+    // "NickServ" has none of []\^, so it folds to "nickserv" under every CASEMAPPING.
+    if (this.isupport.fold(m.params[1] ?? "") !== "nickserv") return false;
+    if (m.command !== "318") {
+      if ((m.command === "313" || m.command === "310") && check.why !== "no-reply") check.why = "service";
+      if (m.command === "401" && check.why === "not-a-service") check.why = "not-online";
+      return true;
+    }
+    a.nickservCheck = undefined;
+    if (check.why === "no-reply") return true;
+    if (check.why !== "service") {
+      this.skipIdentify(a, check.why);
+      return true;
+    }
     a.queue.push(formatMessage("PRIVMSG", ["NickServ", `IDENTIFY ${this.account} ${this.o.password}`]), "immediate");
     after(this.clock, this.t.identify, () => {
       if (!a.identifying) return;
@@ -1331,6 +1403,14 @@ export class Session implements Disposable {
       this.trace({ kind: "note", text: `NickServ: no 900 in ${this.t.identify / 1000} s` });
       this.checkReady(a);
     }, a.ac.signal);
+    return true;
+  }
+
+  /** The password stays: `ready` no longer waits for a 900, and the user is told why. */
+  private skipIdentify(a: Attempt, why: IdentifySkipped): void {
+    a.identifying = false;
+    this.trace({ kind: "note", text: `NickServ ${why}: IDENTIFY not sent` });
+    this.emit({ kind: "identify-skipped", why });
   }
 
   /**

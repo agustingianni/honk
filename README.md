@@ -857,7 +857,23 @@ password itself never goes to the server, and the server proves that it knows
 your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
 tries PLAIN once on the same connection, if the server lists it.
-`scram` uses SCRAM only, and stops on a server without it. `authMethod`
+`scram` uses SCRAM only, and stops on a server without it. `NickServ` sends
+`/msg NickServ IDENTIFY <account> <password>` after the server welcomes you,
+but first asks `WHOIS NickServ`. The password goes only when the reply says
+NickServ is a network service (313, or 310 on ngIRCd). While services are down, anyone can take
+the nick NickServ; then honk keeps the password and says why in *status:
+
+```
+NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.
+```
+
+Atheme hides the 313 of its clients on UnrealIRCd, and on InspIRCd with the
+hideoper module, so on those networks the NickServ method never sends the
+password. Use `sasl` there, which Atheme supports. When a server you log in to
+with `NickServ` offers SASL with PLAIN or SCRAM, *status suggests `sasl` once
+per run, except behind a bouncer, whose SASL logs you in to the bouncer.
+
+`authMethod`
 `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
@@ -1000,8 +1016,9 @@ renaming the server would start a new log for it.
 
 ### Proxy and Tor
 
-honk can connect through a SOCKS5 proxy, such as Tor. It is tested with Tor,
-`ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray, gost and 3proxy.
+honk can connect through a SOCKS5 proxy, such as Tor, or an HTTP proxy. It is
+tested with Tor, `ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray,
+gost and 3proxy, and with gost as an HTTP proxy.
 Set `proxy` at the top level for every server, or on one server; a server's own
 `proxy` wins:
 
@@ -1024,9 +1041,16 @@ Set `proxy` at the top level for every server, or on one server; a server's own
 - `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
   user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
   Without a port, honk uses 1080. Tor listens on 9050.
+- `http://proxy.example:3128` asks an HTTP proxy to connect, with `CONNECT`.
+  The proxy gets the host name, as with `socks5h://`. A user name and password,
+  as in `http://alice:s3cret@proxy.example:3128`, go to the proxy as a `Basic`
+  login; a `:` can go in the password, not in the user name. Without a port,
+  honk uses 80. Squid allows `CONNECT` only to port 443 unless its config says more,
+  so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
+  port 6697. honk does not speak TLS to the proxy itself: `https://` is an error.
 
-Without a user name in the URL, honk sends one of its own for each server, such
-as `honk-libera` for the server with the `id` "libera". Tor puts connections
+Without a user name in a `socks5://` or `socks5h://` URL, honk sends one of its
+own for each server, such as `honk-libera` for the server with the `id` "libera". Tor puts connections
 with different user names on different circuits, so the Tor exit, or someone
 who watches it, can't link your nick on one network to your nick on another.
 It costs Tor about one second, once per server. Other proxies, such as Dante,

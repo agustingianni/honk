@@ -189,6 +189,7 @@ import {
   nickOf,
   Session,
   type Batch,
+  type IdentifySkipped,
   type Known,
   type ViewOf,
   type Line,
@@ -268,6 +269,16 @@ const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
  * take your nick back shows none of them (#469).
  */
 const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
+/** For the NickServ method on a server that offers SASL (see hintSasl). */
+const SASL_HINT =
+  'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
+/** Why the NickServ method did not send your password (#513), as *status says it. */
+const IDENTIFY_SKIPPED: Record<IdentifySkipped, string> = {
+  "not-a-service":
+    "NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.",
+  "not-online": "NickServ is not online, so honk did not send your password. Services may be down: /connect again once they are back.",
+  "no-reply": "The server did not answer honk's WHOIS NickServ, so honk did not send your password.",
+};
 /**
  * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
  * your ID, your server notice modes, the user counts, a SASL login that worked), or a
@@ -281,6 +292,8 @@ const QUIET_NUMERICS: ReadonlySet<string> = new Set([
 
 interface ServerControl {
   manualDisconnect: boolean;
+  /** The SASL hint for the NickServ method showed in this run (see hintSasl). */
+  saslHinted: boolean;
   /** Called once at the next login: set for a server picked on the welcome screen. See runFromWelcome. */
   afterLogin?: () => void;
   /**
@@ -405,6 +418,7 @@ interface ClosedServer {
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
+    saslHinted: false,
     stayOff: false,
     fatalError: false,
     registered: false,
@@ -1574,6 +1588,8 @@ export class IrcManager {
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
           return this.onNickRetry(serverId, conn, ev.tried, ev.next, ev.numeric);
+        case "identify-skipped":
+          return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", IDENTIFY_SKIPPED[ev.why]));
         case "too-long":
           return this.onTooLong(serverId, conn);
         case "sent":
@@ -1854,10 +1870,23 @@ export class IrcManager {
         makeMessage("system", `Rejoined ${restored.join(", ")} (restored by the bouncer).`),
       );
     }
+    this.hintSasl(serverId, conn);
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
     this.startMonitor(serverId, conn);
+  }
+
+  /**
+   * The NickServ method on a server where "authMethod": "sasl" could log in (see
+   * Session.offersSaslMethod): says once per run that SASL never sends the password to
+   * a nick (#513).
+   */
+  private hintSasl(serverId: string, conn: Connection): void {
+    const ctrl = this.getControl(serverId);
+    if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || !conn.session.offersSaslMethod) return;
+    ctrl.saslHinted = true;
+    this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", SASL_HINT));
   }
 
   /**

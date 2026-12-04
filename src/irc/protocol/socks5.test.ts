@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
 import { fakeSocks5 } from "./fakeSocks5.ts";
 import { ipv6Bytes, isOnion, parseProxyUrl, PROXY_ERROR, socksProxy } from "./socks5.ts";
+import { readUntil } from "./testing.ts";
 import { errorCode, isCertError, tcpTransport, type Link } from "./transport.ts";
 
 let cleanup: (() => unknown)[] = [];
@@ -10,19 +11,6 @@ afterEach(async () => {
   for (const c of cleanup.reverse()) await c();
   cleanup = [];
 });
-
-/** Reads from `link` until the text has `want`, or 3 s pass. */
-async function readUntil(link: Link, want: string): Promise<string> {
-  let got = "";
-  const deadline = Bun.sleep(3000).then(() => "timeout" as const);
-  const it = link.chunks()[Symbol.asyncIterator]();
-  while (!got.includes(want)) {
-    const r = await Promise.race([it.next(), deadline]);
-    if (r === "timeout" || r.done) break;
-    got += Buffer.from(r.value).toString();
-  }
-  return got;
-}
 
 async function startIrcd(tls = false): Promise<FakeIrcd> {
   const irc = await FakeIrcd.start({ tls });
@@ -166,7 +154,7 @@ test("parseProxyUrl reads socks5 and socks5h URLs, with a user and password", ()
 
 test("parseProxyUrl says what is wrong with a URL it can't use", () => {
   expect(parseProxyUrl("127.0.0.1:9050")).toBe("is not a URL");
-  expect(parseProxyUrl("http://127.0.0.1:8080")).toBe('must start with "socks5://" or "socks5h://"');
+  expect(parseProxyUrl("https://127.0.0.1:8080")).toBe('must start with "socks5://", "socks5h://" or "http://"');
   expect(parseProxyUrl("socks5://127.0.0.1:9050/tor")).toBe("must have no path, query or fragment");
   expect(parseProxyUrl("socks5://127.0.0.1:0")).toBe("must have a port from 1 to 65535");
   expect(parseProxyUrl(`socks5://${"a".repeat(256)}@h`)).toBe("has a user name or password longer than 255 bytes");
