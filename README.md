@@ -1907,7 +1907,7 @@ With a `proxy` set (see [Proxy and Tor](#proxy-and-tor)), a preview loads
 through the proxy of the server whose buffer is on screen, so the image host
 sees the proxy's address, not yours. Through Tor, previews use a circuit of
 their own, apart from the IRC connection's, so the image host can't match your
-click to it. With `socks5h://`, the proxy looks up the image host's name, and
+click to it. With `socks5h://` or `http://`, the proxy looks up the image host's name, and
 honk can't check where that name points: it still refuses an address in the
 link and local names such as `localhost` or `router.lan`, but the rest is up to
 the proxy. Tor refuses private addresses by itself; an `ssh -D` proxy reaches
