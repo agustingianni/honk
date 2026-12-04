@@ -1352,8 +1352,10 @@ export class Session implements Disposable {
 
   /**
    * The reply to the WHOIS NickServ that identify() sent. A 313 says NickServ is a
-   * network service (Atheme, ergo and InspIRCd all send one for it); only then does
-   * the password go, at the 318. Anyone can take the nick while services are down.
+   * network service (Atheme, ergo and InspIRCd all send one for it), and so does
+   * ngIRCd's 310 "is an IRC service" (elsewhere 310 marks a helper, who must be an
+   * oper). Only then does the password go, at the 318. Anyone can take the nick
+   * while services are down.
    * True for a line of that reply: it is honk's own, so it is not passed on.
    */
   private nickservReply(a: Attempt, m: Message): boolean {
@@ -1362,7 +1364,7 @@ export class Session implements Disposable {
     // "NickServ" has none of []\^, so it folds to "nickserv" under every CASEMAPPING.
     if (this.isupport.fold(m.params[1] ?? "") !== "nickserv") return false;
     if (m.command !== "318") {
-      if (m.command === "313" && check.why !== "no-reply") check.why = "service";
+      if ((m.command === "313" || m.command === "310") && check.why !== "no-reply") check.why = "service";
       if (m.command === "401" && check.why === "not-a-service") check.why = "not-online";
       return true;
     }

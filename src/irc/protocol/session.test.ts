@@ -1117,6 +1117,17 @@ describe("Session: SASL (the Atheme rules)", () => {
     expect(atReady).toBeGreaterThan(at900);
   });
 
+  test("NickServ: ngIRCd's 310 \"is an IRC service\" counts as a service too", async () => {
+    const { srv, start, welcome } = setup({ authMethod: "NickServ", password: "secret" });
+    await start();
+    await welcome();
+    srv.send(":s 311 goose NickServ NickServ services.ngircd * :Nickname Services");
+    srv.send(":s 310 goose NickServ :is an IRC service");
+    srv.send(":s 318 goose NickServ :End of WHOIS list");
+    await flush();
+    expect(srv.written.at(-1)).toBe("PRIVMSG NickServ :IDENTIFY goose secret");
+  });
+
   test("NickServ: a user who took the nick while services are down never gets the password", async () => {
     const { srv, start, welcome, events } = setup({ authMethod: "NickServ", password: "secret" });
     await start();

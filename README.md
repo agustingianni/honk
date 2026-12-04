@@ -860,12 +860,16 @@ tries PLAIN once on the same connection, if the server lists it.
 `scram` uses SCRAM only, and stops on a server without it. `NickServ` sends
 `/msg NickServ IDENTIFY <account> <password>` after the server welcomes you,
 but first asks `WHOIS NickServ`. The password goes only when the reply says
-NickServ is a network service (313). While services are down, anyone can take
+NickServ is a network service (313, or 310 on ngIRCd). While services are down, anyone can take
 the nick NickServ; then honk keeps the password and says why in *status:
 
 ```
 NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.
 ```
+
+Atheme hides the 313 of its clients on UnrealIRCd, and on InspIRCd with the
+hideoper module, so on those networks the NickServ method never sends the
+password. Use `sasl` there, which Atheme supports.
 
 `authMethod`
 `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
