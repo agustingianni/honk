@@ -21,6 +21,23 @@ export const buildFlags = [
   "--format=esm",
 ];
 
+/**
+ * On Linux, the --define that fixes OpenTUI's libc to this machine's. OpenTUI's
+ * loader imports its musl package when OPENTUI_LIBC is "musl" at run time, and
+ * the glibc one otherwise. bun install puts only this machine's package in
+ * node_modules (since OpenTUI 0.9.13 marks each one's libc), so the bundler
+ * could not resolve the other import. With the value fixed, it drops that
+ * branch. scripts/release.ts does the same for its musl targets.
+ */
+function libcFlags(): string[] {
+  if (process.platform !== "linux") return [];
+  // Only glibc fills in glibcVersionRuntime, as in Node.
+  const report = process.report.getReport() as { header: { glibcVersionRuntime?: string } };
+  const header = report.header;
+  const libc = header.glibcVersionRuntime ? "glibc" : "musl";
+  return ["--define", `process.env.OPENTUI_LIBC=${JSON.stringify(libc)}`];
+}
+
 if (import.meta.main) {
-  await $`bun build src/index.tsx ${buildFlags} --outfile dist/honk`;
+  await $`bun build src/index.tsx ${buildFlags} ${libcFlags()} --outfile dist/honk`;
 }
