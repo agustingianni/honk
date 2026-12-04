@@ -241,7 +241,12 @@ means plain text. To connect without TLS on another port, add `-notls`. If the
 port has no TLS, honk stops and shows the command to type:
 
 ```
-irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config and start honk again. Anyone on the network path can then read your messages.
+irc.example.org:7000 does not offer TLS.
+honk stopped reconnecting.
+Without TLS, anyone on the network path can read your messages. To connect anyway, type:
+  /connect -notls irc.example.org 7000
+Or add this to the server in your config, then start honk again:
+  "tls": false
 ```
 
 The same rule holds for `--server` and for a server in the config file. So a
@@ -256,7 +261,11 @@ connects if it was connected when you quit honk:
 
 ```
 Connected to ircs.overthewire.org:6697 (TLS) as goose.
-honk will remember ircs.overthewire.org and connect to it at the next start. To keep it in your config file, type /save. To forget it, type /close here.
+honk will remember ircs.overthewire.org and connect to it at the next start.
+To keep it in your config file, type:
+  /save
+To forget it, type this here:
+  /close
 ```
 
 After `/disconnect`, it comes back disconnected. Typing `/close` in its
@@ -322,7 +331,8 @@ The entry had `"id"`, `"host"` and `"nick"`; `/save` added the last two keys.
 When nothing changed, it says "HonkLab in ... is already up to date." and
 writes nothing.
 
-honk changes your config file only when you type `/save` or pick a theme. It
+honk changes your config file only when you type `/save`, `/ignore` or
+`/unignore`, or pick a theme. It
 reads the file again at that moment, so your own edits are kept. It keeps your
 spacing and the order of your keys, and writes nothing if the file is not
 valid JSON.
@@ -349,8 +359,8 @@ disconnected takes the new settings and stays disconnected. Servers you added
 with `/connect` stay. A login from `/register` and a pin from `/trust` that you
 have not saved yet are kept, and so are `--server`, `--nick` and `--password`
 from the command line. If the file is missing or not valid, honk says why and
-changes nothing. `/reload` reads only `"servers"` and `"keys"` (see
-[Change the keys](#change-the-keys)): other settings, such as `"theme"`, change at
+changes nothing. `/reload` reads only `"servers"`, `"keys"` (see
+[Change the keys](#change-the-keys)) and the top-level `"proxy"`: other settings, such as `"theme"`, change at
 the next start.
 
 At the next start, honk opens on the buffer you had on screen when you quit,
@@ -367,7 +377,7 @@ honk --demo
 
 Flags: `--server host[:port]`, `--port`, `--nick`, `--channel` (can repeat),
 `--password` (uses SASL), `--sasl` (needs `--password`, or a `password`, `passwordCommand` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
-`--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
+`--timestamps` (see [Timestamps](#timestamps)), `--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
 TLS is on by default. Type `/help` inside the client for the commands, and
 `/help connect` for one of them.
 
@@ -619,7 +629,7 @@ Rex has no Option-as-Alt setting, so bind each key honk uses to send it as
 Alt. Add this to `~/.config/rex/init.lua`, then run `rex config reload`:
 
 ```lua
-for _, k in ipairs({ "L", "U", "W" }) do
+for _, k in ipairs({ "H", "L", "U", "W" }) do
   rex.bind("alt+[Key" .. k .. "]", "pane.send_key", { key = "alt+" .. k:lower() })
 end
 for d = 1, 9 do
@@ -628,8 +638,8 @@ end
 ```
 
 Without the setting, use the leader key, such as Ctrl+X W or Ctrl+X 1 (see
-[Keys](#keys)). Or use the omnibox: pick "Server: List Channels",
-"View: Toggle User List" or "Close", type `/list`, or type part of a pinned
+[Keys](#keys)). Or use the omnibox: pick "Server: List Channels on ...",
+"View: Toggle User List" or "Channel: Close ...", type `/list`, or type part of a pinned
 buffer's name to go to it.
 
 In Ghostty, Option+Up and Option+Down work without this, because Option with
@@ -720,7 +730,9 @@ the server for a new list. On servers that allow it, Ctrl+S adds the channels
 with only 1 or 2 users, which Libera and other Solanum servers leave out.
 
 honk asks for the list when you open it, never when it connects, and keeps it
-while it runs. A list older than 5 minutes shows at once while a new one loads.
+on disk, so after a restart the last list shows at once. A list older than
+5 minutes shows at once while a new one loads. A list older than a week is not
+shown.
 Many servers allow one list for everybody every few seconds, or none in the
 first minute after you connect. honk then tries once more after 12 seconds, or
 shows what the server said. On Libera and EsperNet, the `alis` service
@@ -780,7 +792,7 @@ suggest a key your honk does not have yet. honk still checks the file when it
 starts, also the rules the schema can't express, such as `tlsFingerprint`
 needing TLS.
 
-Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
+Each server takes `id`, `host`, `nick`, and optionally `name`, `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
@@ -1322,8 +1334,9 @@ anything from `--demo`. Only you can read the file (mode 0600).
 
 Each channel and DM opens with its last 200 lines from the log, so the
 scrollback is still there after a restart. Scroll to the top of a buffer, with
-the mouse wheel or PageUp, to load 200 older lines at a time. A buffer holds
-up to 5000 lines; search (Ctrl+F) finds the older ones. A deleted message
+the mouse wheel or PageUp, to load 200 older lines at a time. A buffer keeps
+the newest 500 lines as they arrive, and up to 5000 as you scroll back; search
+(Ctrl+F) finds the older ones. A deleted message
 shows as `[message deleted by alice]`.
 
 After a reconnect, or when honk starts again, honk asks for the lines it
@@ -2170,7 +2183,7 @@ A link comes from anyone in the channel, so honk checks every download:
   address it connects to, after DNS, and again after each redirect. On an
   IPv6-only network with NAT64, an address such as `64:ff9b::8.8.8.8` is checked
   by the IPv4 address in it.
-- At most 3 redirects, 10 MB and 10 seconds. A redirect from https to http is
+- At most 3 redirects, 10 MB and 10 seconds, or 30 seconds through a proxy. A redirect from https to http is
   refused.
 - Only PNG, JPEG, GIF and WebP, by the type the server declares and by the
   file's first bytes. A compressed answer (gzip) is refused.
@@ -2252,7 +2265,8 @@ leaves it out). After you edit `catalog.json` by hand, run
 ## Testing on Linux
 
 `scripts/test-linux.sh` runs the Linux binaries and `install.sh` in Docker, on
-Alpine, Debian, Ubuntu, Fedora and Arch Linux, for x64 and arm64. In each
+Alpine, Debian, Ubuntu, Fedora and Arch Linux, for x64 and arm64 (Arch Linux
+on x64 only). In each
 container it installs honk with `install.sh` and runs `honk --demo`.
 
 ```sh
@@ -2282,7 +2296,7 @@ binaries: copy `dist/honk-linux-arm64` to `dist/docker/arm64/honk` instead.
 ## Releasing
 
 [release-please](https://github.com/googleapis/release-please) keeps a pull
-request open, "chore(main): release 0.2.0", that sets the next version in
+request open, such as "chore(main): release 0.3.0", that sets the next version in
 `package.json` and adds its section to `CHANGELOG.md`. It writes both from the
 commit messages, which follow [Conventional Commits](https://www.conventionalcommits.org):
 `feat:` bumps the minor version, `fix:` the patch version. See AGENTS.md.
@@ -2296,8 +2310,8 @@ check don't see it.
 
 Next to that, the workflow puts the same binaries into the Docker image, runs
 `scripts/test-docker-image.sh` on both runners, and pushes the image to
-`ghcr.io` under its version tag. Once the release is public, it moves the
-`0.3` and `latest` tags too, if this is the newest release. A problem with the
+`ghcr.io` under its version tag. Once the release is public, it moves the tag
+of its minor version (`0.3` for 0.3.1) and `latest` too, if this is the newest release. A problem with the
 image never holds back the binaries.
 
 The first push creates the package as private. Make it public once: on GitHub,
