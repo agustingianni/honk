@@ -276,3 +276,18 @@ test("an image preview goes through the server's proxy on a Tor circuit of its o
   expect(m.previewRoute(undefined)).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 1, resolve: "proxy", madeUpUser: "honk-images" } });
   expect(manager({}).previewRoute(undefined)).toEqual({ kind: "on" });
 });
+
+test('a server\'s own "images": {"preview": "off"} turns previews off there only, and "click" never turns on an onion (#545)', () => {
+  const m = manager({});
+  const server = (id: string, host: string, extra: Partial<ServerConfig> = {}): ServerConfig => ({ id, host, port: 6667, tls: false, nick: "goose", ...extra });
+  m.addServer(server("hidden", "bnc.home.example", { images: { preview: "off" } }));
+  m.addServer(server("libera", "irc.libera.chat", { images: { preview: "click" } }));
+  m.addServer(server("tor", "abcdefgh.onion", { images: { preview: "click" } }));
+
+  expect(m.previewRoute("hidden")).toEqual({
+    kind: "off",
+    why: 'Image previews are off on this server because its config says "images": {"preview": "off"}.',
+  });
+  expect(m.previewRoute("libera")).toEqual({ kind: "on" });
+  expect(m.previewRoute("tor")).toMatchObject({ kind: "off", why: expect.stringContaining(".onion") });
+});

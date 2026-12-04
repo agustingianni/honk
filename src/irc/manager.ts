@@ -4357,11 +4357,12 @@ export class IrcManager {
 
   /**
    * How an image preview from a Buffer of `serverId` loads (#512): through the proxy its
-   * IRC link uses, or not at all for an onion. Without a Server, the top-level proxy.
+   * IRC link uses, or not at all for an onion or a server set to "off" (#545). Without a
+   * Server, the top-level proxy.
    */
   previewRoute(serverId: string | undefined): PreviewRoute {
     const config = serverId === undefined ? undefined : this.servers.get(serverId)?.config;
-    return previewRoute(config?.host, config?.proxy ?? this.proxy, config && serverId);
+    return previewRoute(config?.host, config?.proxy ?? this.proxy, config && serverId, config?.images?.preview);
   }
 
   /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
