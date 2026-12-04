@@ -5,11 +5,8 @@
 //   stepValue("joinPart", "all", 1)   -> "smart"          Right on the row
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
 
-import { NOTIFICATION_PROTOCOLS } from "../notifyProtocol.ts";
-import { NICK_COL_MAX_LIMIT, NICK_COL_MIN, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
-import { CTCP_TIMES, DENSITIES, JOIN_PART_MODES } from "../types.ts";
-import { matchLabel, type FuzzyMatch } from "./fuzzy.ts";
-import { TIME_FORMATS } from "./timeFormat.ts";
+import { SETTING_SCOPE, SETTINGS, type Setting, type SettingKey, type SettingValues } from "../settings.ts";
+import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
 /** The screen's sections, in order. Each setting is in one; settingsRows.test.ts checks it. */
 export const SETTING_GROUPS: readonly { name: string; keys: readonly SettingKey[] }[] = [
@@ -24,43 +21,15 @@ export interface SettingsContext {
   themes: readonly { id: string; name: string }[];
 }
 
-/**
- * The values Left and Right go through, in order. undefined is "left out": the key
- * leaves the file. A setting that takes any text has none.
- */
-function choices(key: SettingKey, ctx: SettingsContext): readonly unknown[] | undefined {
-  switch (key) {
-    case "theme":
-      return ctx.themes.map((t) => t.id);
-    case "joinPart":
-      return JOIN_PART_MODES;
-    case "density":
-      return DENSITIES;
-    case "timestamps":
-      return TIME_FORMATS;
-    case "ctcpTime":
-      return CTCP_TIMES;
-    case "ascii":
-      // Left out, honk decides from TERM.
-      return [undefined, true, false];
-    case "notifications":
-      return [true, false, ...NOTIFICATION_PROTOCOLS];
-    default:
-      return typeof SETTINGS[key].default === "boolean" ? [false, true] : undefined;
-  }
-}
-
-/** The whole numbers a setting takes, for Left and Right. */
-const NUMBERS: Partial<Record<SettingKey, { min: number; max?: number }>> = {
-  nickColumnMax: { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
-  pasteConfirmLines: { min: 0 },
-  lagThreshold: { min: 0 },
-};
-
 /** True for a setting you change by typing: Enter opens a field for it. */
 export function isTyped(key: SettingKey): boolean {
-  return key === "highlights" || key === "linkCommand" || key === "proxy" || key in NUMBERS;
+  return key === "highlights" || key === "linkCommand" || key === "proxy" || rangeOf(key) !== undefined;
 }
+
+/** The values Left and Right go through, from the table. undefined in the list is "left out". */
+const choicesOf = (key: SettingKey): readonly unknown[] | undefined => (SETTINGS[key] as Setting<unknown>).choices;
+/** The whole numbers Left and Right go through, from the table. */
+const rangeOf = (key: SettingKey) => (SETTINGS[key] as Setting<unknown>).range;
 
 /**
  * The value after one step of Left (-1) or Right (1), from the value in use. A list
@@ -70,15 +39,15 @@ export function isTyped(key: SettingKey): boolean {
  *   stepValue("density", "compact", 1)      -> "auto"
  *   stepValue("lagThreshold", 0, -1)        -> false   (never)
  */
-export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1, ctx: SettingsContext): { value: unknown } | undefined {
-  const list = choices(key, ctx);
+export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1): { value: unknown } | undefined {
+  const list = choicesOf(key);
   if (list) {
     const at = list.findIndex((v) => v === value);
     // A value not in the list, such as a time format of your own: the first or the last.
     if (at === -1) return { value: list[dir === 1 ? 0 : list.length - 1] };
     return { value: list[(at + dir + list.length) % list.length] };
   }
-  const range = NUMBERS[key];
+  const range = rangeOf(key);
   if (!range) return undefined;
   if (key === "lagThreshold") {
     if (value === false) return dir === 1 ? { value: 0 } : undefined;
@@ -210,8 +179,8 @@ function parseCommand(text: string): { value: string[] } | { error: string } {
   return { value: words };
 }
 
-/** One line of the list: a section's name, or a setting. */
-export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; key: SettingKey; match?: FuzzyMatch };
+/** One line of the list: a section's name, or a setting with the letters the query matched. */
+export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; key: SettingKey; positions?: readonly number[] };
 
 /**
  * The lines of the list for `query`: every setting under its section when nothing is
@@ -220,22 +189,22 @@ export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; 
 export function settingsLines(query: string, descriptionOf: (key: SettingKey) => string): SettingsLine[] {
   const q = query.trim();
   if (!q) return SETTING_GROUPS.flatMap((g) => [{ kind: "group", name: g.name } as const, ...g.keys.map((key) => ({ kind: "setting", key }) as const)]);
-  const found: { key: SettingKey; match: FuzzyMatch }[] = [];
-  for (const g of SETTING_GROUPS) {
-    for (const key of g.keys) {
-      const match = matchLabel(q, key, descriptionOf(key));
-      if (match) found.push({ key, match });
-    }
-  }
-  return found.sort((a, b) => b.match.score - a.match.score).map(({ key, match }) => ({ kind: "setting", key, match }));
+  const keys = SETTING_GROUPS.flatMap((g) => g.keys);
+  return rankMatches(q, keys, (key) => [key, descriptionOf(key)], shorterFirst((key) => key)).map(({ item, match }) => ({
+    kind: "setting",
+    key: item,
+    // Positions past the name are in the help, which the row does not show.
+    positions: match.positions.filter((p) => p < item.length),
+  }));
 }
 
 /**
  * What a row says next to the value, when it says anything: a flag that wins for this
  * run, or a saved value that waits for the next start.
  */
-export function rowNote(key: SettingKey, file: SettingValues, inUse: SettingValues, flagged: readonly SettingKey[], waits: boolean): string | undefined {
+export function rowNote(key: SettingKey, file: SettingValues, inUse: SettingValues, flagged: readonly SettingKey[]): string | undefined {
   if (flagged.includes(key)) return "a flag on the command line sets this until honk restarts";
+  const waits = SETTING_SCOPE[key] === "start";
   if (waits && !Bun.deepEquals(valueInEffect(key, file[key]), valueInEffect(key, inUse[key]))) return "after a restart";
   return undefined;
 }

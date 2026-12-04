@@ -1105,6 +1105,7 @@ Look
 
 - Type to find a setting by its name or its help, such as `join`.
 - Left and Right change the value: on and off, the next choice, or a number one up or down.
+  On `theme`, they and Enter open the theme picker, which shows each theme as you move to it.
 - Enter on `highlights`, `linkCommand`, `proxy` or a number opens a field to type the value.
   Enter saves it, Esc goes back.
 - A `*` marks a setting your config file sets. Ctrl+R takes it out of the file,

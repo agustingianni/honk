@@ -130,6 +130,9 @@ function parseArgs(argv: string[]) {
   return flags;
 }
 
+/** The settings a flag sets for one run, as --theme nord or --no-mouse, with the flag's type. */
+const SETTING_FLAGS = { theme: "string", mouse: "boolean", ascii: "boolean", timestamps: "string" } as const;
+
 /**
  * The settings a flag on the command line sets for this run, as loadConfig applies them.
  * The file's value for them waits for a start without the flag:
@@ -138,13 +141,7 @@ function parseArgs(argv: string[]) {
  */
 export function flaggedSettings(argv: readonly string[]): SettingKey[] {
   const flags = parseArgs([...argv]);
-  const set: Record<"theme" | "mouse" | "ascii" | "timestamps", boolean> = {
-    theme: typeof flags.theme === "string",
-    mouse: typeof flags.mouse === "boolean",
-    ascii: typeof flags.ascii === "boolean",
-    timestamps: typeof flags.timestamps === "string",
-  };
-  return (Object.keys(set) as (keyof typeof set)[]).filter((key) => set[key]);
+  return (Object.keys(SETTING_FLAGS) as (keyof typeof SETTING_FLAGS)[]).filter((key) => typeof flags[key] === SETTING_FLAGS[key]);
 }
 
 /**
@@ -578,12 +575,9 @@ export function loadConfig(argv: string[]): LoadedConfig {
     ? { ...loaded, path: file }
     : { servers: [], path: named ? file : undefined };
 
-  if (typeof flags.theme === "string") config = { ...config, theme: flags.theme };
-  const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? SETTINGS.mouse.default);
-  config = { ...config, mouse };
-  // --ascii, or --no-ascii to undo "ascii": true for one run.
-  if (typeof flags.ascii === "boolean") config = { ...config, ascii: flags.ascii };
-  if (typeof flags.timestamps === "string") config = { ...config, timestamps: flags.timestamps };
+  // --theme nord, --no-mouse, --ascii (or --no-ascii to undo "ascii": true), --timestamps.
+  for (const key of flaggedSettings(argv)) config = { ...config, [key]: flags[key] };
+  config = { ...config, mouse: config.mouse ?? SETTINGS.mouse.default };
 
   // 2. Allow quick CLI --server override/addition, or a URL: honk ircs://irc.libera.chat/#libera
   const url = argv.find(isIrcUrl);

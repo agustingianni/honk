@@ -93,12 +93,12 @@ export function entryText(entry: SavedServer): string {
 }
 
 /** One key and its value, with spaces: "channels": ["#a", "#b"]. */
-function memberText(key: string, value: unknown): string {
+export function memberText(key: string, value: unknown): string {
   return `${JSON.stringify(key)}: ${valueText(value)}`;
 }
 
 /** A value on one line, with spaces: ["#a", "#b"]. */
-function valueText(value: unknown): string {
+export function valueText(value: unknown): string {
   return Array.isArray(value) ? `[${value.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(value);
 }
 
@@ -316,15 +316,16 @@ export function saveServerToConfig(configPath: string, entry: SavedServer, chang
 }
 
 /** Where a JSON value is in the text: [start, end). An object's members, an array's items. */
-interface JsonSpan {
+export interface JsonSpan {
   start: number;
   end: number;
-  members?: { key: string; value: JsonSpan }[];
+  /** `keyStart`: where the member's quoted key starts. */
+  members?: { key: string; keyStart: number; value: JsonSpan }[];
   items?: JsonSpan[];
 }
 
 /** The spans of the JSON value in `text`, which must be valid JSON. */
-function jsonSpans(text: string): JsonSpan {
+export function jsonSpans(text: string): JsonSpan {
   let i = 0;
   const space = () => {
     while (/\s/.test(text[i] ?? "")) i++;
@@ -342,16 +343,17 @@ function jsonSpans(text: string): JsonSpan {
     const c = text[i];
     if (c === "{" || c === "[") {
       i++;
-      const members: { key: string; value: JsonSpan }[] = [];
+      const members: { key: string; keyStart: number; value: JsonSpan }[] = [];
       const items: JsonSpan[] = [];
       space();
       while (text[i] !== "}" && text[i] !== "]") {
         if (c === "{") {
           space();
+          const keyStart = i;
           const key = string();
           space();
           i++; // ":"
-          members.push({ key, value: value() });
+          members.push({ key, keyStart, value: value() });
         } else {
           items.push(value());
         }

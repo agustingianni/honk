@@ -11,22 +11,23 @@ test("each setting is in one section, once", () => {
 });
 
 test("Left and Right go through a list and wrap; a number stops at its ends", () => {
-  expect(stepValue("density", "compact", 1, ctx)).toEqual({ value: "auto" });
-  expect(stepValue("bell", false, 1, ctx)).toEqual({ value: true });
-  expect(stepValue("theme", "dracula", 1, ctx)).toEqual({ value: "nord" });
-  expect(stepValue("ascii", undefined, 1, ctx)).toEqual({ value: true });
-  expect(stepValue("ascii", false, 1, ctx)).toEqual({ value: undefined });
-  expect(stepValue("nickColumnMax", 32, 1, ctx)).toBeUndefined();
-  expect(stepValue("nickColumnMax", 16, -1, ctx)).toEqual({ value: 15 });
-  expect(stepValue("pasteConfirmLines", 0, -1, ctx)).toBeUndefined();
-  expect(stepValue("lagThreshold", 0, -1, ctx)).toEqual({ value: false });
-  expect(stepValue("lagThreshold", false, 1, ctx)).toEqual({ value: 0 });
-  expect(stepValue("highlights", [], 1, ctx)).toBeUndefined();
-  expect(stepValue("lagThreshold", 1.5, 1, ctx)).toEqual({ value: 2 });
-  expect(stepValue("lagThreshold", 1.5, -1, ctx)).toEqual({ value: 1 });
+  expect(stepValue("density", "compact", 1)).toEqual({ value: "auto" });
+  expect(stepValue("bell", false, 1)).toEqual({ value: true });
+  // The theme has no list here: Left and Right open the picker.
+  expect(stepValue("theme", "dracula", 1)).toBeUndefined();
+  expect(stepValue("ascii", undefined, 1)).toEqual({ value: true });
+  expect(stepValue("ascii", false, 1)).toEqual({ value: undefined });
+  expect(stepValue("nickColumnMax", 32, 1)).toBeUndefined();
+  expect(stepValue("nickColumnMax", 16, -1)).toEqual({ value: 15 });
+  expect(stepValue("pasteConfirmLines", 0, -1)).toBeUndefined();
+  expect(stepValue("lagThreshold", 0, -1)).toEqual({ value: false });
+  expect(stepValue("lagThreshold", false, 1)).toEqual({ value: 0 });
+  expect(stepValue("highlights", [], 1)).toBeUndefined();
+  expect(stepValue("lagThreshold", 1.5, 1)).toEqual({ value: 2 });
+  expect(stepValue("lagThreshold", 1.5, -1)).toEqual({ value: 1 });
   // A format of your own is not in the list: Right goes to the first, Left to the last.
-  expect(stepValue("timestamps", "HH:mm:ss.SSS", 1, ctx)).toEqual({ value: "HH:mm" });
-  expect(stepValue("timestamps", "HH:mm:ss.SSS", -1, ctx)).toEqual({ value: "none" });
+  expect(stepValue("timestamps", "HH:mm:ss.SSS", 1)).toEqual({ value: "HH:mm" });
+  expect(stepValue("timestamps", "HH:mm:ss.SSS", -1)).toEqual({ value: "none" });
 });
 
 test("a row shows the value, or what honk does without the key", () => {
@@ -66,15 +67,16 @@ test("typing finds a setting by its name or its help, with no sections", () => {
   expect(all[0]).toEqual({ kind: "group", name: "Look" });
   expect(all.filter((l) => l.kind === "setting")).toHaveLength(Object.keys(SETTINGS).length);
   const found = settingsLines("join", help);
-  expect(found[0]).toMatchObject({ kind: "setting", key: "joinPart" });
+  // The matched letters, for the row to draw in orange.
+  expect(found[0]).toEqual({ kind: "setting", key: "joinPart", positions: [0, 1, 2, 3] });
   expect(found.every((l) => l.kind === "setting")).toBe(true);
   // "tor" is only in proxy's help.
   expect(settingsLines("for Tor", help).map((l) => l.kind === "setting" && l.key)).toContain("proxy");
 });
 
 test("a row says when a flag wins, or when a saved value waits for a restart", () => {
-  expect(rowNote("theme", { theme: "nord" }, {}, ["theme"], false)).toBe("a flag on the command line sets this until honk restarts");
-  expect(rowNote("title", { title: false }, {}, [], true)).toBe("after a restart");
-  expect(rowNote("title", { title: true }, {}, [], true)).toBeUndefined();
-  expect(rowNote("bell", { bell: true }, {}, [], false)).toBeUndefined();
+  expect(rowNote("theme", { theme: "nord" }, {}, ["theme"])).toBe("a flag on the command line sets this until honk restarts");
+  expect(rowNote("title", { title: false }, {}, [])).toBe("after a restart");
+  expect(rowNote("title", { title: true }, {}, [])).toBeUndefined();
+  expect(rowNote("bell", { bell: true }, {}, [])).toBeUndefined();
 });

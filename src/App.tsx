@@ -14,7 +14,7 @@ import type { LogContext } from "./log/search.ts";
 import { ChatPane } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
-import { SettingsView, type SettingsAccess } from "./ui/SettingsView.tsx";
+import { SettingsView } from "./ui/SettingsView.tsx";
 import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
 import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
@@ -370,6 +370,7 @@ export function App({
       if (!view) return;
       const line = view.lines[view.match];
       const opened = line && manager.openLogLine(view.serverId, view.buffer, line);
+      setSettingsOpen(false);
       setHit(
         opened
           ? { kind: "jump", serverId: view.serverId, ...opened, query, hitId: id }
@@ -412,17 +413,7 @@ export function App({
   );
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
   const pickTheme = useCallback(() => openOmnibox({ themes: true }), [openOmnibox]);
-  const settingsAccess = useMemo(
-    (): SettingsAccess => ({
-      path: manager.configFileShown(),
-      read: () => manager.settingsInFile(),
-      inUse: () => manager.settingsInUse(),
-      save: (key, value) => manager.saveSetting(key, value),
-      flagged: manager.flaggedSettings(),
-    }),
-    [manager],
-  );
-  const settingsContext = useMemo(() => ({ themes: themes.map(({ id, name }) => ({ id, name })) }), [themes]);
+  const settingsContext = useMemo(() => ({ themes }), [themes]);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
   const [hideRead, setHideRead] = useState(() => {
@@ -679,7 +670,7 @@ export function App({
 
               {settingsOpen ? (
                 <SettingsView
-                  access={settingsAccess}
+                  manager={manager}
                   context={settingsContext}
                   height={height}
                   width={chatWidth}

@@ -20,6 +20,10 @@ describe("setSettingInText", () => {
     expect(setSettingInText('{ "servers": [] }\n', "theme", "nord")).toBe('{ "theme": "nord", "servers": [] }\n');
   });
 
+  test("keeps Windows line endings", () => {
+    expect(setSettingInText('{\r\n  "servers": []\r\n}\r\n', "bell", true)).toBe('{\r\n  "bell": true,\r\n  "servers": []\r\n}\r\n');
+  });
+
   test("fills an empty object", () => {
     expect(setSettingInText("{}\n", "theme", "nord")).toBe('{ "theme": "nord" }\n');
     expect(setSettingInText("{ }", "theme", "nord")).toBe('{ "theme": "nord" }');

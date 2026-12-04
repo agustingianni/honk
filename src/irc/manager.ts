@@ -4353,10 +4353,8 @@ export class IrcManager {
       // A channel new in the file is joined now, not at the next login.
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
-    // A new top-level proxy, for a server the file did not change or does not have
-    // (one added with /connect). connectServer above already gave the others a new Session.
-    done.reconnected.push(...this.followProxy());
-    const { applied, later, notes } = this.applySettings(reloaded);
+    const { applied, later, notes, moved } = this.applySettings(reloaded);
+    done.reconnected.push(...moved);
 
     const quoted = (keys: SettingKey[]) => andList(keys.map((key) => `"${key}"`));
     const parts = Object.entries(done)
@@ -4407,17 +4405,20 @@ export class IrcManager {
    * the client's. One that changes only at a start keeps its old value in this.settings,
    * so the next /reload says again that it waits. Returns what it did, for /reload to say.
    */
-  private applySettings(reloaded: LoadedConfig): { applied: SettingKey[]; later: SettingKey[]; notes: string[] } {
+  private applySettings(reloaded: LoadedConfig): { applied: SettingKey[]; later: SettingKey[]; notes: string[]; moved: string[] } {
     const next = settingsOf(reloaded);
     const changed = changedSettings(this.settings, next);
     const scoped = (scope: string) => changed.filter((key) => SETTING_SCOPE[key] === scope);
     for (const key of scoped("core")) this.applySetting(key, next);
+    // A new top-level proxy moves each server that uses it, also one the file does not
+    // have (added with /connect).
+    const moved = changed.includes("proxy") ? this.followProxy() : [];
     // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
     const notes = this.onReload?.(reloaded, scoped("client")) ?? [];
     this.emit();
     const later = scoped("start");
     this.settings = { ...next, ...Object.fromEntries(later.map((key) => [key, this.settings[key]])) };
-    return { applied: changed.filter((key) => SETTING_SCOPE[key] !== "start"), later, notes };
+    return { applied: changed.filter((key) => SETTING_SCOPE[key] !== "start"), later, notes, moved };
   }
 
   /**
@@ -4431,20 +4432,19 @@ export class IrcManager {
   saveSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined): string | undefined {
     const path = this.configPath;
     if (!path) return "honk has no config file to save to.";
+    const exists = existsSync(path);
     // Nothing to take out of a file that is not there.
-    if (value === undefined && !existsSync(path)) return undefined;
+    if (value === undefined && !exists) return undefined;
     try {
       // The whole file first: a part honk can't use (a server, "keys") would stop the
       // apply after the write, and the file and honk would disagree.
-      if (existsSync(path)) readReloadable(path, this.startArgs);
+      if (exists) readReloadable(path, this.startArgs);
       saveSettingInFile(path, key, value);
       this.applySettings(readReloadable(path, this.startArgs));
     } catch (err) {
       if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
       return (err as Error).message;
     }
-    // A new "proxy" moves the servers now, as /reload does.
-    if (key === "proxy") this.followProxy();
     return undefined;
   }
 

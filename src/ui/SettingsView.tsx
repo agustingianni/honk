@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
-import { shownPath } from "../shownPath.ts";
-import { SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import type { IrcManager } from "../irc/manager.ts";
+import { SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { theme } from "../theme.ts";
 import { Clickable } from "./Clickable.tsx";
 import { inputColors, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
-import { windowStart } from "./matchList.tsx";
+import { highlightRuns, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
 import {
   isTyped,
   parseTyped,
@@ -20,22 +20,11 @@ import {
 } from "./settingsRows.ts";
 import { useKeys } from "./useKeys.ts";
 
-/** What the settings screen reads and changes: the manager's side of it. */
-export interface SettingsAccess {
-  /** The config file, for the title. */
-  path: string;
-  /** The settings the file holds now; throws a ConfigError for a file honk can't use. */
-  read: () => SettingValues;
-  /** The settings in use: a setting that waits for a start keeps its old value here. */
-  inUse: () => SettingValues;
-  /** Saves and applies one setting (undefined: back to the default). Returns why not. */
-  save: <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => string | undefined;
-  /** The settings a command-line flag sets for this run. */
-  flagged: readonly SettingKey[];
-}
+/** The manager's side of the settings screen. */
+export type SettingsAccess = Pick<IrcManager, "settingsInFile" | "settingsInUse" | "saveSetting" | "configFileShown" | "flaggedSettings">;
 
 interface SettingsViewProps {
-  access: SettingsAccess;
+  manager: SettingsAccess;
   context: SettingsContext;
   /** The rows the view has, for the list's window. */
   height: number;
@@ -43,7 +32,7 @@ interface SettingsViewProps {
   /** False while the omnibox is open over it: then it takes no keys. */
   focused: boolean;
   onClose: () => void;
-  /** Enter on "theme": the theme picker, with each theme shown as you move to it. */
+  /** Enter, Left or Right on "theme": the theme picker, with each theme shown as you move to it. */
   onPickTheme: () => void;
 }
 
@@ -52,7 +41,11 @@ const NAME_COLUMN = Math.max(...Object.keys(SETTINGS).map((k) => k.length)) + 2;
 /** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, help, message, keys and blank row under the list. */
 const CHROME_ROWS = 8;
 
-const description = (key: SettingKey) => (SETTINGS[key].schema().description as string | undefined) ?? "";
+/** Each setting's help, from its schema. */
+const DESCRIPTIONS = Object.fromEntries(
+  Object.entries(SETTINGS).map(([key, setting]) => [key, (setting.schema().description as string | undefined) ?? ""]),
+) as Record<SettingKey, string>;
+const description = (key: SettingKey) => DESCRIPTIONS[key];
 
 /**
  * The settings screen: every setting of the config file, in sections, with its value and
@@ -64,41 +57,44 @@ const description = (key: SettingKey) => (SETTINGS[key].schema().description as 
  *   >* theme             Nord
  *      density           auto
  */
-export function SettingsView({ access, context, height, width, focused, onClose, onPickTheme }: SettingsViewProps) {
+export function SettingsView({ manager, context, height, width, focused, onClose, onPickTheme }: SettingsViewProps) {
   const bar = useBarRows();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SettingKey | undefined>(undefined);
   /** A field open for the selected setting, with its text. */
   const [editing, setEditing] = useState<string | undefined>(undefined);
-  /** What the last change said: an error, or where the change goes. */
-  const [message, setMessage] = useState<{ text: string } | undefined>(undefined);
+  /** Why the last change was not saved. */
+  const [message, setMessage] = useState<string | undefined>(undefined);
   /** Bumped after each save, so the values are read again. */
   const [version, setVersion] = useState(0);
 
   const loaded = useMemo((): { file: SettingValues; error?: undefined } | { file?: undefined; error: string } => {
     try {
-      return { file: access.read() };
+      return { file: manager.settingsInFile() };
     } catch (err) {
       return { error: (err as Error).message };
     }
     // `focused` too: the theme picker, over this screen, saves a theme.
-  }, [access, version, focused]);
-  const inUse = useMemo(() => access.inUse(), [access, version, focused]);
+  }, [manager, version, focused]);
+  const inUse = useMemo(() => manager.settingsInUse(), [manager, version, focused]);
 
+  const flagged = useMemo(() => manager.flaggedSettings(), [manager]);
   const lines = useMemo(() => settingsLines(query, description), [query]);
   const keys = lines.flatMap((l) => (l.kind === "setting" ? [l.key] : []));
   const current = selected && keys.includes(selected) ? selected : keys[0];
 
   const save = <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => {
     // The header names the file: the error starts at the key, '"bell" must be ...'.
-    const error = access.save(key, value)?.replace(/^.*?: (?=")/, "");
+    const error = manager.saveSetting(key, value)?.replace(/^.*?: (?=")/, "");
     setVersion((v) => v + 1);
-    setMessage(error ? { text: error } : undefined);
+    setMessage(error);
     return error === undefined;
   };
   const step = (dir: 1 | -1) => {
     if (!current || !loaded.file) return;
-    const next = stepValue(current, valueInEffect(current, loaded.file[current]), dir, context);
+    // 65 themes are too many to step through and save one by one: the picker shows each.
+    if (current === "theme") return onPickTheme();
+    const next = stepValue(current, valueInEffect(current, loaded.file[current]), dir);
     if (next) save(current, next.value as never);
   };
   const move = (by: number) => {
@@ -111,7 +107,7 @@ export function SettingsView({ access, context, height, width, focused, onClose,
     if (!current) return;
     const parsed = parseTyped(current, text);
     if ("error" in parsed) {
-      setMessage({ text: `"${current}" must be ${parsed.error}` });
+      setMessage(`"${current}" must be ${parsed.error}`);
       return;
     }
     if (save(current, parsed.value as never)) setEditing(undefined);
@@ -152,8 +148,7 @@ export function SettingsView({ access, context, height, width, focused, onClose,
         return true;
       case "return":
         if (!current || !loaded.file) return true;
-        if (current === "theme") onPickTheme();
-        else if (isTyped(current)) {
+        if (isTyped(current)) {
           setEditing(typedText(current, loaded.file[current]));
           setMessage(undefined);
         } else step(1);
@@ -175,8 +170,13 @@ export function SettingsView({ access, context, height, width, focused, onClose,
   const help = current ? description(current) : "";
   const note =
     current && loaded.file
-      ? rowNote(current, loaded.file, inUse, access.flagged, SETTING_SCOPE[current] === "start")
+      ? rowNote(current, loaded.file, inUse, flagged)
       : undefined;
+  // The input row: the field for the selected setting while one is open, else the filter.
+  const field =
+    editing !== undefined && current
+      ? { label: `${current} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
+      : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
   const keysHint = editing !== undefined ? "Enter: save   Esc: cancel" : "Left/Right: change   Enter: edit   Ctrl+R: default   Esc: close";
 
   return (
@@ -186,43 +186,24 @@ export function SettingsView({ access, context, height, width, focused, onClose,
           <strong>Settings</strong>
         </text>
         <text fg={theme.fgMuted} flexShrink={1} marginLeft={2} wrapMode="none">
-          {shownPath(access.path)}
+          {manager.configFileShown()}
         </text>
       </box>
 
       <box height={1} paddingLeft={2} paddingRight={2} backgroundColor={theme.bgInput} flexDirection="row">
-        {editing !== undefined && current ? (
-          <>
-            <text fg={theme.accent}>
-              <strong>{`${current} ${glyphs.prompt} `}</strong>
-            </text>
-            {/* Its own key: one <input> reused for the filter would pass this text to setQuery. */}
-            <input
-              key={`edit-${current}`}
-              flexGrow={1}
-              focused={focused}
-              value={editing}
-              placeholder={typedHint(current)}
-              {...inputColors()}
-              onInput={setEditing}
-            />
-          </>
-        ) : (
-          <>
-            <text fg={theme.accent}>
-              <strong>{`${glyphs.prompt} `}</strong>
-            </text>
-            <input
-              key="filter"
-              flexGrow={1}
-              focused={focused}
-              value={query}
-              placeholder={`Search settings${glyphs.ellipsis}`}
-              {...inputColors()}
-              onInput={setQuery}
-            />
-          </>
-        )}
+        <text fg={theme.accent}>
+          <strong>{`${field.label}${glyphs.prompt} `}</strong>
+        </text>
+        {/* Its own key: one <input> reused for the filter and a field would pass the field's text to setQuery. */}
+        <input
+          key={field.key}
+          flexGrow={1}
+          focused={focused}
+          value={field.value}
+          placeholder={field.placeholder}
+          {...inputColors()}
+          onInput={field.onInput}
+        />
       </box>
 
       <box flexDirection="column" flexGrow={1} paddingTop={1} overflow="hidden">
@@ -263,11 +244,17 @@ export function SettingsView({ access, context, height, width, focused, onClose,
                   setMessage(undefined);
                 }}
               >
-                {() => (
+                {(hovered) => (
                   <text wrapMode="none">
-                    <span fg={isSel ? theme.accent : theme.bgBase}>{isSel ? glyphs.selectedRow : " "}</span>
+                    <span fg={theme.accent}>{isSel ? glyphs.selectedRow : " "}</span>
                     <span fg={theme.accent}>{set ? "*" : " "}</span>
-                    <span fg={isSel ? theme.fgBright : theme.fgPrimary}>{` ${key.padEnd(NAME_COLUMN)}`}</span>
+                    <span> </span>
+                    {/* The letters the query matched in orange, as in the omnibox. */}
+                    {highlightRuns(key.padEnd(NAME_COLUMN), false, line.positions).map((run, i) => (
+                      <span key={i} fg={run.hit ? theme.orange : rowLabelColor(theme, rowLook(isSel, hovered))}>
+                        {run.hit ? <strong>{run.text}</strong> : run.text}
+                      </span>
+                    ))}
                     <span fg={set ? theme.fgBright : theme.fgMuted}>{truncate(shownValue(key, value, context), valueWidth)}</span>
                   </text>
                 )}
@@ -281,7 +268,7 @@ export function SettingsView({ access, context, height, width, focused, onClose,
         <text fg={theme.fgMuted}>{glyphs.rule.repeat(Math.max(0, width - 4))}</text>
         {/* An error takes the help's two rows: it is what you need to read now. */}
         <box height={2} overflow="hidden">
-          <text fg={message ? theme.red : theme.fgPrimary}>{message?.text ?? help}</text>
+          <text fg={message ? theme.red : theme.fgPrimary}>{message ?? help}</text>
         </box>
         <text fg={theme.yellow} height={1}>
           {note ?? (current && loaded.file?.[current] !== undefined ? `* set in your config file; Ctrl+R puts back the default` : "")}
