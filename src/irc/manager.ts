@@ -872,7 +872,7 @@ export class IrcManager {
         ? undefined
         : new CtcpReplies(
             { notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) },
-            options.ctcpTime,
+            options.ctcpTime ?? SETTINGS.ctcpTime.default,
           );
     this.dcc = new Dcc(
       {

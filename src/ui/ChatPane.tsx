@@ -615,8 +615,8 @@ export function ChatPane({
   onOptionHint,
   nickColumnMax = SETTINGS.nickColumnMax.default,
   nickColumnMemory,
-  joinPart = "all",
-  colorNamesInText = true,
+  joinPart = SETTINGS.joinPart.default,
+  colorNamesInText = SETTINGS.colorNamesInText.default,
   jump,
   scrollFrames,
 }: ChatPaneProps) {

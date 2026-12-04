@@ -11,7 +11,7 @@
 // have their own readers in config.ts. A new top-level setting goes here;
 // configSchema.test.ts fails until it does.
 
-import { checkCommand, ConfigError, readHighlights, readProxy } from "./config.ts";
+import { checkCommand, ConfigError, readHighlights, readProxy } from "./configValues.ts";
 import { NOTIFICATION_PROTOCOLS } from "./notifyProtocol.ts";
 import { bool, choice, command, nonBlank, proxy, type Schema, words } from "./schemaParts.ts";
 import { DEFAULT_THEME_ID, builtinThemes } from "./themes/index.ts";

@@ -29,6 +29,9 @@ import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
 import { appDisplay, readSettings, SETTINGS } from "./settings.ts";
+import { checkCommand, ConfigError, isNameList, readHighlights, readProxy } from "./configValues.ts";
+
+export { ConfigError, isNameList };
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -130,37 +133,6 @@ function parseArgs(argv: string[]) {
   return flags;
 }
 
-/** A config file honk can't use. The message names the file and says what is wrong. */
-export class ConfigError extends Error {}
-
-export function isNameList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((v) => typeof v === "string");
-}
-
-/**
- * Throws a ConfigError unless `value` is a command as a list of words with a first
- * word, such as ["pass", "show", "libera"]: "passwordCommand" and "linkCommand".
- * `orFalse` is the end of the message for a key that also takes false.
- */
-export function checkCommand(path: string, key: string, example: string, value: unknown, orFalse = ""): void {
-  if (!(isNameList(value) && value[0])) {
-    throw new ConfigError(`${path}: "${key}" must be a command as a list of words, such as ${example}${orFalse}, not ${JSON.stringify(value)}`);
-  }
-}
-
-/**
- * A "highlights" list, top level or of a server: words such as ["honk", "deploy failed"].
- * A blank word would match every space, so it is an error.
- */
-export function readHighlights(path: string, value: unknown): string[] | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!isNameList(value) || value.some((v) => v.trim() === "")) {
-    throw new ConfigError(`${path}: "highlights" must be a list of words, such as ["honk", "deploy failed"], with no empty word`);
-  }
-  // " honk" would need a space before it, even at the start of a line.
-  return value.map((v) => v.trim());
-}
-
 /**
  * A server's "altNicks" list (#364): the nicks to try at login, in order, when "nick" is
  * refused. A nick with a space would turn NICK into another command, so it is an error.
@@ -171,20 +143,6 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
     throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
   }
   return value.length > 0 ? value : undefined;
-}
-
-/**
- * A "proxy" URL, at the top level or in a server (#377), checked: "socks5h://127.0.0.1:9050".
- * Kept as written; the manager reads it with parseProxyUrl.
- */
-export function readProxy(path: string, value: unknown, host?: string): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  const key = host === undefined ? '"proxy"' : `"proxy" of ${host}`;
-  const example = 'such as "socks5h://127.0.0.1:9050"';
-  if (typeof value !== "string") throw new ConfigError(`${path}: ${key} must be a URL, ${example}, not ${JSON.stringify(value)}`);
-  const proxy = parseProxyUrl(value);
-  if (typeof proxy === "string") throw new ConfigError(`${path}: ${key} ${proxy}, ${example}, not ${JSON.stringify(value)}`);
-  return value;
 }
 
 /**
