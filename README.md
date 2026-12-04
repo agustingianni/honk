@@ -870,8 +870,8 @@ NickServ does not show as a network service in WHOIS, so honk did not send your 
 Atheme hides the 313 of its clients on UnrealIRCd, and on InspIRCd with the
 hideoper module, so on those networks the NickServ method never sends the
 password. Use `sasl` there, which Atheme supports. When a server you log in to
-with `NickServ` offers SASL, *status suggests `sasl` once per run, except
-behind a bouncer, whose SASL logs you in to the bouncer.
+with `NickServ` offers SASL with PLAIN or SCRAM, *status suggests `sasl` once
+per run, except behind a bouncer, whose SASL logs you in to the bouncer.
 
 `authMethod`
 `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from

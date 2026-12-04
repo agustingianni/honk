@@ -472,7 +472,7 @@ test("#51 and #52: through a bouncer, replayed channels say no 'You joined', and
 });
 
 const SASL_HINT =
-  'This server supports SASL. Set "authMethod": "sasl" for it: then your password goes to services through the server, never to the nick NickServ.';
+  'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
 
 /** Connects with the NickServ method to a fakeircd whose NickServ is a service, and logs in. */
 async function nickservLogin(setUp: (irc: FakeIrcd) => void = () => {}): Promise<void> {
@@ -513,6 +513,27 @@ test("the NickServ method on a server that offers SASL: *status suggests SASL, o
 
 test("no SASL hint on a server that does not offer SASL", async () => {
   await nickservLogin((i) => i.withheldCaps.add("sasl"));
+  expect(hints()).toBe(0);
+});
+
+test(`no SASL hint when the server's SASL has only EXTERNAL, which "sasl" can't use`, async () => {
+  await nickservLogin((i) => {
+    i.withheldCaps.add("sasl");
+    i.extraCaps.push("sasl=EXTERNAL");
+  });
+  expect(hints()).toBe(0);
+});
+
+test(`a SASL hint when the server's list has a mechanism "sasl" uses`, async () => {
+  await nickservLogin((i) => {
+    i.withheldCaps.add("sasl");
+    i.extraCaps.push("sasl=EXTERNAL,SCRAM-SHA-256");
+  });
+  expect(hints()).toBe(1);
+});
+
+test("no SASL hint on a ZNC that honk does not take for a bouncer", async () => {
+  await nickservLogin((i) => i.extraCaps.push("znc.in/self-message"));
   expect(hints()).toBe(0);
 });
 
