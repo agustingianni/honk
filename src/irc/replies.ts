@@ -14,7 +14,7 @@ import { isLoopbackHost } from "../net/addressScope.ts";
 import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
-import { isCertErrorCode, isPinnable, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
+import { isBuiltWrong, isCertErrorCode, isPinnable, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
 import { PASSWORD_READ_AGAIN } from "./protocol/session.ts";
 
@@ -333,6 +333,15 @@ export const CERT_REASONS: Readonly<Record<CertError, string>> = {
   UNABLE_TO_GET_ISSUER_CERT: UNTRUSTED_ISSUER,
   UNABLE_TO_GET_ISSUER_CERT_LOCALLY: UNTRUSTED_ISSUER,
   CERT_REVOKED: "it was revoked",
+  INVALID_PURPOSE: "it is not made for a server",
+  PATH_LENGTH_EXCEEDED: "its chain has more authorities than its root allows",
+  CERT_SIGNATURE_FAILURE: "its signature does not match its content",
+  INVALID_CA: "it is signed by a certificate that is not a certificate authority",
+  CERT_CHAIN_TOO_LONG: "its chain is too long",
+  UNABLE_TO_DECRYPT_CERT_SIGNATURE: "its signature can't be read",
+  UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY: "the key of the authority that signed it can't be read",
+  ERROR_IN_CERT_NOT_BEFORE_FIELD: "its start date is malformed",
+  ERROR_IN_CERT_NOT_AFTER_FIELD: "its end date is malformed",
   [PIN_MISMATCH]: 'it does not match "tlsFingerprint" in your config',
 };
 
@@ -387,6 +396,8 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
     return lines(rejected, check + command(`/trust ${fp}`), trustAtStart(fp));
   }
   if (stsUntil === undefined) {
+    // A trusted authority signed it: the host is right, but the certificate is not.
+    if (isBuiltWrong(code)) return lines(rejected, "The certificate is built wrong, and only whoever runs the server can fix it. " + TRY_AGAIN);
     // The check comes first: a loopback host can also be a typo. Then, for "ssh -L
     // 6697:irc.libera.chat:6697" and host 127.0.0.1, the far server's certificate: only
     // the name failed, so its chain passed, and it is the real one for the names it lists.

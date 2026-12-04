@@ -417,6 +417,21 @@ describe("describeEnd", () => {
     );
     expect(cert("ODD_CODE")).toContain("rejected: the check failed (ODD_CODE).");
   });
+
+  test.each([
+    ["INVALID_PURPOSE", "it is not made for a server"],
+    ["PATH_LENGTH_EXCEEDED", "its chain has more authorities than its root allows"],
+    ["CERT_SIGNATURE_FAILURE", "its signature does not match its content"],
+  ])("a %s certificate is built wrong: only the server's operator can fix it", (code, reason) => {
+    expect(describeEnd(certEnd(code), at)).toBe(
+      lines(
+        `The TLS certificate of irc.example.org:6697 was rejected: ${reason}.`,
+        "honk stopped reconnecting.",
+        "The certificate is built wrong, and only whoever runs the server can fix it. To try again, type:",
+        "  /connect",
+      ),
+    );
+  });
 });
 
 describe("connectedText", () => {
