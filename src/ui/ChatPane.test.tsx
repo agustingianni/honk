@@ -841,8 +841,10 @@ describe("the header while scrolled up", () => {
       expect(await header()).toBe(`#honk — ${dayOf(1)}  0 users`);
       expect((await pane.screen()).join("\n")).toContain("1 new message below");
 
+      // #other fits on the screen, so it never scrolls: nothing but the Buffer change resets the view.
       await pane.update({ buffer: { name: "#other", topic: "other topic", messages: [message(1), message(2), message(3)] } });
-      await pane.screen();
+      expect(await header()).toBe("#other — other topic  0 users");
+      expect((await pane.screen()).join("\n")).not.toContain("new message");
       await pane.update({ buffer: { name: "#honk", topic: "be nice", messages: [...days, message(5000)] } });
       // The first frame lays out the rows, the next one draws the view at the bottom.
       await pane.screen();
