@@ -935,6 +935,28 @@
       ],
       "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."
     },
+    "programStatus": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Tell the terminal with an OSC 7501 program status while a mention or a DM waits unread. On unless false."
+    },
+    "bell": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ring the terminal bell for a mention or a DM you did not see. Off unless true."
+    },
     "ctcpTime": {
       "anyOf": [
         {
