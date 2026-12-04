@@ -288,6 +288,8 @@ export class FakeIrcd {
   loginRealname: string | null = null;
   /** CHANMODES in 005, such as libera's "eIbq,k,flj,CFLMPQScgimnprstuz". Null: none sent. */
   chanmodes: string | null = null;
+  /** CLIENTTAGDENY in 005, such as "*" or "*,-typing". Null: none sent. */
+  clientTagDeny: string | null = null;
   /** False: the welcome sends no 005, and a test sends its own with sendRaw. */
   sendIsupport = true;
   /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
@@ -373,6 +375,7 @@ export class FakeIrcd {
   private history: StoredMessage[] = [];
   private banned = new Set<string>();
   private silent = new Set<string>();
+  private moderated = new Set<string>();
   /** Channels whose PART the server drops: the client stays in, and gets no reply. */
   private partIgnored = new Set<string>();
   private forwards = new Map<string, string>();
@@ -743,6 +746,10 @@ export class FakeIrcd {
   unban(channel: string): void {
     this.banned.delete(this.lower(channel));
   }
+  /** +m: a PRIVMSG or TAGMSG of a client to the channel gets 404. */
+  moderate(channel: string): void {
+    this.moderated.add(this.lower(channel));
+  }
   /** JOIN gets no reply at all. */
   silence(channel: string): void {
     this.silent.add(this.lower(channel));
@@ -956,6 +963,8 @@ export class FakeIrcd {
     if ("bot" in tags && c.caps.has("message-tags")) all.bot = "";
     if (tags.label && c.caps.has("labeled-response")) all.label = tags.label;
     if ("draft/multiline-concat" in tags && c.caps.has("draft/multiline")) all["draft/multiline-concat"] = "";
+    // Client-only tags, such as +typing, pass through to a client with message-tags.
+    for (const [k, v] of Object.entries(tags)) if (k.startsWith("+") && c.caps.has("message-tags")) all[k] = v;
     const tagStr = Object.entries(all)
       .map(([k, v]) => (v ? `${k}=${v}` : k))
       .join(";");
@@ -1199,7 +1208,7 @@ export class FakeIrcd {
       case "NOTICE":
         return this.onMessage(c, command, params);
       case "TAGMSG":
-        return;
+        return this.onTagmsg(c, params[0] ?? "", tags.label);
       case "AWAY":
         // "AWAY :text" sets you away, "AWAY" alone brings you back. Like Ergo, the
         // reply comes before registration too.
@@ -1566,6 +1575,7 @@ export class FakeIrcd {
         ...(this.knock ? ["KNOCK"] : []),
         ...(this.whox ? ["WHOX"] : []),
         ...(this.botMode ? ["BOT=B"] : []),
+        ...(this.clientTagDeny === null ? [] : [`CLIENTTAGDENY=${this.clientTagDeny}`]),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
@@ -1806,7 +1816,7 @@ export class FakeIrcd {
           if (command === "PRIVMSG") this.reply(c, "403", `${target} :No such channel`);
           continue;
         }
-        if (ch.members.get(this.lower(c.nick!))?.client !== c) {
+        if (!this.mayPost(c, ch)) {
           if (command === "PRIVMSG") this.reply(c, "404", `${target} :Cannot send to channel`);
           continue;
         }
@@ -1820,6 +1830,29 @@ export class FakeIrcd {
         this.reply(c, "401", `${target} :No such nick/channel`);
       }
     }
+  }
+
+  /** True when `c` is in `ch` and the channel is not +m (see moderate). */
+  private mayPost(c: Client, ch: { name: string; members: Map<string, Member> }): boolean {
+    return ch.members.get(this.lower(c.nick!))?.client === c && !this.moderated.has(this.lower(ch.name));
+  }
+
+  /**
+   * A TAGMSG, as Ergo answers it: 401 for a nick that is not here, 403 or 404 for a
+   * channel it can't go to, else an ACK. Each answer carries the TAGMSG's label. The
+   * tags go to nobody.
+   */
+  private onTagmsg(c: Client, target: string, label: string | undefined): void {
+    const tags: Record<string, string> = label === undefined ? {} : { label };
+    const error = (numeric: string, text: string) => this.send(c, `:${SERVER_NAME} ${numeric} ${c.nick} ${target} :${text}`, tags);
+    if (isChannel(target)) {
+      const ch = this.channels.get(this.lower(target));
+      if (!ch) return error("403", "No such channel");
+      if (!this.mayPost(c, ch)) return error("404", "Cannot send to channel");
+    } else if (!this.clientByNick(target) && !this.isFakeUser(target)) {
+      return error("401", "No such nick/channel");
+    }
+    if (label !== undefined && c.caps.has("labeled-response")) this.send(c, `:${SERVER_NAME} ACK`, tags);
   }
 
   /**

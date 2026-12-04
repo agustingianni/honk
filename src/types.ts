@@ -144,6 +144,11 @@ export interface AppConfig {
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
+   * Send typing notices (`+typing`) to the channel or DM you type in: off when unset
+   * (ADR 0007, #190). Other people's typing shows either way.
+   */
+  sendTyping?: boolean;
+  /**
    * The status bar shows the lag to the active server when it is above this many
    * seconds: 1 when unset. 0 shows it always, false never. honk measures it either way.
    */
@@ -372,6 +377,11 @@ export interface BufferState {
    * joined on a reconnect and not remembered. Any JOIN of yours ends it.
    */
   joinOnEnter?: boolean;
+  /**
+   * The nicks typing in this Buffer now, in the order they started, from their `+typing`
+   * notices (#190). See typing.ts.
+   */
+  typing?: readonly string[];
 }
 
 export interface ReconnectInfo {
