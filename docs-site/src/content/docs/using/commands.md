@@ -3,6 +3,30 @@ title: Commands
 description: Type slash commands with hints, and the commands for channel operators.
 ---
 
+Type a command in the input line, starting with `/`. These are the ones you
+need first. `/help` lists them all, and `/help join` explains one.
+
+| Command | Does |
+|---|---|
+| `/join #rust` | Join a channel. `/join #a,#b` joins several, and a key follows the name |
+| `/part` | Leave this channel, or close this DM. `/part #rust bye` leaves another, with a reason |
+| `/msg alice hi` | Open a DM (a private message) with alice, and send "hi". `/query alice` opens it only |
+| `/me waves` | Send an action, shown as "goose waves" |
+| `/nick goose_` | Change your nick |
+| `/away lunch` | Set yourself away. `/away` alone brings you back |
+| `/whois alice` | Look someone up |
+| `/list rust` | List the channels on this server, searched for "rust" (see [Channel list](/honk/docs/using/channel-list/)) |
+| `/connect irc.libera.chat` | Connect to another server (see [Connect to a server](/honk/docs/start/connect/)) |
+| `/register you@example.org pw` | Register your nick (see [Register your nick](/honk/docs/config/nicks-and-login/#register-your-nick)) |
+| `/settings` | Change settings (see [Settings screen](/honk/docs/config/settings/)) |
+| `/close` | Close this channel or DM. In `*status`, close the server |
+| `/quit` | Quit honk. Ctrl+C does the same |
+
+A word in this page: a buffer is one channel, one DM, or a server's `*status`,
+where the server's own messages go. Each has a row in the sidebar.
+
+## Hints as you type
+
 While you type a command, honk shows dimmed after the cursor the arguments
 still to type, what the command does and, before any argument, an example:
 

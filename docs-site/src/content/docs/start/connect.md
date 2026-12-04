@@ -16,6 +16,8 @@ irc.libera.chat." Press Enter there to join. A channel in your config, or one
 honk remembers for that server, joins as usual. So does a `--channel` that you
 type, and a link that you type with `/connect`.
 
+## From inside honk
+
 Or start honk and connect from inside it. With no servers, honk opens on a
 welcome screen: choose your nick, then Libera.Chat, OFTC, another server, or the
 demo, and press Enter. Once honk logs in, the server's channel list opens. To
@@ -71,6 +73,8 @@ config server with `"port": 6667` and no `"tls"` connects without TLS; add
 text, with `CAP LS`, only after a TLS hello fails, and never for a server that
 asked for TLS with STS.
 
+## Servers honk remembers
+
 honk remembers a server you add with `/connect` or `--server`, once it logs
 you in. At the next start, it comes back with the channels you were in, and it
 connects if it was connected when you quit honk:
@@ -99,6 +103,8 @@ open it at the next start. A link to a server honk remembers or has in the
 config uses that server, and its nick changes nothing that honk saves. Its
 channels wait for you to press Enter in them. `/save` keeps a server from a
 link.
+
+## Save a server and its login
 
 To keep the server in your config file instead, type `/save`. honk adds it
 to `"servers"`, with the channels you are in:
@@ -151,6 +157,8 @@ At the next start, honk opens on the buffer you had on screen when you quit,
 such as `#rust` on libera. A channel shows once honk has joined it; until then
 you see its server's *status. If that channel is no longer in your config, or
 honk can't join it, honk opens as before: on the first channel it joins.
+
+## The offline demo
 
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:

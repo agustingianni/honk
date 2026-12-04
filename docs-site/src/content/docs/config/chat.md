@@ -1,6 +1,6 @@
 ---
 title: Chat
-description: Highlight words, away users, bots, the ignore list, pasting, and lag.
+description: Highlight words, join and part lines, away users, bots, the ignore list, and pasting.
 ---
 
 ## Highlight words
@@ -22,6 +22,26 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 `honking`. A word can
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
+
+## Join and part lines
+
+Three or more joins, parts and quits in a row show as one line, such as
+`carol, dave joined ← frank quit`. To also hide the lines of people who are not
+talking:
+
+```json
+{ "joinPart": "smart", "servers": [] }
+```
+
+| Value | Shows |
+|---|---|
+| `"all"` | every join, part and quit line (the default) |
+| `"smart"` | a line only if that person sent a message, an action or a notice in the channel within 10 minutes before or after it |
+| `"none"` | no join, part or quit lines |
+
+So with `"smart"`, someone who joins and then talks keeps their join line.
+Your own joins, kicks and nick changes always show. The lines are only hidden:
+change the setting, in `/settings` or with `/reload`, to see them again.
 
 ## Away users
 
@@ -114,21 +134,3 @@ To ask from another number of lines, or never (`0`):
 ```json
 { "pasteConfirmLines": 20, "servers": [] }
 ```
-
-## Lag
-
-Every 30 seconds honk sends the server a PING and times how long the PONG takes
-to come back. When that lag is above 1 second, the status bar shows it after
-your nick, such as `nick: goose  lag 1.4s`. Above 5 seconds it turns yellow.
-While a PONG is late, the number keeps growing each second, so a link that
-stopped working shows it. Through a bouncer such as soju or ZNC, this is the
-lag to the bouncer, not to the network behind it.
-
-To show the lag only above another number of seconds:
-
-```json
-{ "lagThreshold": 3, "servers": [] }
-```
-
-`0` shows it all the time, and `false` never. honk measures the lag either way.
-A change applies at once in `/settings`, or after `/reload`.

@@ -54,6 +54,8 @@ To look around first, without connecting anywhere, run `honk --demo`.
 | Ctrl+B | Show or hide the sidebar |
 | `/help` | List every command |
 | `/settings` | Change settings, with each one's help next to it |
+| Alt+W, `/part` | Leave this channel, or close this DM |
+| Ctrl+C, `/quit` | Quit honk |
 
 On macOS, Alt is Option, and your terminal must send it as Alt: see
 [Option on macOS](https://agustingianni.github.io/honk/docs/using/keys/#option-on-macos).

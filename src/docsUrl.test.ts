@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { docsPage } from "./docsPages.ts";
+import { HELP } from "./cli.ts";
 import { DOCS_URL, docsUrl } from "./docsUrl.ts";
 
 /** The anchor the docs site gives a heading, as GitHub does: "Option on macOS" -> "option-on-macos". */
@@ -47,4 +48,8 @@ test("every docs link in honk's messages names a page and a heading that exist",
     return !anchors.includes(anchor);
   });
   expect(broken).toEqual([]);
+});
+
+test("the Command line page shows honk --help as it is", () => {
+  expect(docsPage("reference/command-line")).toContain("```text\n" + HELP.trimEnd() + "\n```");
 });

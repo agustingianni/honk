@@ -18,6 +18,10 @@ notification appears on the computer you are sitting at. Terminals that support
 it include iTerm2, Ghostty, WezTerm, kitty, foot, GNOME Terminal and other VTE
 terminals, and Windows Terminal. In other terminals, honk shows no notification.
 
+The terminal posts the notification, so the system must allow it to. On macOS,
+the first notification may ask; if you see none, allow your terminal app in
+System Settings > Notifications.
+
 Inside tmux, let the notification through to the outer terminal:
 
 ```sh

@@ -1,6 +1,6 @@
 ---
 title: Look and layout
-description: Themes, timestamps, the nick column, short terminals, join lines, and symbols that break the layout.
+description: Themes, timestamps, the nick column, lag, short terminals, and symbols that break the layout.
 ---
 
 ## Themes
@@ -70,6 +70,24 @@ The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
 
+## Lag
+
+Every 30 seconds honk sends the server a PING and times how long the PONG takes
+to come back. When that lag is above 1 second, the status bar shows it after
+your nick, such as `nick: goose  lag 1.4s`. Above 5 seconds it turns yellow.
+While a PONG is late, the number keeps growing each second, so a link that
+stopped working shows it. Through a bouncer such as soju or ZNC, this is the
+lag to the bouncer, not to the network behind it.
+
+To show the lag only above another number of seconds:
+
+```json
+{ "lagThreshold": 3, "servers": [] }
+```
+
+`0` shows it all the time, and `false` never. honk measures the lag either way.
+A change applies at once in `/settings`, or after `/reload`.
+
 ## Names in messages
 
 The nicks and channel names in a message are drawn in their colors. A nick has
@@ -99,26 +117,6 @@ The switch follows a resize. To choose yourself:
 | `"auto"` | only with 30 rows or more (the default) |
 | `"comfortable"` | always |
 | `"compact"` | never |
-
-## Join and part lines
-
-Three or more joins, parts and quits in a row show as one line, such as
-`carol, dave joined ← frank quit`. To also hide the lines of people who are not
-talking:
-
-```json
-{ "joinPart": "smart", "servers": [] }
-```
-
-| Value | Shows |
-|---|---|
-| `"all"` | every join, part and quit line (the default) |
-| `"smart"` | a line only if that person sent a message, an action or a notice in the channel within 10 minutes before or after it |
-| `"none"` | no join, part or quit lines |
-
-So with `"smart"`, someone who joins and then talks keeps their join line.
-Your own joins, kicks and nick changes always show. The lines are only hidden:
-change the setting, in `/settings` or with `/reload`, to see them again.
 
 ## Symbols that show as boxes or break the layout
 

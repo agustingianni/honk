@@ -248,10 +248,10 @@ main() {
 
 	say
 	say "Try it:"
-	say "  honk --server irc.libera.chat --nick your_nick --channel '#libera'"
+	say "  honk --server irc.libera.chat --nick your_nick --channel '#honk'"
 	say
-	say "To connect to several servers at startup, see"
-	say "  https://github.com/$REPO#configuration"
+	say "The docs, from keys to a config with several servers:"
+	say "  https://agustingianni.github.io/honk/docs/"
 }
 
 main "$@"

@@ -3,7 +3,38 @@ title: Nicks and login
 description: Other nicks, commands after connecting, SASL, passwords from a password manager, and client certificates.
 ---
 
-## Nicks
+## Register your nick
+
+On most networks, anyone can take any free nick. To keep yours, register it:
+the network makes an account named after your nick, and from then on you log
+in to it with a password. Networks run this through a service called NickServ.
+
+```
+/register you@example.org correct-horse
+```
+
+`/register` makes the account on servers that offer it (the IRCv3
+`draft/account-registration` capability, as Ergo does). Give `*` instead of
+the email address if the server needs none. When the server emails you a code,
+finish with `/verify <account> <code>`. Then type `/save`, so honk logs in at
+every start (see [Save a server and its login](/honk/docs/start/connect/#save-a-server-and-its-login)).
+
+A server without that capability answers:
+
+```
+irc.example.org does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER
+```
+
+There, register through NickServ, as its help explains. On Libera.Chat:
+
+```
+/msg NickServ REGISTER correct-horse you@example.org
+```
+
+Then follow the email, and put the password in your config file so that honk
+logs in with SASL at every start (see [Log in](#log-in)).
+
+## Other nicks
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -41,6 +72,8 @@ NICK goose
 :goose_!u@h NICK goose           (you are goose again)
 MONITOR - goose
 ```
+
+## Commands after connecting
 
 `onConnect` is a list of slash commands that honk runs, in order, each time it
 logs in to the server: at the start, and again after each reconnect, when the
@@ -104,6 +137,8 @@ them, so a password with `$` in it is safe.
 MODE goose_ +x
 ```
 
+## Log in
+
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `sasl` uses SCRAM-SHA-512 or SCRAM-SHA-256 when the server lists one (Libera
 lists SCRAM-SHA-512, Ergo SCRAM-SHA-256), and PLAIN otherwise. With SCRAM the
@@ -127,11 +162,12 @@ password. Use `sasl` there, which Atheme supports. When a server you log in to
 with `NickServ` offers SASL with PLAIN or SCRAM, *status suggests `sasl` once
 per run, except behind a bouncer, whose SASL logs you in to the bouncer.
 
-`authMethod`
-`sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
+An `authMethod` of `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
 to `sasl`, unless it is `scram` or `saslExternal`.
+
+## A password from a password manager
 
 To keep a password in a password manager instead of the config file, give the
 command that prints it as `passwordCommand`. honk runs it when it connects
@@ -175,6 +211,8 @@ Never write the password itself in the command, as in
 `["sh", "-c", "echo hunter2"]`: it is then in your config file again, and any
 user of the computer sees the command's words in `ps`.
 
+## A client certificate
+
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate
 and its private key, as PEM files. A relative path starts at the config file's
@@ -182,7 +220,17 @@ folder, and `~/` is your home folder. Both files can be the same file. honk
 shows the certificate in the TLS handshake, and the server logs you in to the
 account that has it, with no password. First add the certificate's
 fingerprint to your account, for example with `/msg NickServ CERT ADD` while
-you are logged in.
+you are logged in. To make a certificate and its key in one file, which
+honk takes as both `tlsCert` and `tlsKey`:
+
+```sh
+openssl req -x509 -new -newkey rsa:4096 -sha256 -days 1096 -nodes \
+  -subj "/CN=goose" -keyout ~/.config/honk/libera.pem -out ~/.config/honk/libera.pem
+```
+
+Connect once with your password, type `/msg NickServ CERT ADD`, then switch
+the server to `saslExternal`. [Libera.Chat's guide](https://libera.chat/guides/certfp)
+explains the same steps.
 
 ```json
 { "id": "libera", "host": "irc.libera.chat", "nick": "goose",

@@ -3,6 +3,8 @@ title: TLS and certificates
 description: How honk checks certificates, trusting a self-signed one, and passwords without TLS.
 ---
 
+## A self-signed certificate
+
 honk always checks a server's TLS certificate, and has no setting that turns
 the checks off. A bouncer with its own, self-signed certificate is rejected,
 and the error shows the certificate's SHA-256 fingerprint. If it matches the
@@ -32,6 +34,8 @@ lasts until honk quits. `/save` writes the server to the config with its
 A command never changes a `tlsFingerprint` from the config: when that
 certificate changes, someone may be between you and the server, so you check
 the new value and change the config yourself.
+
+## Passwords without TLS
 
 honk sends `password` and `serverPassword` without TLS only to a server on
 your own machine or your private network: an address such as `127.0.0.1` or

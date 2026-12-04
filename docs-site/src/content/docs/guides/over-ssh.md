@@ -89,5 +89,5 @@ certificate.
 
 When no authority your computer trusts signed the server's certificate, such
 as a bouncer's own one, `tlsServerName` is not enough: pin it with
-`tlsFingerprint` (see [Configuration](/honk/docs/config/config-file/)). honk still sends `tlsServerName` to
+`tlsFingerprint` (see [A self-signed certificate](/honk/docs/config/tls/#a-self-signed-certificate)). honk still sends `tlsServerName` to
 the server, but the pin alone decides which certificate it trusts.

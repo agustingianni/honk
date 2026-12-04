@@ -121,4 +121,5 @@ Reloaded /Users/goose/.config/honk/config.json: changed "joinPart" and "theme".
 "title" changes when honk starts again.
 ```
 
-`"logs"`, `"dcc"` and `"images"` are read only when honk starts.
+`"logs"`, `"dcc"` and the top-level `"images"` are read only when honk starts. A
+server's own `"images"` changes with `/reload` (see [Image previews](/honk/docs/using/image-previews/)).

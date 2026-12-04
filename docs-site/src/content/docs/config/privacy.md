@@ -76,7 +76,7 @@ of the config file:
 Then honk tells the channel or DM you type in that you are typing, at most
 once every 3 seconds, and that you stopped when you clear the input without
 sending. It tells nothing while you type a slash command other than `/me`.
-Changing the key needs a restart of honk.
+A change applies at once in `/settings`, or after `/reload`.
 
 honk sends typing notices only to a server with the `message-tags` and
 `labeled-response` capabilities whose `CLIENTTAGDENY` does not block `+typing`,
@@ -88,8 +88,11 @@ send it a message.
 
 ## What honk tells other people
 
-A feature that tells other people something about you is off by default, and
-one key turns it on ([ADR 0007](https://github.com/agustingianni/honk/blob/main/docs/adr/0007-features-that-tell-others-about-you-are-off-by-default.md)):
+This table lists what honk tells other people and servers about you, and the
+key that changes each. A feature that tells more than IRC needs, such as typing,
+DCC or your local time, is off by default, and one key turns it on. A few small
+things go out by default: the CTCP replies, your nick as user name and real
+name, and the daily update check.
 
 | What       | What others learn                                        | The key that changes it                     |
 |------------|----------------------------------------------------------|---------------------------------------------|
@@ -99,5 +102,9 @@ one key turns it on ([ADR 0007](https://github.com/agustingianni/honk/blob/main/
 | Typing     | nothing; with the key, that you are typing in a channel or DM, and when you stop | `"sendTyping": true`         |
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
-| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }`, at the top level or on one server |
+| User name  | `username` from your config, or your nick; some servers show it as `nick!username@host` | `username` on each server |
+| Address    | the server sees your IP address, and so does everyone in your channels unless the network hides it | a proxy or Tor (see [Proxy and Tor](/honk/docs/guides/proxy-and-tor/)), or a cloak or `+x` mode from the network, set in `onConnect` (see [Nicks and login](/honk/docs/config/nicks-and-login/#commands-after-connecting)) |
+| Quitting   | the quit reason `Leaving`, when you quit or close a server | `/disconnect <reason>` sends your own text |
+| Updates    | GitHub sees your IP address and that you run honk, at most once a day; never with a `proxy` set | `HONK_NO_UPDATE_CHECK=1` in the environment |
+| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address, or the proxy's with a `proxy` set | `"images": { "preview": "off" }`, at the top level or on one server |
 | Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `linkCommand`: another command, or `false` |

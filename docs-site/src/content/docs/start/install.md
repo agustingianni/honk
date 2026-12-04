@@ -9,6 +9,17 @@ On macOS or Linux:
 curl -fsSL https://agustingianni.github.io/honk/install.sh | sh
 ```
 
+Then run `honk`. If your shell says "command not found", `~/.local/bin` is not on
+your PATH yet: the script prints the line to add to your shell's startup file.
+
+On Alpine and other musl-based distros, honk needs the C++ runtime first, and
+base Alpine has `wget` but no `curl`:
+
+```sh
+apk add libstdc++ libgcc
+wget -qO- https://agustingianni.github.io/honk/install.sh | sh
+```
+
 The [script](https://github.com/agustingianni/honk/blob/main/site/install.sh) picks the binary for your OS and CPU, checks its
 SHA-256 checksum, and puts it in `~/.local/bin`. It never uses sudo and never
 edits your shell config. It also writes a small file,
@@ -20,12 +31,6 @@ later `honk upgrade` only replaces a copy this script installed. Settings:
 
 ```sh
 curl -fsSL https://agustingianni.github.io/honk/install.sh | HONK_VERSION=v0.1.0 sh
-```
-
-On Alpine and other musl-based distros, honk needs the C++ runtime first:
-
-```sh
-apk add libstdc++ libgcc
 ```
 
 ## Install by hand
