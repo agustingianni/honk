@@ -484,6 +484,7 @@ and paste it into honk with `/connect`, which takes the same links:
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
+| Shift+Left, Shift+Right | With chat text selected, move the end of the selection one character left or right, and copy it again. After a double-click, one word |
 | Ctrl+C | Quit. With text selected, copy it and clear the selection instead. With the omnibox or an image preview open, close it instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
@@ -1673,7 +1674,8 @@ passes it on only with `set -g allow-passthrough on`. Shift+Up and
 Shift+Down move the end of the selection one line up or down and copy it again,
 so after a triple-click each press adds or removes a whole line. At the top or
 bottom of the chat they scroll it, and at the very top honk loads older lines
-from the Log, as when you scroll up. Esc clears the
+from the Log, as when you scroll up. Shift+Left and Shift+Right move the end one
+character on its line, or one word after a double-click. Esc clears the
 selection, and any other key clears it and then does its normal job. Ctrl+C
 with text selected clears it and does not quit. In the input, text you select
 with Shift and the arrow keys is copied by Ctrl+C.
