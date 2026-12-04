@@ -241,9 +241,13 @@ const plainOf = (row: string) => `coalesce(${row}.plain, ${row}.text)`;
  *
  * The full-text index reads both through the view message_text. SQLite can't drop the
  * NOT NULL of a column, so the table is built again, with every row id kept. This
- * needs free disk for a second copy while it runs (see rebuildSpaceError). The index
- * no longer keeps each Line's word count (columnsize = 0): only ranking reads it, and
- * search sorts by time. On 1.26 million Lines: 315 MB -> 256 MB.
+ * needs free disk for a second copy while it runs (see upgradeSpaceError in log.ts),
+ * and prepare gives the old copy's pages back to the disk after it. The index no longer
+ * keeps each Line's word count (columnsize = 0): only ranking reads it, and search
+ * sorts by time. On 1.26 million Lines with 30 days of Events: 289 MB -> 231 MB.
+ *
+ * message_fts_au follows a change to text or plain, and indexes coalesce(plain, text).
+ * So a change to text must also set plain: NULL, or the text without formatting.
  */
 const SCHEMA_V7 = `
 CREATE TABLE message_new (
@@ -379,11 +383,16 @@ export function prepare(db: Database, target = SCHEMA_VERSION): void {
   db.run("PRAGMA synchronous = NORMAL");
   db.run("PRAGMA foreign_keys = ON");
   for (let v = version; v < target; v++) {
+    // IMMEDIATE takes the write lock before it reads the version: another honk that
+    // upgraded the file while this one waited leaves nothing to do.
     db.transaction(() => {
+      if (userVersion(db) > v) return;
       MIGRATIONS[v]!(db);
       db.run(`PRAGMA user_version = ${v + 1}`);
-    })();
+    }).immediate();
   }
+  // The rebuild of version 7 leaves the old table's pages free inside the file.
+  if (rebuildsTable(version) && target >= 7) db.run("PRAGMA incremental_vacuum");
 }
 
 /** The schema version of the open file: 0 for a new file. */

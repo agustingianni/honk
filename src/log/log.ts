@@ -284,9 +284,14 @@ interface OpenOptions {
 /** How much free disk a rebuild needs, for every byte of the file: a copy and its -wal. */
 const REBUILD_SPACE = 2.5;
 
+/** Infinity where the system can't tell: the check is a guard, the upgrade can still run. */
 const freeBytesOf = (dir: string) => {
-  const s = statfsSync(dir);
-  return s.bavail * s.bsize;
+  try {
+    const s = statfsSync(dir);
+    return s.bavail * s.bsize;
+  } catch {
+    return Infinity;
+  }
 };
 
 const fileBytes = (p: string) => (existsSync(p) ? statSync(p).size : 0);

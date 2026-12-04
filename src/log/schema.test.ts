@@ -169,6 +169,8 @@ test("the upgrade to version 7 keeps plain only where it differs from text, and 
 
   prepare(db, 7);
   expect(userVersion(db)).toBe(7);
+  // The old table's pages went back to the disk.
+  expect(db.query("PRAGMA freelist_count").get()).toEqual({ freelist_count: 0 });
   const after = db.query("SELECT * FROM message ORDER BY id").all() as Record<string, unknown>[];
   expect(after.map((r) => r.plain)).toEqual([null, "build failed", null, null]);
   expect(after.map(({ plain: _, ...rest }) => rest)).toEqual(before.map(({ plain: _, ...rest }) => rest));
