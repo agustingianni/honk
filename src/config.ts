@@ -100,8 +100,18 @@ export function serversFor<T>(
   return [...matching.filter(exact), ...matching.filter((item) => !exact(item))];
 }
 
-/** The flags that take no value: "--ascii ircs://host" leaves the URL as the server. */
-const SWITCHES = new Set(["ascii", "mouse", "sasl", "tls", "demo", "help", "version"]);
+/**
+ * The flags that take no value: "--ascii ircs://host" leaves the URL as the server. Each
+ * setting whose flag is "boolean" is one.
+ */
+const SWITCHES = new Set<string>([
+  "sasl",
+  "tls",
+  "demo",
+  "help",
+  "version",
+  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => settingOf(key).flag === "boolean"),
+]);
 
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean | string[]> = {};

@@ -11,8 +11,9 @@ _Avoid_: connection, account
 
 **Setting**:
 One top-level key of the config file that holds one value, such as `bell` or
-`joinPart`. The settings screen edits it, and `/reload` applies it. Its scope
-says where it applies: the **Core**, the **Client**, or only at start.
+`joinPart`. The settings screen edits it. Its scope says where `/reload`
+applies it: in the **Core**, in the **Client**, or not at all, when it waits for
+the next start.
 _Avoid_: option, preference, config key (`servers`, `logs` and the other keys
 that hold an object are config keys, but not Settings)
 

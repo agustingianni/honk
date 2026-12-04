@@ -45,7 +45,7 @@ export interface Setting<T, D extends T | undefined = T | undefined> {
    * How a row shows the value in effect, for a setting whose words its control can't
    * know, such as "16 cells" or "never ask". Without it, the control decides.
    */
-  show?: (value: never) => string;
+  show?(value: T | D): string;
 }
 
 /**
@@ -61,8 +61,21 @@ export type SettingScope = "core" | "client" | "start";
 export const SETTING_GROUPS = ["Look", "Chat", "Alerts", "Network"] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 
-/** A Setting as the helpers below make it: the rest says where it goes. */
+/** A Setting as the helpers below make it: `setting` adds where it goes. */
 type Base<T, D extends T | undefined> = Omit<Setting<T, D>, "scope" | "group" | "flag" | "show">;
+
+/**
+ * The setting `base`, with where it goes and how it shows. `show` takes the setting's
+ * own values, so one written for another type does not compile:
+ *
+ *   setting(trueOrFalse(false, "..."), { scope: "client", group: "Alerts" })
+ */
+function setting<T, D extends T | undefined>(
+  base: Base<T, D>,
+  where: { scope: SettingScope; group: SettingGroup; flag?: "boolean" | "string"; show?: (value: T | D) => string },
+): Setting<T, D> {
+  return { ...base, ...where };
+}
 
 /**
  * How the settings screen edits a setting, the one thing it reads to decide:
@@ -81,18 +94,15 @@ export type Control =
   | { kind: "checkbox" }
   | { kind: "list"; choices: readonly Choice[] }
   | { kind: "number"; min: number; max?: number; orFalse?: true; seconds?: true }
-  | { kind: "text"; of: TextKind; example: string; orFalse?: true }
+  | { kind: "text"; of: "words" | "url"; example: string }
+  | { kind: "text"; of: "command"; example: string; orFalse?: true }
   | { kind: "picker" };
-
-/**
- * What the text of a "text" control is, and so how the screen parses it. `example` is
- * typed text, which the empty field shows:
- *
- *   words    words with commas between   "honk, deploy failed"      -> ["honk", "deploy failed"]
- *   command  a command and its words     'open -a "Google Chrome"'  -> ["open", "-a", "Google Chrome"]
- *   url      one URL                     "socks5h://127.0.0.1:9050"
- */
-export type TextKind = "words" | "command" | "url";
+// A "text" control's `of` says how the screen parses the text, and `example` is typed
+// text, which the empty field shows. A command may also be false, with `orFalse`:
+//
+//   words    words with commas between   "honk, deploy failed"      -> ["honk", "deploy failed"]
+//   command  a command and its words     'open -a "Google Chrome"'  -> ["open", "-a", "Google Chrome"]
+//   url      one URL                     "socks5h://127.0.0.1:9050"
 
 /**
  * A command as you type it: words with a space or a quote inside are JSON strings.
@@ -197,209 +207,140 @@ const TIMESTAMP_CHOICES: readonly Choice[] = TIME_FORMATS.map((f) => ({
  */
 export const SETTINGS = {
   // Look
-  theme: {
-    // 65 themes are too many to step through and save one by one: the picker shows each.
-    control: { kind: "picker" },
-    schema: () => ({
-      anyOf: [{ enum: builtinThemes().map((t) => t.id) }, { type: "string" }],
-      description: `The color theme, such as "nord". A theme file in ~/.config/honk/themes/ adds its own name. Default: "${DEFAULT_THEME_ID}".`,
-    }),
-    default: DEFAULT_THEME_ID,
-    // A name honk does not know is kept: startup warns and uses the default theme.
-    read: (_path: string, _key: string, value: unknown) => (typeof value === "string" ? value : undefined),
-    scope: "client",
-    group: "Look",
-    flag: "string",
-  },
-  density: {
-    ...oneOf(
-      DENSITIES,
-      {
-        auto: `compact below ${COMPACT_BELOW_ROWS} rows, else comfortable`,
-        comfortable: "a row of padding around the headers and bars",
-        compact: "no padding, so more chat lines fit",
-      },
-      "auto",
-      'A row of padding around the headers and bars. "auto" when left out.',
-    ),
-    scope: "client",
-    group: "Look",
-  },
+  theme: setting(
+    {
+      // 65 themes are too many to step through and save one by one: the picker shows each.
+      control: { kind: "picker" },
+      schema: () => ({
+        anyOf: [{ enum: builtinThemes().map((t) => t.id) }, { type: "string" }],
+        description: `The color theme, such as "nord". A theme file in ~/.config/honk/themes/ adds its own name. Default: "${DEFAULT_THEME_ID}".`,
+      }),
+      default: DEFAULT_THEME_ID,
+      // A name honk does not know is kept: startup warns and uses the default theme.
+      read: (_path: string, _key: string, value: unknown) => (typeof value === "string" ? value : undefined),
+    },
+    { scope: "client", group: "Look", flag: "string" },
+  ),
+  density: setting(oneOf(
+    DENSITIES,
+    {
+      auto: `compact below ${COMPACT_BELOW_ROWS} rows, else comfortable`,
+      comfortable: "a row of padding around the headers and bars",
+      compact: "no padding, so more chat lines fit",
+    },
+    "auto",
+    'A row of padding around the headers and bars. "auto" when left out.',
+  ), { scope: "client", group: "Look" }),
   // The schema names the formats, but any string passes: startup warns about one it
   // does not know and uses the default (selectTimeFormat).
-  timestamps: {
-    ...checked(
-      { kind: "list", choices: TIMESTAMP_CHOICES },
-      () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
-      DEFAULT_TIME_FORMAT,
-      (v): v is string => typeof v === "string",
-      `a format such as "${DEFAULT_TIME_FORMAT}"`,
-    ),
-    scope: "client",
-    group: "Look",
-    flag: "string",
-  },
-  nickColumnMax: {
-    ...wholeNumber(
-      { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
-      NICK_COL_MAX_DEFAULT,
-      `The most cells the nick column takes. ${NICK_COL_MAX_DEFAULT} when left out.`,
-    ),
-    scope: "client",
-    group: "Look",
-    show: (v: number) => `${v} cells`,
-  },
-  colorNamesInText: {
-    ...trueOrFalse(true, "Draw the nicks and channel names in a message in their colors. True when left out."),
-    scope: "client",
-    group: "Look",
-  },
-  ascii: {
-    ...trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM.", [
-      { value: undefined, help: "honk decides from TERM" },
-      { value: true, help: "only ASCII symbols, for a font or console without the others" },
-      { value: false, help: "Unicode symbols, such as the dots and arrows" },
-    ]),
-    scope: "client",
-    group: "Look",
-    flag: "boolean",
-    show: (v: boolean | undefined) => (v === undefined ? "auto (from TERM)" : v ? "on" : "off"),
-  },
+  timestamps: setting(checked(
+    { kind: "list", choices: TIMESTAMP_CHOICES },
+    () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
+    DEFAULT_TIME_FORMAT,
+    (v): v is string => typeof v === "string",
+    `a format such as "${DEFAULT_TIME_FORMAT}"`,
+  ), { scope: "client", group: "Look", flag: "string" }),
+  nickColumnMax: setting(wholeNumber(
+    { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
+    NICK_COL_MAX_DEFAULT,
+    `The most cells the nick column takes. ${NICK_COL_MAX_DEFAULT} when left out.`,
+  ), { scope: "client", group: "Look", show: (v) => `${v} cells` }),
+  colorNamesInText: setting(trueOrFalse(true, "Draw the nicks and channel names in a message in their colors. True when left out."), { scope: "client", group: "Look" }),
+  ascii: setting(trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM.", [
+    { value: undefined, help: "honk decides from TERM" },
+    { value: true, help: "only ASCII symbols, for a font or console without the others" },
+    { value: false, help: "Unicode symbols, such as the dots and arrows" },
+  ]), { scope: "client", group: "Look", flag: "boolean", show: (v) => (v === undefined ? "auto (from TERM)" : v ? "on" : "off") }),
   // The settings screen steps it in whole seconds, and from 0 to false (never).
-  lagThreshold: {
-    ...checked(
-      { kind: "number", min: 0, orFalse: true, seconds: true },
-      () => ({
-        anyOf: [{ type: "number", minimum: 0 }, { const: false }],
-        description: `Show the lag in the status bar when it is above this many seconds. ${LAG_THRESHOLD_DEFAULT} when left out; 0 always; false never.`,
-      }),
-      LAG_THRESHOLD_DEFAULT as number | false,
-      (v): v is number | false => v === false || (typeof v === "number" && v >= 0),
-      "a number of seconds, such as 1, or false",
-    ),
-    scope: "client",
-    group: "Look",
-    show: (v: number | false) => (v === false ? "never" : v === 0 ? "always" : `above ${v} s`),
-  },
+  lagThreshold: setting(checked(
+    { kind: "number", min: 0, orFalse: true, seconds: true },
+    () => ({
+      anyOf: [{ type: "number", minimum: 0 }, { const: false }],
+      description: `Show the lag in the status bar when it is above this many seconds. ${LAG_THRESHOLD_DEFAULT} when left out; 0 always; false never.`,
+    }),
+    LAG_THRESHOLD_DEFAULT as number | false,
+    (v): v is number | false => v === false || (typeof v === "number" && v >= 0),
+    "a number of seconds, such as 1, or false",
+  ), { scope: "client", group: "Look", show: (v) => (v === false ? "never" : v === 0 ? "always" : `above ${v} s`) }),
 
   // Chat
-  joinPart: {
-    ...oneOf(
-      JOIN_PART_MODES,
-      {
-        all: "every join, part and quit line",
-        smart: "only of people who talked in the last 10 minutes",
-        none: "no join, part or quit lines",
-      },
-      "all",
-      'Which join, part and quit lines a channel shows. "all" when left out.',
-    ),
-    scope: "client",
-    group: "Chat",
-  },
-  highlights: {
-    control: { kind: "text", of: "words", example: "honk, deploy failed" },
-    schema: () => words('Words that make a channel line a mention on every server, like your nick does, such as ["honk", "deploy failed"].', nonBlank),
-    default: [] as string[],
-    read: (path: string, _key: string, value: unknown) => readHighlights(path, value),
-    scope: "core",
-    group: "Chat",
-  },
-  pasteConfirmLines: {
-    ...wholeNumber(
-      { min: 0, mustBe: "a whole number from 0 up (0: never ask)" },
-      PASTE_CONFIRM_LINES_DEFAULT,
-      `A paste of more lines than this asks first. ${PASTE_CONFIRM_LINES_DEFAULT} when left out; 0 never asks.`,
-    ),
-    scope: "client",
-    group: "Chat",
-    show: (v: number) => (v === 0 ? "never ask" : `more than ${v} lines`),
-  },
-  countBotUnread: {
-    ...trueOrFalse(true, "Count a bot's lines in the unread count. True when left out."),
-    scope: "core",
-    group: "Chat",
-  },
-  sendTyping: {
-    ...trueOrFalse(false, "Send typing notices to the channel or DM you type in. Off when left out."),
-    scope: "core",
-    group: "Chat",
-  },
-  mouse: {
-    ...trueOrFalse(true, "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."),
-    scope: "client",
-    group: "Chat",
-    flag: "boolean",
-  },
-  linkCommand: {
-    control: { kind: "text", of: "command", example: "open -a Safari", orFalse: true },
-    schema: () => ({
-      anyOf: [command(), { const: false }],
-      description: 'The command a clicked link opens with, such as ["/usr/bin/open", "-a", "Safari"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open.',
-    }),
-    default: undefined,
-    read(path: string, key: string, value: unknown): string[] | false {
-      if (value === false) return false;
-      checkCommand(path, key, '["/usr/bin/open", "-a", "Safari"]', value, ", or false");
-      return value as string[];
+  joinPart: setting(oneOf(
+    JOIN_PART_MODES,
+    {
+      all: "every join, part and quit line",
+      smart: "only of people who talked in the last 10 minutes",
+      none: "no join, part or quit lines",
     },
-    scope: "client",
-    group: "Chat",
-    show: (v: string[] | false | undefined) => (v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : commandText(v)),
-  },
+    "all",
+    'Which join, part and quit lines a channel shows. "all" when left out.',
+  ), { scope: "client", group: "Chat" }),
+  highlights: setting(
+    {
+      control: { kind: "text", of: "words", example: "honk, deploy failed" },
+      schema: () => words('Words that make a channel line a mention on every server, like your nick does, such as ["honk", "deploy failed"].', nonBlank),
+      default: [] as string[],
+      read: (path: string, _key: string, value: unknown) => readHighlights(path, value),
+    },
+    { scope: "core", group: "Chat" },
+  ),
+  pasteConfirmLines: setting(wholeNumber(
+    { min: 0, mustBe: "a whole number from 0 up (0: never ask)" },
+    PASTE_CONFIRM_LINES_DEFAULT,
+    `A paste of more lines than this asks first. ${PASTE_CONFIRM_LINES_DEFAULT} when left out; 0 never asks.`,
+  ), { scope: "client", group: "Chat", show: (v) => (v === 0 ? "never ask" : `more than ${v} lines`) }),
+  countBotUnread: setting(trueOrFalse(true, "Count a bot's lines in the unread count. True when left out."), { scope: "core", group: "Chat" }),
+  sendTyping: setting(trueOrFalse(false, "Send typing notices to the channel or DM you type in. Off when left out."), { scope: "core", group: "Chat" }),
+  mouse: setting(trueOrFalse(true, "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."), { scope: "client", group: "Chat", flag: "boolean" }),
+  linkCommand: setting(
+    {
+      control: { kind: "text", of: "command", example: "open -a Safari", orFalse: true },
+      schema: () => ({
+        anyOf: [command(), { const: false }],
+        description: 'The command a clicked link opens with, such as ["/usr/bin/open", "-a", "Safari"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open.',
+      }),
+      default: undefined,
+      read(path: string, key: string, value: unknown): string[] | false {
+        if (value === false) return false;
+        checkCommand(path, key, '["/usr/bin/open", "-a", "Safari"]', value, ", or false");
+        return value as string[];
+      },
+    },
+    { scope: "client", group: "Chat", show: (v) => (v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : commandText(v)) },
+  ),
 
   // Alerts
-  notifications: {
-    control: { kind: "list", choices: NOTIFICATION_CHOICES },
-    schema: () =>
-      choiceWithHelp(NOTIFICATION_CHOICES, "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect."),
-    default: true,
-    // Any value is kept: startup warns about one it does not know (parseNotificationSetting).
-    read: (_path: string, _key: string, value: unknown) => value as boolean | string,
-    scope: "start",
-    group: "Alerts",
-    show: (v: boolean | string) => (v === true ? "on" : v === false ? "off" : `on, with ${v}`),
-  },
-  bell: {
-    ...trueOrFalse(false, "Ring the terminal bell for a mention or a DM you did not see. Off unless true."),
-    scope: "client",
-    group: "Alerts",
-  },
-  title: {
-    ...trueOrFalse(true, "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."),
-    scope: "start",
-    group: "Alerts",
-  },
-  programStatus: {
-    ...trueOrFalse(true, "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."),
-    scope: "start",
-    group: "Alerts",
-  },
+  notifications: setting(
+    {
+      control: { kind: "list", choices: NOTIFICATION_CHOICES },
+      schema: () =>
+        choiceWithHelp(NOTIFICATION_CHOICES, "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect."),
+      default: true,
+      // Any value is kept: startup warns about one it does not know (parseNotificationSetting).
+      read: (_path: string, _key: string, value: unknown) => value as boolean | string,
+    },
+    { scope: "start", group: "Alerts", show: (v) => (v === true ? "on" : v === false ? "off" : `on, with ${v}`) },
+  ),
+  bell: setting(trueOrFalse(false, "Ring the terminal bell for a mention or a DM you did not see. Off unless true."), { scope: "client", group: "Alerts" }),
+  title: setting(trueOrFalse(true, "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."), { scope: "start", group: "Alerts" }),
+  programStatus: setting(trueOrFalse(true, "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."), { scope: "start", group: "Alerts" }),
 
   // Network
-  ctcpReplies: {
-    ...trueOrFalse(true, "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."),
-    scope: "core",
-    group: "Network",
-  },
-  ctcpTime: {
-    ...oneOf(
-      CTCP_TIMES,
-      { utc: "the time in UTC", local: "your own time, which tells your time zone" },
-      "utc",
-      'The time a CTCP TIME reply tells. "utc" when left out.',
-    ),
-    scope: "core",
-    group: "Network",
-  },
-  proxy: {
-    control: { kind: "text", of: "url", example: "socks5h://127.0.0.1:9050" },
-    schema: () => proxy('A SOCKS5, HTTP or HTTPS proxy URL that every server without its own "proxy" connects through, such as "socks5h://127.0.0.1:9050" for Tor.'),
-    default: undefined,
-    read: (path: string, _key: string, value: unknown) => readProxy(path, value),
-    scope: "core",
-    group: "Network",
-  },
+  ctcpReplies: setting(trueOrFalse(true, "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."), { scope: "core", group: "Network" }),
+  ctcpTime: setting(oneOf(
+    CTCP_TIMES,
+    { utc: "the time in UTC", local: "your own time, which tells your time zone" },
+    "utc",
+    'The time a CTCP TIME reply tells. "utc" when left out.',
+  ), { scope: "core", group: "Network" }),
+  proxy: setting(
+    {
+      control: { kind: "text", of: "url", example: "socks5h://127.0.0.1:9050" },
+      schema: () => proxy('A SOCKS5, HTTP or HTTPS proxy URL that every server without its own "proxy" connects through, such as "socks5h://127.0.0.1:9050" for Tor.'),
+      default: undefined,
+      read: (path: string, _key: string, value: unknown) => readProxy(path, value),
+    },
+    { scope: "core", group: "Network" },
+  ),
 } satisfies Record<string, Setting<unknown>>;
 
 export type SettingKey = keyof typeof SETTINGS;

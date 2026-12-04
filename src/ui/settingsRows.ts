@@ -10,11 +10,11 @@ import type { Choice } from "../schemaParts.ts";
 import { commandText, type Control, SETTING_GROUPS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
-/** The screen's sections, in order, each with its settings in the order of SETTINGS. */
+/** The screen's sections, in order, each with its settings in the order of SETTINGS. A section with none is left out. */
 const SECTIONS: readonly { name: string; keys: readonly SettingKey[] }[] = SETTING_GROUPS.map((name) => ({
   name,
   keys: (Object.keys(SETTINGS) as SettingKey[]).filter((key) => SETTINGS[key].group === name),
-}));
+})).filter((section) => section.keys.length > 0);
 
 /** What the screen needs besides the table: the themes there are, by id, with their names. */
 export interface SettingsContext {
