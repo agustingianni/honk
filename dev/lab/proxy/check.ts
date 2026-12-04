@@ -60,6 +60,10 @@ const THREEPROXY_HTTP = at("127.0.0.1:17318", "3proxy:8080");
 const APACHE = at("127.0.0.1:17319", "apache:8080");
 const APACHE_OPEN = at("127.0.0.1:17320", "apache-open:8080");
 const MITMPROXY = at("127.0.0.1:17321", "mitmproxy:8080");
+/** Squid that wants NTLM or Negotiate, with and without Basic too, and cntlm in front of it (#538). */
+const SQUID_NTLM = at("127.0.0.1:17323", "squid-ntlm:3128");
+const SQUID_NTLM_BASIC = at("127.0.0.1:17324", "squid-ntlm-basic:3128");
+const CNTLM = at("127.0.0.1:17325", "cntlm:3128");
 const THREEPROXY = at("127.0.0.1:17303", "3proxy:1080");
 const TOR = at("127.0.0.1:17290", "tor:9050");
 /** ssh -D on the host, started by main(). */
@@ -277,6 +281,18 @@ function cases(): Case[] {
   for (const [label, proxy] of [["squid", SQUID], ["tinyproxy-443", TINYPROXY_443], ["apache", APACHE]] as const) {
     list.push({ name: `${label} as installed: CONNECT to 6697 is refused`, config: { proxy: `http://${proxy}`, servers: [server({ host: "ergo", port: 6697 })] }, want: /HTTP 403\)\. Many HTTP proxies, such as Squid, allow CONNECT only to port 443/ });
   }
+  // A proxy that wants NTLM or Negotiate (#538): no user name and password can help, so
+  // honk says so and names a helper; cntlm, the helper, gets through. With Basic also
+  // offered, the password messages stay.
+  const ntlm = /the proxy wants a Negotiate or NTLM login, which honk can't do: run a local helper such as cntlm or px/;
+  list.push(
+    { name: "squid-ntlm: no login in the URL", config: { proxy: `http://${SQUID_NTLM}`, servers: [plainErgo()] }, want: ntlm },
+    { name: "squid-ntlm: a login in the URL", config: { proxy: `http://alice:s3cret@${SQUID_NTLM}`, servers: [plainErgo()] }, want: ntlm },
+    { name: "squid-ntlm-basic: the right password", config: { proxy: `http://alice:s3cret@${SQUID_NTLM_BASIC}`, servers: [plainErgo()] }, want: { tls: false } },
+    { name: "squid-ntlm-basic: a wrong password", config: { proxy: `http://alice:nope@${SQUID_NTLM_BASIC}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
+    { name: "squid-ntlm-basic: no password", config: { proxy: `http://${SQUID_NTLM_BASIC}`, servers: [plainErgo()] }, want: /wants a user name and password/ },
+    { name: "cntlm in front of squid-ntlm", config: { proxy: `http://${CNTLM}`, servers: [plainErgo()] }, want: { tls: false } },
+  );
   // The same for SOCKS5 and HTTP: a proxy on [::1], one that is down, and a server's own
   // proxy over the top-level one. The proxy that never answers is SOCKS5 only: it tests
   // the connect timeout, which is the same for both, and takes a minute.

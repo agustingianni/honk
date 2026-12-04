@@ -36,6 +36,44 @@ test("a 401 counts as a login refusal: tinyproxy answers a wrong password with i
   expect(((await open(t, proxy.port).catch((x: unknown) => x)) as Error).message).toBe("the proxy wants a user name and password: put them in the proxy URL");
 });
 
+const NTLM_HELPER = ", which honk can't do: run a local helper such as cntlm or px, and point \"proxy\" at it";
+
+/** The error message of open() through a proxy that answers 407 with these header lines. */
+async function loginFailure(headers: string, login = ""): Promise<string> {
+  const proxy = await startProxy({ reply: `HTTP/1.1 407 Proxy Authentication Required\r\n${headers}` });
+  const e = await open({ host: "127.0.0.1", port: 6667, tls: false }, proxy.port, login).catch((x: unknown) => x);
+  return (e as Error).message;
+}
+
+test.each([
+  ["Proxy-Authenticate: NTLM\r\nProxy-Authenticate: Negotiate", "an NTLM or Negotiate login"],
+  ["Proxy-Authenticate: Negotiate, NTLM", "a Negotiate or NTLM login"],
+  // Header names and scheme names have no case; a scheme the proxy offers twice is named once.
+  ["proxy-authenticate: NTLM\r\nPROXY-AUTHENTICATE: ntlm TlRMTVNTUAABAAAA", "an NTLM login"],
+  // A comma inside quotes is not a list, and auth-params are not schemes.
+  ['Proxy-Authenticate: Digest realm="a, b", nonce="x, NTLM", qop=auth, Negotiate', "a Digest or Negotiate login"],
+  // "a Unix", as "a user": only NTLM is said letter by letter among the names honk knows.
+  ["Proxy-Authenticate: Unix", "a Unix login"],
+])("a proxy that offers no Basic login, as in %p, wants %p, with or without a login in the URL (#538)", async (headers, wants) => {
+  const text = `the proxy wants ${wants}${NTLM_HELPER}`;
+  expect(await loginFailure(headers, "alice:s3cret@")).toBe(text);
+  expect(await loginFailure(headers)).toBe(text);
+});
+
+test.each([
+  'Proxy-Authenticate: NTLM\r\nProxy-Authenticate: Basic realm="squid"',
+  'Proxy-Authenticate: Negotiate, basic realm="a, NTLM"',
+  // An old-style folded header: a line that starts with a space goes on (RFC 9112, section 5.2).
+  'Proxy-Authenticate: NTLM,\r\n Basic realm="squid"',
+])("a proxy that also offers Basic, as in %p, keeps the user name and password messages", async (headers) => {
+  expect(await loginFailure(headers, "alice:nope@")).toBe("the proxy refused the user name and password");
+  expect(await loginFailure(headers)).toBe("the proxy wants a user name and password: put them in the proxy URL");
+});
+
+test("the schemes a proxy names are cut at 60 characters: they come from the network", async () => {
+  expect(await loginFailure(`Proxy-Authenticate: NTLM, ${"X".repeat(5000)}`)).toBe(`the proxy wants an NTLM or ${"X".repeat(49)}... login${NTLM_HELPER}`);
+});
+
 test("a user name with a colon is an error for an HTTP proxy: Basic login splits at the first colon", () => {
   expect(parseProxyUrl("http://a%3Ab:pw@proxy.example:3128")).toBe("has a user name with a colon, which an HTTP proxy can't take");
   expect(parseProxyUrl("http://alice:p%3Aw@proxy.example:3128")).toMatchObject({ username: "alice", password: "p:w" });
