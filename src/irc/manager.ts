@@ -2,7 +2,7 @@ import { defaultNick, flaggedSettings, type LoadedConfig, readReloadable, sameHo
 import { existsSync } from "node:fs";
 import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { ConfigError } from "../configValues.ts";
-import { changedSettings, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { changedSettings, SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
@@ -890,7 +890,7 @@ export class IrcManager {
     );
     this.ctcpReplies = new CtcpReplies({ notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) });
     // The Core's settings take effect as /reload applies them.
-    for (const key of Object.keys(SETTINGS) as SettingKey[]) if (SETTINGS[key].scope === "core") this.applySetting(key, this.settings);
+    for (const key of SETTING_KEYS) if (SETTINGS[key].scope === "core") this.applySetting(key, this.settings);
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>

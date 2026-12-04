@@ -43,9 +43,10 @@ export interface Setting<T, D extends T | undefined = T | undefined> {
   flag?: "boolean" | "string";
   /**
    * How a row shows the value in effect, for a setting whose words its control can't
-   * know, such as "16 cells" or "never ask". Without it, the control decides.
+   * know, such as "16 cells" or "never ask". Without it, or when it returns undefined,
+   * the control decides.
    */
-  show?(value: T | D): string;
+  show?(value: T | D): string | undefined;
 }
 
 /**
@@ -72,7 +73,7 @@ type Base<T, D extends T | undefined> = Omit<Setting<T, D>, "scope" | "group" | 
  */
 function setting<T, D extends T | undefined>(
   base: Base<T, D>,
-  where: { scope: SettingScope; group: SettingGroup; flag?: "boolean" | "string"; show?: (value: T | D) => string },
+  where: Pick<Setting<T, D>, "scope" | "group" | "flag" | "show">,
 ): Setting<T, D> {
   return { ...base, ...where };
 }
@@ -103,15 +104,6 @@ export type Control =
 //   words    words with commas between   "honk, deploy failed"      -> ["honk", "deploy failed"]
 //   command  a command and its words     'open -a "Google Chrome"'  -> ["open", "-a", "Google Chrome"]
 //   url      one URL                     "socks5h://127.0.0.1:9050"
-
-/**
- * A command as you type it: words with a space or a quote inside are JSON strings.
- *
- *   commandText(["open", "-a", "Google Chrome"]) -> 'open -a "Google Chrome"'
- */
-export function commandText(words: readonly string[]): string {
-  return words.map((w) => (/[\s"]/.test(w) || w === "" ? JSON.stringify(w) : w)).join(" ");
-}
 
 /**
  * A setting whose value passes `isValid`, else a ConfigError that says what it must be:
@@ -305,7 +297,7 @@ export const SETTINGS = {
         return value as string[];
       },
     },
-    { scope: "client", group: "Chat", show: (v) => (v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : commandText(v)) },
+    { scope: "client", group: "Chat", show: (v) => (v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : undefined) },
   ),
 
   // Alerts
@@ -366,6 +358,9 @@ export function readSettings(path: string, parsed: Record<string, unknown>): Set
 /** The setting of `key`, as the Setting interface describes it. */
 export const settingOf = (key: SettingKey): Setting<unknown> => SETTINGS[key];
 
+/** The keys of SETTINGS, in their order. */
+export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
+
 /**
  * The settings whose value differs between `before` and `after`. A key left out counts
  * as its default, so leaving out "joinPart" and writing "all" are the same:
@@ -373,7 +368,7 @@ export const settingOf = (key: SettingKey): Setting<unknown> => SETTINGS[key];
  *   changedSettings({ bell: false }, { bell: true, joinPart: "all" }) -> ["bell"]
  */
 export function changedSettings(before: Partial<SettingValues>, after: Partial<SettingValues>): SettingKey[] {
-  return (Object.keys(SETTINGS) as SettingKey[]).filter((key) => {
+  return SETTING_KEYS.filter((key) => {
     const fallback = SETTINGS[key].default;
     return !Bun.deepEquals(before[key] ?? fallback, after[key] ?? fallback);
   });

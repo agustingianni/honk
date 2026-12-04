@@ -7,13 +7,13 @@
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
 
 import type { Choice } from "../schemaParts.ts";
-import { commandText, type Control, SETTING_GROUPS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { type Control, SETTING_GROUPS, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
 /** The screen's sections, in order, each with its settings in the order of SETTINGS. A section with none is left out. */
 const SECTIONS: readonly { name: string; keys: readonly SettingKey[] }[] = SETTING_GROUPS.map((name) => ({
   name,
-  keys: (Object.keys(SETTINGS) as SettingKey[]).filter((key) => SETTINGS[key].group === name),
+  keys: SETTING_KEYS.filter((key) => SETTINGS[key].group === name),
 })).filter((section) => section.keys.length > 0);
 
 /** What the screen needs besides the table: the themes there are, by id, with their names. */
@@ -22,7 +22,7 @@ export interface SettingsContext {
 }
 
 /** How the screen edits `key`, from the table: a checkbox, a list, a number, text or the theme picker. */
-export const controlOf = (key: SettingKey): Control => SETTINGS[key].control;
+export const controlOf = (key: SettingKey): Control => settingOf(key).control;
 
 /**
  * The values Enter offers in a list under the row, each with what it does, for a
@@ -84,14 +84,11 @@ export function valueInEffect(key: SettingKey, value: unknown): unknown {
 export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext): string {
   const v = valueInEffect(key, value);
   const { show, control } = settingOf(key);
-  if (show) return (show as (value: unknown) => string)(v);
+  const own = show?.(v);
+  if (own !== undefined) return own;
   if (control.kind === "picker") return ctx.themes.find((t) => t.id === v)?.name ?? String(v);
-  if (control.kind === "text") {
-    if (v === undefined) return "none";
-    if (v === false) return "off";
-    if (control.of === "words") return (v as string[]).length === 0 ? "none" : (v as string[]).join(", ");
-    if (control.of === "command") return commandText(v as string[]);
-  }
+  // Text shows as you type it, and as "none" when there is none.
+  if (control.kind === "text") return v === undefined || (Array.isArray(v) && v.length === 0) ? "none" : typedText(key, v);
   return typeof v === "boolean" ? (v ? "on" : "off") : String(v);
 }
 
@@ -162,6 +159,15 @@ export function parseFor(control: Control, text: string): { value: unknown } | {
   }
   if (control.kind === "text" && control.of === "command") return parseCommand(t);
   return { value: t };
+}
+
+/**
+ * A command as you type it: words with a space or a quote inside are JSON strings.
+ *
+ *   commandText(["open", "-a", "Google Chrome"]) -> 'open -a "Google Chrome"'
+ */
+function commandText(words: readonly string[]): string {
+  return words.map((w) => (/[\s"]/.test(w) || w === "" ? JSON.stringify(w) : w)).join(" ");
 }
 
 /** Words split on spaces; a word in double quotes keeps its spaces, as commandText writes it. */

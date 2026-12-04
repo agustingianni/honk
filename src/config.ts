@@ -27,7 +27,7 @@ import { stsHost } from "./irc/protocol/sts.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-import { appDisplay, readSettings, settingOf, SETTINGS, type SettingKey, type SettingValues } from "./settings.ts";
+import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "./settings.ts";
 import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
@@ -110,7 +110,7 @@ const SWITCHES = new Set<string>([
   "demo",
   "help",
   "version",
-  ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => settingOf(key).flag === "boolean"),
+  ...SETTING_KEYS.filter((key) => settingOf(key).flag === "boolean"),
 ]);
 
 function parseArgs(argv: string[]) {
@@ -148,7 +148,7 @@ function parseArgs(argv: string[]) {
  */
 export function flaggedSettings(argv: readonly string[]): SettingKey[] {
   const flags = parseArgs([...argv]);
-  return (Object.keys(SETTINGS) as SettingKey[]).filter((key) => {
+  return SETTING_KEYS.filter((key) => {
     const flag = settingOf(key).flag;
     return flag !== undefined && typeof flags[key] === flag;
   });

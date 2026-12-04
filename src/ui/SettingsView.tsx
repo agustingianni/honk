@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { IrcManager } from "../irc/manager.ts";
-import { SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { theme } from "../theme.ts";
 import { Clickable } from "./Clickable.tsx";
 import { cellWidth, inputColors, truncate, useBarRows } from "./display.ts";
@@ -53,7 +53,7 @@ type Mode =
 const BROWSE: Mode = { kind: "browse" };
 
 /** The widest title, "Paste confirm lines", and two spaces. */
-const TITLE_COLUMN = Math.max(...(Object.keys(SETTINGS) as SettingKey[]).map((k) => settingTitle(k).length)) + 2;
+const TITLE_COLUMN = Math.max(...SETTING_KEYS.map((k) => settingTitle(k).length)) + 2;
 /** The space before an open list of choices, so its marker sits under the title. */
 const CHOICE_INDENT = "    ";
 /** The rows of the selected setting's help under the list; the longest takes 3 at 80 columns. */
