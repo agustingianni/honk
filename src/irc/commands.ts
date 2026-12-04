@@ -234,9 +234,9 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "settings",
-    summary: "Change honk's settings",
+    // No "more": it would follow the key, and "Ctrl+X ,. Each" reads badly.
+    summary: "Change honk's settings, saved to the config file at once",
     key: "settings",
-    more: "Each change is saved to the config file and applies at once",
   },
   {
     name: "preview",

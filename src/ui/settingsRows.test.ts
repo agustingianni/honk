@@ -22,6 +22,11 @@ test("Left and Right go through a list and wrap; a number stops at its ends", ()
   expect(stepValue("lagThreshold", 0, -1, ctx)).toEqual({ value: false });
   expect(stepValue("lagThreshold", false, 1, ctx)).toEqual({ value: 0 });
   expect(stepValue("highlights", [], 1, ctx)).toBeUndefined();
+  expect(stepValue("lagThreshold", 1.5, 1, ctx)).toEqual({ value: 2 });
+  expect(stepValue("lagThreshold", 1.5, -1, ctx)).toEqual({ value: 1 });
+  // A format of your own is not in the list: Right goes to the first, Left to the last.
+  expect(stepValue("timestamps", "HH:mm:ss.SSS", 1, ctx)).toEqual({ value: "HH:mm" });
+  expect(stepValue("timestamps", "HH:mm:ss.SSS", -1, ctx)).toEqual({ value: "none" });
 });
 
 test("a row shows the value, or what honk does without the key", () => {

@@ -39,6 +39,10 @@ function topObject(path: string, text: string): Node {
 export function setSettingInText(text: string, key: string, value: unknown, path = "the config file"): string {
   const root = topObject(path, text);
   const props = root.children ?? [];
+  // JSON.parse keeps the last of two same keys, and an edit of one would change nothing.
+  if (props.filter((p) => p.children?.[0]?.value === key).length > 1) {
+    throw new ConfigError(`${path}: "${key}" is in the file twice, so honk did not change it. Remove one`);
+  }
   const at = props.findIndex((p) => p.children?.[0]?.value === key);
   const prop = props[at];
 

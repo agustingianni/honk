@@ -47,7 +47,7 @@ interface SettingsViewProps {
   onPickTheme: () => void;
 }
 
-/** The widest setting name, "colorNamesInText", and two spaces. */
+/** The widest setting name, "pasteConfirmLines", and two spaces. */
 const NAME_COLUMN = Math.max(...Object.keys(SETTINGS).map((k) => k.length)) + 2;
 /** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, help, message, keys and blank row under the list. */
 const CHROME_ROWS = 8;
@@ -257,6 +257,8 @@ export function SettingsView({ access, context, height, width, focused, onClose,
                 backgroundColor={isSel ? theme.bgOverlaySel : theme.bgBase}
                 hoverColor={isSel ? undefined : theme.bgRowHover}
                 onMouseDown={() => {
+                  // An open field belongs to its setting: a click on another closes it.
+                  if (key !== current) setEditing(undefined);
                   setSelected(key);
                   setMessage(undefined);
                 }}

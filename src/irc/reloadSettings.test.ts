@@ -102,3 +102,16 @@ test("a key set to its default, or left out, is no change", () => {
   write({ servers: [], joinPart: "all", bell: false, highlights: [] });
   expect(reload()).toEqual([`Nothing changed in ${path}.`]);
 });
+
+test("a save checks the whole file first: with a part honk can't use, nothing is written", () => {
+  const { path, write } = start({ servers: [] });
+  write({ servers: [], keys: { nope: ["x"] } });
+  const before = readFileSync(path, "utf-8");
+  expect(m!.saveSetting("bell", true)).toContain(path);
+  expect(readFileSync(path, "utf-8")).toBe(before);
+});
+
+test("taking a key out when there is no file writes nothing and is no error", () => {
+  m = new IrcManager({ configPath: join(tempDir("reload-settings"), "none.json") });
+  expect(m.saveSetting("bell", undefined)).toBeUndefined();
+});

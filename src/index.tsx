@@ -346,6 +346,10 @@ if (!g.__ircHot) {
   // default one, as the settings screen does. With --theme, the flag still wins
   // at the next start.
   const saveTheme = (id: string) => {
+    // The pick holds for this run, also when --theme wins over the file or the file
+    // can't be written: the reload that saveSetting runs draws with hot.themeId.
+    hot.themeId = id;
+    hot.live = { ...hot.live, theme: id };
     const error = manager.saveSetting("theme", id);
     if (error) manager.addAppNotice(`could not save the theme: ${error}`);
   };

@@ -38,6 +38,10 @@ describe("setSettingInText", () => {
     expect(setSettingInText('{ "servers": [] }', "bell", undefined)).toBe('{ "servers": [] }');
   });
 
+  test("refuses a key that is in the file twice: JSON.parse keeps the last one", () => {
+    expect(() => setSettingInText('{ "theme": "nord", "servers": [], "theme": "dracula" }', "theme", "gruvbox")).toThrow('"theme" is in the file twice');
+  });
+
   test("refuses text that is not a JSON object", () => {
     expect(() => setSettingInText("[]", "theme", "nord")).toThrow("not a JSON object");
     expect(() => setSettingInText('{ "servers": [ }', "theme", "nord")).toThrow("not a JSON object");

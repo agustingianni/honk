@@ -74,6 +74,8 @@ export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1, ctx: Set
   const list = choices(key, ctx);
   if (list) {
     const at = list.findIndex((v) => v === value);
+    // A value not in the list, such as a time format of your own: the first or the last.
+    if (at === -1) return { value: list[dir === 1 ? 0 : list.length - 1] };
     return { value: list[(at + dir + list.length) % list.length] };
   }
   const range = NUMBERS[key];
@@ -82,7 +84,8 @@ export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1, ctx: Set
     if (value === false) return dir === 1 ? { value: 0 } : undefined;
     if (value === 0 && dir === -1) return { value: false };
   }
-  const n = typeof value === "number" ? Math.round(value) : range.min;
+  // From 1.5, Right goes to 2 and Left to 1.
+  const n = typeof value === "number" ? (dir === 1 ? Math.floor(value) : Math.ceil(value)) : range.min;
   const next = Math.max(range.min, Math.min(range.max ?? Infinity, n + dir));
   return next === value ? undefined : { value: next };
 }

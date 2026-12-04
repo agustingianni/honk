@@ -1,4 +1,5 @@
 import { defaultNick, flaggedSettings, type LoadedConfig, readReloadable, sameHost, serversFor, settingsOf } from "../config.ts";
+import { existsSync } from "node:fs";
 import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { ConfigError } from "../configValues.ts";
 import { changedSettings, SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
@@ -4354,12 +4355,7 @@ export class IrcManager {
     }
     // A new top-level proxy, for a server the file did not change or does not have
     // (one added with /connect). connectServer above already gave the others a new Session.
-    for (const id of this.serverOrder) {
-      const server = this.servers.get(id);
-      if (!server || !this.isTrying(id) || !this.proxyMoved(id, server.config)) continue;
-      void this.connectServer(id);
-      done.reconnected.push(server.name);
-    }
+    done.reconnected.push(...this.followProxy());
     const { applied, later, notes } = this.applySettings(reloaded);
 
     const quoted = (keys: SettingKey[]) => andList(keys.map((key) => `"${key}"`));
@@ -4435,14 +4431,36 @@ export class IrcManager {
   saveSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined): string | undefined {
     const path = this.configPath;
     if (!path) return "honk has no config file to save to.";
+    // Nothing to take out of a file that is not there.
+    if (value === undefined && !existsSync(path)) return undefined;
     try {
+      // The whole file first: a part honk can't use (a server, "keys") would stop the
+      // apply after the write, and the file and honk would disagree.
+      if (existsSync(path)) readReloadable(path, this.startArgs);
       saveSettingInFile(path, key, value);
       this.applySettings(readReloadable(path, this.startArgs));
     } catch (err) {
       if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
       return (err as Error).message;
     }
+    // A new "proxy" moves the servers now, as /reload does.
+    if (key === "proxy") this.followProxy();
     return undefined;
+  }
+
+  /**
+   * Connects again each server whose Session goes through another proxy than its config
+   * and the top-level "proxy" now say. Returns their names.
+   */
+  private followProxy(): string[] {
+    const moved: string[] = [];
+    for (const id of this.serverOrder) {
+      const server = this.servers.get(id);
+      if (!server || !this.isTrying(id) || !this.proxyMoved(id, server.config)) continue;
+      void this.connectServer(id);
+      moved.push(server.name);
+    }
+    return moved;
   }
 
   /** The settings in use now: a "start" one keeps the value honk started with. */
