@@ -373,7 +373,7 @@ hot.root.render(
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     dcc={hot.dcc}
-    openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addAppNotice(text, "error") })}
+    openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
     copyText={hot.copyText}
   />,
 );

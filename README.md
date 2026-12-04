@@ -1692,7 +1692,8 @@ A click on `https://example.com/café` then runs:
 /usr/bin/open -a Safari https://example.com/caf%C3%A9
 ```
 
-If the command can't start, or exits with an error, honk says so in `*status`:
+If the command can't start, or exits with an error, honk says so in the chat
+where you clicked:
 
 ```
 could not open the link: "linkCommand" ["/usr/bin/open","-a","Safarii"] exited with code 1
