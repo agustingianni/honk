@@ -156,6 +156,24 @@ function dividerRows(screen: string[]): string[] {
     .map((line) => (line.includes("─") ? line.replace(/─+/g, "-") : line.replace(/\s+/g, " ")));
 }
 
+/**
+ * After a turn of the wheel loaded "older 0" to "older 29" above the row `top`: `top` is
+ * still on screen, at most one turn (3 rows) below the top, and the rows above it are
+ * the newest older Lines in order. The slide went the rows it still had to go into
+ * the loaded rows (#525), and the load itself moved nothing:
+ *
+ *   older 29        <- the rest of the slide
+ *   newer 0         <- top, where it was before the load
+ */
+function expectTopHeldAfterLoad(screen: string[], top: string) {
+  const rows = dividerRows(screen);
+  const at = rows.indexOf(top);
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(at).toBeLessThan(3);
+  const above = rows.slice(0, at).map((row) => row.match(/older (\d+)$/)?.[1]);
+  expect(above).toEqual(Array.from({ length: at }, (_, i) => String(30 - at + i)));
+}
+
 /** Renders a ChatPane for `buffer` and returns the screen lines. */
 async function renderLines(buffer: Partial<BufferState>, width = 60): Promise<string[]> {
   const { screen, destroy } = await renderPane(buffer, width);
@@ -962,9 +980,8 @@ describe("a run of joins, parts and quits", () => {
       for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
-      // The first chat row under the header is the run, now with v and w in it.
-      const rows = dividerRows(pane.captureCharFrame().split("\n"));
-      expect(rows[0]).toBe("12:08 → │ v, w, x, y, z joined");
+      // The run is still where it was, now with v and w in it.
+      expectTopHeldAfterLoad(pane.captureCharFrame().split("\n"), "12:08 → │ v, w, x, y, z joined");
     } finally {
       await pane.destroy();
     }
@@ -997,8 +1014,7 @@ describe("a run of joins, parts and quits", () => {
       for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
-      const rows = dividerRows(pane.captureCharFrame().split("\n"));
-      expect(rows[0]).toBe("12:40 fern │ newer 0");
+      expectTopHeldAfterLoad(pane.captureCharFrame().split("\n"), "12:40 fern │ newer 0");
     } finally {
       await pane.destroy();
     }
@@ -1850,10 +1866,12 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     const settle = async () => {
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
     };
-    const press = async (key: "pageup" | "pagedown") => {
-      await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
+    const press = async (key: "pageup" | "pagedown" | null): Promise<void> => {
+      if (key) await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
       await scrollFrames.runAll((run) => act(async () => run()));
       await settle();
+      // A load of older Lines slides the rest of the rows after the layout that places them.
+      if (scrollFrames.waiting() > 0) await press(null);
     };
     const top = async () => firstLineNumber((await pane.screen()).join("\n"));
     return { ...pane, press, settle, top };
@@ -1889,6 +1907,36 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
       expect(drawn(pane, "m0")).toBe(true);
       expect(loads).toBeGreaterThan(0);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("PageUp moves the same rows at a load of older Lines as at every other step (#525)", async () => {
+    // Lines 1000 to 1299 in the Buffer, and 200 more older ones in the Log at each load.
+    let oldest = 1000;
+    let loads = 0;
+    const pane = await longPane(0, {
+      onLoadOlder: () => {
+        if (oldest === 0) return 0;
+        loads++;
+        oldest -= 200;
+        // ChatPane calls this inside its own update, so it can't use pane.update and its act.
+        pane.set({ buffer: { messages: lines(oldest, 1300 - oldest) } });
+        return 200;
+      },
+    });
+    try {
+      await pane.update({ buffer: { messages: lines(1000, 300) } });
+      await pane.settle();
+      const tops = [await pane.top()];
+      for (let i = 0; i < 120 && loads < 3; i++) {
+        await pane.press("pageup");
+        tops.push(await pane.top());
+      }
+      expect(loads).toBe(3);
+      const steps = tops.slice(1).map((top, i) => tops[i]! - top);
+      expect(new Set(steps)).toEqual(new Set([steps[0]!]));
     } finally {
       await pane.destroy();
     }
