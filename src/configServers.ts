@@ -1,7 +1,7 @@
 /**
  * /save: copies a server into the "servers" array of the config file (docs/adr/0006).
  *
- * honk edits the text, as it does for the theme (see setThemeInConfigText), so the
+ * honk edits the text, as it does for a setting (see setSettingInText), so the
  * spacing and key order you wrote stay as they were. It parses the result before it
  * writes it, so a broken file is never overwritten:
  *
@@ -290,7 +290,7 @@ function serversArray(text: string): { open: number; close: number } {
  * `changed` names in that entry instead (see loginKeys), and writes nothing when they
  * are up to date. It reads the
  * file now, not the copy honk read at start, so edits made while honk runs are kept.
- * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
+ * It follows a symlink and writes a temporary file first, as saveSettingInFile does.
  * When the entry holds a password, the file becomes 0600: only you can read it.
  */
 export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun): SaveOutcome {

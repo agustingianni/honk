@@ -25,10 +25,9 @@ import { onConnectDelay } from "./irc/onConnectLine.ts";
 import { onionProblem, parseProxyUrl } from "./irc/protocol/socks5.ts";
 import { stsHost } from "./irc/protocol/sts.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
-import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-import { appDisplay, readSettings, SETTINGS, type SettingValues } from "./settings.ts";
+import { appDisplay, readSettings, SETTINGS, type SettingKey, type SettingValues } from "./settings.ts";
 import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
@@ -129,6 +128,23 @@ function parseArgs(argv: string[]) {
     }
   }
   return flags;
+}
+
+/**
+ * The settings a flag on the command line sets for this run, as loadConfig applies them.
+ * The file's value for them waits for a start without the flag:
+ *
+ *   flaggedSettings(["--theme", "nord", "--no-mouse"]) -> ["theme", "mouse"]
+ */
+export function flaggedSettings(argv: readonly string[]): SettingKey[] {
+  const flags = parseArgs([...argv]);
+  const set: Record<"theme" | "mouse" | "ascii" | "timestamps", boolean> = {
+    theme: typeof flags.theme === "string",
+    mouse: typeof flags.mouse === "boolean",
+    ascii: typeof flags.ascii === "boolean",
+    timestamps: typeof flags.timestamps === "string",
+  };
+  return (Object.keys(set) as (keyof typeof set)[]).filter((key) => set[key]);
 }
 
 /**
@@ -707,46 +723,6 @@ export function configNotice({ path, read }: { path: string; read: boolean }, ho
 }
 
 /**
- * Returns the config file text with "theme" set to `id`. It edits the text
- * instead of writing the parsed object back, so the user's spacing and key
- * order stay as they were. Throws if the text is not a JSON object, so a
- * broken file is never overwritten.
- */
-export function setThemeInConfigText(text: string, id: string): string {
-  const value = JSON.stringify(id);
-  const withTheme = (next: string | undefined) => {
-    if (next === undefined) return undefined;
-    try {
-      return (JSON.parse(next) as { theme?: unknown }).theme === id ? next : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-
-  // Replace the value of an existing "theme" key. If that key was a nested
-  // one, the result has no top-level theme and the next step adds one.
-  const existing = /("theme"\s*:\s*)"(?:[^"\\]|\\.)*"/;
-  const replaced = existing.test(text)
-    ? text.replace(existing, (_, key: string) => `${key}${value}`)
-    : undefined;
-
-  // Add "theme" as the first key, indented like the line after "{".
-  const open = text.indexOf("{");
-  let added: string | undefined;
-  if (open !== -1) {
-    const rest = text.slice(open + 1);
-    const indent = /^[^\S\n]*\n([^\S\n]*)\S/.exec(rest)?.[1] ?? "  ";
-    added = rest.trimStart().startsWith("}")
-      ? `${text.slice(0, open)}{ "theme": ${value} }${rest.replace(/^\s*\}/, "")}`
-      : `${text.slice(0, open + 1)}\n${indent}"theme": ${value},${rest}`;
-  }
-
-  const result = withTheme(replaced) ?? withTheme(added);
-  if (result === undefined) throw new Error("the config file is not a JSON object");
-  return result;
-}
-
-/**
  * The file to write for the config at `configPath`: the file a symlink points to (a
  * config kept in a dotfiles repository), so writing does not replace the link with a
  * plain file. Also for a link whose target does not exist yet.
@@ -766,16 +742,4 @@ export function configEntryId(s: { id?: unknown; name?: unknown; host?: unknown 
 /** Why JSON.parse failed, without Bun's "JSON Parse error: " prefix. */
 export function jsonErrorReason(err: unknown): string {
   return (err as Error).message.replace(/^JSON Parse error: /, "");
-}
-
-/**
- * Saves the theme in the config file at `path`, or creates the file with only
- * the theme. Writes a temporary file first, so a crash never leaves half a file.
- */
-export function saveThemeSetting(configPath: string, id: string): void {
-  const path = configFileTarget(configPath);
-  const text = existsSync(path)
-    ? setThemeInConfigText(readFileSync(path, "utf-8"), id)
-    : `${JSON.stringify({ theme: id }, null, 2)}\n`;
-  writeFileAtomic(path, text);
 }

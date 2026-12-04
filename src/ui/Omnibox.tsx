@@ -86,6 +86,8 @@ interface OmniboxProps {
   recentActions: RecentActions;
   /** An action was chosen, by its historyKey. */
   onActionUsed: (key: string) => void;
+  /** Opens the settings screen. */
+  onOpenSettings: () => void;
   /** Open in search mode, with this text typed. */
   initialSearch?: string;
   /** Text typed when it opens, in the main mode. */
@@ -403,6 +405,7 @@ export function Omnibox({
   onChooseTheme,
   recentActions,
   onActionUsed,
+  onOpenSettings,
   initialSearch,
   initialQuery,
   initialHitId,
@@ -809,6 +812,7 @@ export function Omnibox({
       add(searchRow("cmd-search", "Chat: Search the Log...", keyName("search", "short")));
       add(
         themeAction("cmd-theme"),
+        { id: "cmd-settings", label: "Preferences: Settings", hint: keyName("settings", "short"), onSelect: onOpenSettings },
         { id: "cmd-sidebar", label: "View: Toggle Sidebar", hint: keyName("toggleSidebar", "short"), onSelect: onToggleSidebar },
         {
           id: "cmd-nicklist",

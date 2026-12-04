@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { configNotice, defaultConfigPath, loadConfig, saveThemeSetting, settingsOf, type LoadedConfig } from "./config.ts";
+import { configNotice, defaultConfigPath, loadConfig, settingsOf, type LoadedConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { appDisplay, SETTINGS, type SettingKey } from "./settings.ts";
 import { liveSettings, type LiveSettings, reloadLiveSettings } from "./clientSettings.ts";
@@ -343,17 +343,11 @@ if (!g.__ircHot) {
   });
 
   // The theme picker saves to the config file honk read, or creates the
-  // default one. With --theme, the flag still wins at the next start.
+  // default one, as the settings screen does. With --theme, the flag still wins
+  // at the next start.
   const saveTheme = (id: string) => {
-    hot.themeId = id;
-    hot.live = { ...hot.live, theme: id };
-    // The file says this theme now: /reload must not find it changed.
-    manager.settingSaved("theme", id);
-    try {
-      saveThemeSetting(configPath, id);
-    } catch (err) {
-      manager.addAppNotice(`could not save the theme in ${configPath}: ${(err as Error).message}`);
-    }
+    const error = manager.saveSetting("theme", id);
+    if (error) manager.addAppNotice(`could not save the theme: ${error}`);
   };
   // The actions used last, saved after each use.
   const saveRecentActions = (recent: Record<string, number>) => {

@@ -58,6 +58,7 @@ function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: strin
     onRequestChannels: noop,
     onJoinChannel: noop,
     onActionUsed: noop,
+    onOpenSettings: () => calls.push("settings"),
     logSearch: { off: "not in this test" },
     onOpenHit: noop,
   };

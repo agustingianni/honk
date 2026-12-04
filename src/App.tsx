@@ -4,7 +4,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
+import { isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -14,6 +14,7 @@ import type { LogContext } from "./log/search.ts";
 import { ChatPane } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
+import { SettingsView, type SettingsAccess } from "./ui/SettingsView.tsx";
 import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
 import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
@@ -134,6 +135,10 @@ export function App({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [nicklistOpen, setNicklistOpen] = useState(true);
   const [omnibox, setOmnibox] = useState<OmniboxOpen | null>(null);
+  // The settings screen, in the chat pane's place: /settings, Ctrl+X , or the omnibox.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const omniboxOpen = omnibox !== null;
   const omniboxCount = useRef(0);
   const openOmnibox = useCallback((how: Omit<OmniboxOpen, "key"> = {}) => {
@@ -295,6 +300,7 @@ export function App({
     (value: string): "refused" | void => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
+      if (isSettingsCommand(value)) return openSettings();
       const previewUrl = previewCommand(value);
       if (previewUrl !== undefined) return openPreview(previewUrl || undefined);
       const listWords = listCommand(value);
@@ -306,7 +312,7 @@ export function App({
       if (result === "quit") return quit();
       return result;
     },
-    [manager, quit, openSearch, openChannels, openPreview],
+    [manager, quit, openSearch, openChannels, openPreview, openSettings],
   );
   // A server picked on the welcome screen opens its channel list once it logs in, unless
   // the omnibox is open by then.
@@ -395,6 +401,17 @@ export function App({
     [manager],
   );
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
+  const settingsAccess = useMemo(
+    (): SettingsAccess => ({
+      path: manager.configFileShown(),
+      read: () => manager.settingsInFile(),
+      inUse: () => manager.settingsInUse(),
+      save: (key, value) => manager.saveSetting(key, value),
+      flagged: manager.flaggedSettings(),
+    }),
+    [manager],
+  );
+  const settingsContext = useMemo(() => ({ themes: themes.map(({ id, name }) => ({ id, name })) }), [themes]);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
   const [hideRead, setHideRead] = useState(() => {
@@ -417,7 +434,7 @@ export function App({
 
   // The leader key works in the chat view only. Leaving it stops a leader that waits,
   // so the omnibox, the welcome screen and the other views never get the key after it.
-  const chatView = !omniboxOpen && !previewOpen && !context && snapshot.servers.length > 0;
+  const chatView = !omniboxOpen && !previewOpen && !context && !settingsOpen && snapshot.servers.length > 0;
   useEffect(() => {
     if (!chatView) stopLeader();
   }, [chatView]);
@@ -447,11 +464,15 @@ export function App({
       openSearch("");
       return true;
     }
-    // The Context view takes its own keys (Esc, scrolling).
-    if (omniboxOpen || context) return false;
+    // The Context view and the settings take their own keys (Esc, scrolling).
+    if (omniboxOpen || context || settingsOpen) return false;
 
     if (chatView && !afterLeader && is("leader")) {
       startLeader();
+      return true;
+    }
+    if (is("settings")) {
+      openSettings();
       return true;
     }
     if (is("preview")) {
@@ -586,7 +607,7 @@ export function App({
     fittedNicklist,
   );
   // DMs and *status have no user list, so the panel would only show "No users".
-  const nicklistWanted = nicklistOpen && users !== undefined && !context;
+  const nicklistWanted = nicklistOpen && users !== undefined && !context && !settingsOpen;
   const layout = panelLayout(width, {
     sidebar: sidebarOpen ? wantedSidebar : undefined,
     nicklist: nicklistWanted ? wantedNicklist : undefined,
@@ -601,7 +622,7 @@ export function App({
     users !== undefined && panelsFit(width, NICKLIST_MIN, showSidebar ? SIDEBAR_MIN : 0);
 
   // With no servers, the welcome screen takes the window: no sidebar, no status bar.
-  const welcomeShown = snapshot.servers.length === 0 && !context;
+  const welcomeShown = snapshot.servers.length === 0 && !context && !settingsOpen;
 
   return (
     <ThemeVersion.Provider value={themeVersion}>
@@ -645,7 +666,16 @@ export function App({
                 />
               )}
 
-              {context ? (
+              {settingsOpen ? (
+                <SettingsView
+                  access={settingsAccess}
+                  context={settingsContext}
+                  height={height}
+                  width={chatWidth}
+                  focused={!omniboxOpen && !previewOpen}
+                  onClose={closeSettings}
+                />
+              ) : context ? (
                 <ContextView
                   context={context.view}
                   focused={!omniboxOpen && !previewOpen}
@@ -740,6 +770,7 @@ export function App({
             themeId={themeId}
             onPreviewTheme={previewTheme}
             onChooseTheme={chooseTheme}
+            onOpenSettings={openSettings}
             recentActions={recentActions}
             onActionUsed={actionUsed}
           />

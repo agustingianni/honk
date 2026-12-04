@@ -1,4 +1,5 @@
-import { defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor, settingsOf } from "../config.ts";
+import { defaultNick, flaggedSettings, type LoadedConfig, readReloadable, sameHost, serversFor, settingsOf } from "../config.ts";
+import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { ConfigError } from "../configValues.ts";
 import { changedSettings, SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
@@ -4359,19 +4360,7 @@ export class IrcManager {
       void this.connectServer(id);
       done.reconnected.push(server.name);
     }
-    // The settings, by SETTING_SCOPE: the Core applies its own, then onReload the
-    // client's. One that changes only at a start keeps its old value in this.settings,
-    // so the next /reload says again that it waits.
-    const next = settingsOf(reloaded);
-    const changed = changedSettings(this.settings, next);
-    const scoped = (scope: string) => changed.filter((key) => SETTING_SCOPE[key] === scope);
-    for (const key of scoped("core")) this.applySetting(key, next);
-    // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
-    const notes = this.onReload?.(reloaded, scoped("client")) ?? [];
-    this.emit();
-    const later = scoped("start");
-    this.settings = { ...next, ...Object.fromEntries(later.map((key) => [key, this.settings[key]])) };
-    const applied = changed.filter((key) => SETTING_SCOPE[key] !== "start");
+    const { applied, later, notes } = this.applySettings(reloaded);
 
     const quoted = (keys: SettingKey[]) => andList(keys.map((key) => `"${key}"`));
     const parts = Object.entries(done)
@@ -4418,11 +4407,60 @@ export class IrcManager {
   }
 
   /**
-   * The client changed a setting and saved it in the config file, as the theme picker
-   * does with "theme". /reload then finds the file as honk runs.
+   * The settings of `reloaded`, by SETTING_SCOPE: the Core applies its own, then onReload
+   * the client's. One that changes only at a start keeps its old value in this.settings,
+   * so the next /reload says again that it waits. Returns what it did, for /reload to say.
    */
-  settingSaved<K extends SettingKey>(key: K, value: SettingValues[K]): void {
-    this.settings = { ...this.settings, [key]: value };
+  private applySettings(reloaded: LoadedConfig): { applied: SettingKey[]; later: SettingKey[]; notes: string[] } {
+    const next = settingsOf(reloaded);
+    const changed = changedSettings(this.settings, next);
+    const scoped = (scope: string) => changed.filter((key) => SETTING_SCOPE[key] === scope);
+    for (const key of scoped("core")) this.applySetting(key, next);
+    // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
+    const notes = this.onReload?.(reloaded, scoped("client")) ?? [];
+    this.emit();
+    const later = scoped("start");
+    this.settings = { ...next, ...Object.fromEntries(later.map((key) => [key, this.settings[key]])) };
+    return { applied: changed.filter((key) => SETTING_SCOPE[key] !== "start"), later, notes };
+  }
+
+  /**
+   * The settings screen and the theme picker: writes `value` for `key` in the config
+   * file (undefined takes the key out, back to its default), then applies the file's
+   * settings as /reload does. Returns why it could not, and then the file is unchanged:
+   *
+   *   saveSetting("nickColumnMax", 40)
+   *     -> 'config.json: "nickColumnMax" must be a whole number from 8 to 32, not 40'
+   */
+  saveSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined): string | undefined {
+    const path = this.configPath;
+    if (!path) return "honk has no config file to save to.";
+    try {
+      saveSettingInFile(path, key, value);
+      this.applySettings(readReloadable(path, this.startArgs));
+    } catch (err) {
+      if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
+      return (err as Error).message;
+    }
+    return undefined;
+  }
+
+  /** The settings in use now: a "start" one keeps the value honk started with. */
+  settingsInUse(): SettingValues {
+    return this.settings;
+  }
+
+  /** The settings a command-line flag sets for this run, such as "theme" for --theme. */
+  flaggedSettings(): SettingKey[] {
+    return flaggedSettings(this.startArgs);
+  }
+
+  /**
+   * The settings the config file holds now, for the settings screen: a key left out is
+   * undefined. Throws a ConfigError for a file honk can't use.
+   */
+  settingsInFile(): SettingValues {
+    return this.configPath ? readSettingsFile(this.configPath) : ({} as SettingValues);
   }
 
   /**
