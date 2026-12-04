@@ -306,6 +306,50 @@ describe("Session", () => {
       expect(srv.written).toEqual(["CAP LS 302", "CAP LS 302"]);
     });
 
+    test("a server password to a private address: PASS waits for CAP LS, and goes out once it has no sts (#514)", async () => {
+      const { s, srv, start } = setup({ serverPassword: "hunter2", allowPlaintextPassword: false });
+      srv.peer = "192.168.1.10";
+      await start();
+      expect(srv.written).toEqual(["CAP LS 302"]);
+      srv.send(":s CAP * LS :batch");
+      await flush();
+      expect(srv.written).toEqual(["CAP LS 302", "PASS hunter2", "NICK goose", "USER goose 0 * goose", "CAP REQ :batch"]);
+      expect(s.state.kind).toBe("registering");
+    });
+
+    test("a server password to a private address and a server without CAP: the next attempt sends PASS at once (#514)", async () => {
+      const { s, srv, advance } = setup({ serverPassword: "hunter2", allowPlaintextPassword: false });
+      srv.peer = "192.168.1.10";
+      s.connect();
+      await flush();
+      srv.send(NOTICE);
+      await advance(61_000);
+      expect(s.state.kind).toBe("waiting");
+      await advance(5_000);
+      expect(srv.targets.length).toBe(2);
+      expect(srv.written).toEqual(["CAP LS 302", "CAP LS 302", "PASS hunter2", "NICK goose", "USER goose 0 * goose"]);
+      srv.send(NOTICE);
+      srv.send(":s 001 goose :Welcome");
+      await flush();
+      expect(s.state.kind).toBe("registered");
+    });
+
+    test("a held link that ignores CAP after a link that was not held: retried, not stopped (#514)", async () => {
+      const { s, srv, advance, states } = setup({ serverPassword: "hunter2", allowPlaintextPassword: false });
+      srv.peer = "192.168.1.10";
+      s.connect();
+      await flush();
+      srv.send(NOTICE);
+      await advance(61_000);
+      srv.peer = PUBLIC;
+      await advance(5_000);
+      expect(srv.targets.length).toBe(2);
+      srv.send(NOTICE);
+      await advance(61_000);
+      expect(states()).toEqual(["connecting", "registering", "waiting", "connecting", "registering", "waiting", "connecting", "registering"]);
+      expect(s.state.kind).not.toBe("stopped");
+    });
+
     test("a server without CAP that closes the link before 60 s stops honk too", async () => {
       const { s, srv, advance } = await held();
       const PING_TIMEOUT = "ERROR :Closing Link: [unknown@192.0.2.1] (Ping timeout)";
