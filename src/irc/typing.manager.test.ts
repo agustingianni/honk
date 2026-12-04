@@ -49,7 +49,8 @@ test("alice's typing shows in the channel until her message comes", async () => 
 });
 
 /** The TAGMSGs honk sent, as the server got them. */
-const tagmsgs = () => irc.received.filter((l) => l.command === "TAGMSG").map((l) => l.raw);
+const tagmsgs = () =>
+  irc.received.filter((l) => l.command === "TAGMSG").map((l) => l.raw.replace(/;label=[^; ]*|label=[^; ]*;/, ""));
 
 /** Types "hello" into #honk, then sends a message, so every line before it has arrived. */
 async function typeAndSend(): Promise<void> {
@@ -117,4 +118,59 @@ test("a part, a quit or a nick change ends the typing", async () => {
   irc.quit("bob");
   irc.renick("carol", "carla");
   await until(() => typingIn("#honk").length === 0);
+});
+
+/** The text of every Line on the server, in every Buffer. */
+const allText = () => Object.values(server().buffers).flatMap((b) => b.messages.map((x) => x.text));
+
+/** Sends "hi" to #honk and waits for its Echo, so every answer to a line before it has come. */
+async function sync(): Promise<void> {
+  m.setActive("fake", "#honk");
+  m.handleInput("sync line");
+  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "sync line" && x.msgid !== undefined));
+}
+
+test("a typing notice the server refuses shows no error: a nick that left, or a +m channel", async () => {
+  irc = await FakeIrcd.start();
+  irc.join("bob", "#quiet");
+  await start(irc, { sendTyping: true });
+  m.openDm("fake", "zed");
+  m.setActive("fake", "zed");
+  m.typed("are you there");
+  irc.moderate("#quiet");
+  m.handleInput("/join #quiet");
+  await until(() => Boolean(server().buffers["#quiet"]));
+  m.setActive("fake", "#quiet");
+  m.typed("hello");
+  await sync();
+  expect(tagmsgs()).toEqual(["@+typing=active TAGMSG zed", "@+typing=active TAGMSG #quiet"]);
+  expect(irc.received.filter((l) => l.command === "TAGMSG").every((l) => l.raw.includes("label="))).toBe(true);
+  expect(allText().filter((t) => /zed|#quiet|send|nick/i.test(t) && !t.includes("joined"))).toEqual([]);
+});
+
+test("without labeled-response, honk sends no typing notices", async () => {
+  irc = await FakeIrcd.start();
+  irc.labeledResponse = false;
+  await start(irc, { sendTyping: true });
+  await typeAndSend();
+  expect(tagmsgs()).toEqual([]);
+});
+
+test("a DM that takes the sender's casing when they write keeps no typing (review)", async () => {
+  await start();
+  m.openDm("fake", "dave");
+  irc.sendRaw("@+typing=active :Dave!d@h TAGMSG goose");
+  await until(() => typingIn("dave").length === 1);
+  irc.sendRaw(":Dave!d@h PRIVMSG goose :hi");
+  await until(() => server().buffers["Dave"]?.messages.some((x) => x.text === "hi") === true);
+  expect(typingIn("Dave")).toEqual([]);
+});
+
+test("when you are kicked, nobody shows as typing in that channel (review)", async () => {
+  await start();
+  irc.sendRaw("@+typing=paused :alice!a@h TAGMSG #honk");
+  await until(() => typingIn("#honk").length === 1);
+  irc.kick("alice", "#honk", "goose");
+  await until(() => server().buffers["#honk"]?.kicked === true);
+  expect(typingIn("#honk")).toEqual([]);
 });

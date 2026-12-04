@@ -375,6 +375,7 @@ export class FakeIrcd {
   private history: StoredMessage[] = [];
   private banned = new Set<string>();
   private silent = new Set<string>();
+  private moderated = new Set<string>();
   /** Channels whose PART the server drops: the client stays in, and gets no reply. */
   private partIgnored = new Set<string>();
   private forwards = new Map<string, string>();
@@ -744,6 +745,10 @@ export class FakeIrcd {
   }
   unban(channel: string): void {
     this.banned.delete(this.lower(channel));
+  }
+  /** +m: a PRIVMSG or TAGMSG of a client to the channel gets 404. */
+  moderate(channel: string): void {
+    this.moderated.add(this.lower(channel));
   }
   /** JOIN gets no reply at all. */
   silence(channel: string): void {
@@ -1203,7 +1208,7 @@ export class FakeIrcd {
       case "NOTICE":
         return this.onMessage(c, command, params);
       case "TAGMSG":
-        return;
+        return this.onTagmsg(c, params[0] ?? "", tags.label);
       case "AWAY":
         // "AWAY :text" sets you away, "AWAY" alone brings you back. Like Ergo, the
         // reply comes before registration too.
@@ -1811,7 +1816,7 @@ export class FakeIrcd {
           if (command === "PRIVMSG") this.reply(c, "403", `${target} :No such channel`);
           continue;
         }
-        if (ch.members.get(this.lower(c.nick!))?.client !== c) {
+        if (ch.members.get(this.lower(c.nick!))?.client !== c || this.moderated.has(this.lower(target))) {
           if (command === "PRIVMSG") this.reply(c, "404", `${target} :Cannot send to channel`);
           continue;
         }
@@ -1825,6 +1830,26 @@ export class FakeIrcd {
         this.reply(c, "401", `${target} :No such nick/channel`);
       }
     }
+  }
+
+  /**
+   * A TAGMSG, as Ergo answers it: 401 for a nick that is not here, 403 or 404 for a
+   * channel it can't go to, else an ACK. Each answer carries the TAGMSG's label. The
+   * tags go to nobody.
+   */
+  private onTagmsg(c: Client, target: string, label: string | undefined): void {
+    const tags: Record<string, string> = label === undefined ? {} : { label };
+    const error = (numeric: string, text: string) => this.send(c, `:${SERVER_NAME} ${numeric} ${c.nick} ${target} :${text}`, tags);
+    if (isChannel(target)) {
+      const ch = this.channels.get(this.lower(target));
+      if (!ch) return error("403", "No such channel");
+      if (ch.members.get(this.lower(c.nick!))?.client !== c || this.moderated.has(this.lower(target))) {
+        return error("404", "Cannot send to channel");
+      }
+    } else if (!this.clientByNick(target) && !this.isFakeUser(target)) {
+      return error("401", "No such nick/channel");
+    }
+    if (label !== undefined && c.caps.has("labeled-response")) this.send(c, `:${SERVER_NAME} ACK`, tags);
   }
 
   /**

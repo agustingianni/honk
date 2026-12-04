@@ -76,7 +76,7 @@ import {
 } from "./history.ts";
 import { Membership, splitOf } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { Typing, isTypingState } from "./typing.ts";
+import { Typing, isRefusal, isTypingState } from "./typing.ts";
 import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
@@ -828,8 +828,8 @@ export class IrcManager {
       {
         server: (serverId) => this.servers.get(serverId),
         canSend: (serverId) => sendTyping && this.tagGoesThrough(serverId, "typing"),
-        send: (serverId, target, state) =>
-          void this.liveSession(serverId)?.send("TAGMSG", [target], { tags: { "+typing": state }, lane: "background" }),
+        send: (serverId, target, state, label) =>
+          void this.liveSession(serverId)?.send("TAGMSG", [target], { tags: { "+typing": state, label }, lane: "background" }),
         emit: () => this.emit(),
       },
       systemClock,
@@ -2060,6 +2060,10 @@ export class IrcManager {
     if (this.logRecorder && !line.batch && line.timeFromServer) {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
+    // The server's answer to one of your typing notices, such as a 404 in a +m
+    // channel, shows nothing (Typing.answered).
+    const label = labelOf(msg.tags, line.batch);
+    if (label !== undefined && this.typing.answered(serverId, label, isRefusal(msg.command))) return;
     // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
     if (msg.command === "REDACT") {
       if (!ev.history) this.redactions.redact(serverId, line);
@@ -2154,7 +2158,9 @@ export class IrcManager {
         return;
       }
       case "kick":
-        this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
+        // Kicked yourself, you see nobody's typing there any more.
+        if (this.same(serverId, v.nick, ev.ctx.nick)) this.typing.clearBuffer(serverId, this.bufferKey(serverId, v.channel));
+        else this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick": {
         const own = this.same(serverId, v.from, ev.nickBefore);
@@ -2242,11 +2248,16 @@ export class IrcManager {
 
   /**
    * True when a client-only tag such as "typing" can go to the server now: it is
-   * connected with message-tags, and its CLIENTTAGDENY does not block the tag.
+   * connected with message-tags, and its CLIENTTAGDENY does not block the tag. Also
+   * labeled-response, so honk knows which error answers the TAGMSG: a server refuses
+   * one as it refuses a PRIVMSG (401 for a nick that left, 404 in a +m channel), and
+   * that error must not show, or mark a message of yours "not sent".
    */
   private tagGoesThrough(serverId: string, tag: string): boolean {
     const session = this.liveSession(serverId);
-    return session !== undefined && session.caps.has("message-tags") && session.isupport.allowsClientTag(tag);
+    if (!session) return false;
+    const { caps } = session;
+    return caps.has("message-tags") && caps.has("labeled-response") && caps.has("batch") && session.isupport.allowsClientTag(tag);
   }
 
   /**
@@ -3261,6 +3272,9 @@ export class IrcManager {
    */
   private bufferKeyChanged(serverId: string, from: string, to: string | undefined): void {
     this.moveActive(serverId, from, to ?? STATUS_BUFFER);
+    // A renamed Buffer copied its typing list, which Typing knows under the old key.
+    this.typing.clearBuffer(serverId, from);
+    if (to !== undefined) this.typing.clearBuffer(serverId, to);
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.

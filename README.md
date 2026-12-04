@@ -1858,9 +1858,16 @@ of the config file:
 
 Then honk tells the channel or DM you type in that you are typing, at most
 once every 3 seconds, and that you stopped when you clear the input without
-sending. It tells nothing while you type a slash command, and nothing to a
-server whose `CLIENTTAGDENY` blocks the `+typing` tag. Changing the key needs
-a restart of honk.
+sending. It tells nothing while you type a slash command other than `/me`.
+Changing the key needs a restart of honk.
+
+honk sends typing notices only to a server with the `message-tags` and
+`labeled-response` capabilities whose `CLIENTTAGDENY` does not block `+typing`,
+such as Ergo, InspIRCd, UnrealIRCd and soju. Libera.Chat blocks them. The
+label tells honk which error answers a notice: a server refuses one as it
+refuses a message (alice left, or you have no voice in a `+m` channel). honk
+shows no such error, and sends that channel or DM no more notices until you
+send it a message.
 
 ### What honk tells other people
 
