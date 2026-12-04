@@ -213,59 +213,85 @@ export const SETTINGS = {
     },
     { scope: "client", group: "Look", flag: "string" },
   ),
-  density: setting(oneOf(
-    DENSITIES,
-    {
-      auto: `compact below ${COMPACT_BELOW_ROWS} rows, else comfortable`,
-      comfortable: "a row of padding around the headers and bars",
-      compact: "no padding, so more chat lines fit",
-    },
-    "auto",
-    'A row of padding around the headers and bars. "auto" when left out.',
-  ), { scope: "client", group: "Look" }),
+  density: setting(
+    oneOf(
+      DENSITIES,
+      {
+        auto: `compact below ${COMPACT_BELOW_ROWS} rows, else comfortable`,
+        comfortable: "a row of padding around the headers and bars",
+        compact: "no padding, so more chat lines fit",
+      },
+      "auto",
+      'A row of padding around the headers and bars. "auto" when left out.',
+    ),
+    { scope: "client", group: "Look" },
+  ),
   // The schema names the formats, but any string passes: startup warns about one it
   // does not know and uses the default (selectTimeFormat).
-  timestamps: setting(checked(
-    { kind: "list", choices: TIMESTAMP_CHOICES },
-    () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
-    DEFAULT_TIME_FORMAT,
-    (v): v is string => typeof v === "string",
-    `a format such as "${DEFAULT_TIME_FORMAT}"`,
-  ), { scope: "client", group: "Look", flag: "string" }),
-  nickColumnMax: setting(wholeNumber(
-    { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
-    NICK_COL_MAX_DEFAULT,
-    `The most cells the nick column takes. ${NICK_COL_MAX_DEFAULT} when left out.`,
-  ), { scope: "client", group: "Look", show: (v) => `${v} cells` }),
-  colorNamesInText: setting(trueOrFalse(true, "Draw the nicks and channel names in a message in their colors. True when left out."), { scope: "client", group: "Look" }),
-  ascii: setting(trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM.", [
-    { value: undefined, help: "honk decides from TERM" },
-    { value: true, help: "only ASCII symbols, for a font or console without the others" },
-    { value: false, help: "Unicode symbols, such as the dots and arrows" },
-  ]), { scope: "client", group: "Look", flag: "boolean", show: (v) => (v === undefined ? "auto (from TERM)" : v ? "on" : "off") }),
+  timestamps: setting(
+    checked(
+      { kind: "list", choices: TIMESTAMP_CHOICES },
+      () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
+      DEFAULT_TIME_FORMAT,
+      (v): v is string => typeof v === "string",
+      `a format such as "${DEFAULT_TIME_FORMAT}"`,
+    ),
+    { scope: "client", group: "Look", flag: "string" },
+  ),
+  nickColumnMax: setting(
+    wholeNumber(
+      { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
+      NICK_COL_MAX_DEFAULT,
+      `The most cells the nick column takes. ${NICK_COL_MAX_DEFAULT} when left out.`,
+    ),
+    { scope: "client", group: "Look", show: (v) => `${v} cells` },
+  ),
+  colorNamesInText: setting(
+    trueOrFalse(true, "Draw the nicks and channel names in a message in their colors. True when left out."),
+    { scope: "client", group: "Look" },
+  ),
+  ascii: setting(
+    trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM.", [
+      { value: undefined, help: "honk decides from TERM" },
+      { value: true, help: "only ASCII symbols, for a font or console without the others" },
+      { value: false, help: "Unicode symbols, such as the dots and arrows" },
+    ]),
+    {
+      scope: "client",
+      group: "Look",
+      flag: "boolean",
+      show: (v) => (v === undefined ? "auto (from TERM)" : v ? "on" : "off"),
+    },
+  ),
   // The settings screen steps it in whole seconds, and from 0 to false (never).
-  lagThreshold: setting(checked(
-    { kind: "number", min: 0, orFalse: true, seconds: true },
-    () => ({
-      anyOf: [{ type: "number", minimum: 0 }, { const: false }],
-      description: `Show the lag in the status bar when it is above this many seconds. ${LAG_THRESHOLD_DEFAULT} when left out; 0 always; false never.`,
-    }),
-    LAG_THRESHOLD_DEFAULT as number | false,
-    (v): v is number | false => v === false || (typeof v === "number" && v >= 0),
-    "a number of seconds, such as 1, or false",
-  ), { scope: "client", group: "Look", show: (v) => (v === false ? "never" : v === 0 ? "always" : `above ${v} s`) }),
+  lagThreshold: setting(
+    checked(
+      { kind: "number", min: 0, orFalse: true, seconds: true },
+      () => ({
+        anyOf: [{ type: "number", minimum: 0 }, { const: false }],
+        description: `Show the lag in the status bar when it is above this many seconds. ${LAG_THRESHOLD_DEFAULT} when left out; 0 always; false never.`,
+      }),
+      LAG_THRESHOLD_DEFAULT as number | false,
+      (v): v is number | false => v === false || (typeof v === "number" && v >= 0),
+      "a number of seconds, such as 1, or false",
+    ),
+    { scope: "client", group: "Look", show: (v) => (v === false ? "never" : v === 0 ? "always" : `above ${v} s`) },
+  ),
 
   // Chat
-  joinPart: setting(oneOf(
-    JOIN_PART_MODES,
-    {
-      all: "every join, part and quit line",
-      smart: "only of people who talked in the last 10 minutes",
-      none: "no join, part or quit lines",
-    },
-    "all",
-    'Which join, part and quit lines a channel shows. "all" when left out.',
-  ), { scope: "client", group: "Chat" }),
+  joinPart: setting(
+    oneOf(
+      JOIN_PART_MODES,
+      {
+        all: "every join, part and quit line",
+        smart: "only of people who talked in the last 10 minutes",
+        none: "no join, part or quit lines",
+      },
+      "all",
+      'Which join, part and quit lines a channel shows. "all" when left out.',
+    ),
+    { scope: "client", group: "Chat" },
+  ),
   highlights: setting(
     {
       control: { kind: "text", of: "words", example: "honk, deploy failed" },
@@ -275,14 +301,26 @@ export const SETTINGS = {
     },
     { scope: "core", group: "Chat" },
   ),
-  pasteConfirmLines: setting(wholeNumber(
-    { min: 0, mustBe: "a whole number from 0 up (0: never ask)" },
-    PASTE_CONFIRM_LINES_DEFAULT,
-    `A paste of more lines than this asks first. ${PASTE_CONFIRM_LINES_DEFAULT} when left out; 0 never asks.`,
-  ), { scope: "client", group: "Chat", show: (v) => (v === 0 ? "never ask" : `more than ${v} lines`) }),
-  countBotUnread: setting(trueOrFalse(true, "Count a bot's lines in the unread count. True when left out."), { scope: "core", group: "Chat" }),
-  sendTyping: setting(trueOrFalse(false, "Send typing notices to the channel or DM you type in. Off when left out."), { scope: "core", group: "Chat" }),
-  mouse: setting(trueOrFalse(true, "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."), { scope: "client", group: "Chat", flag: "boolean" }),
+  pasteConfirmLines: setting(
+    wholeNumber(
+      { min: 0, mustBe: "a whole number from 0 up (0: never ask)" },
+      PASTE_CONFIRM_LINES_DEFAULT,
+      `A paste of more lines than this asks first. ${PASTE_CONFIRM_LINES_DEFAULT} when left out; 0 never asks.`,
+    ),
+    { scope: "client", group: "Chat", show: (v) => (v === 0 ? "never ask" : `more than ${v} lines`) },
+  ),
+  countBotUnread: setting(
+    trueOrFalse(true, "Count a bot's lines in the unread count. True when left out."),
+    { scope: "core", group: "Chat" },
+  ),
+  sendTyping: setting(
+    trueOrFalse(false, "Send typing notices to the channel or DM you type in. Off when left out."),
+    { scope: "core", group: "Chat" },
+  ),
+  mouse: setting(
+    trueOrFalse(true, "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."),
+    { scope: "client", group: "Chat", flag: "boolean" },
+  ),
   linkCommand: setting(
     {
       control: { kind: "text", of: "command", example: "open -a Safari", orFalse: true },
@@ -297,7 +335,11 @@ export const SETTINGS = {
         return value as string[];
       },
     },
-    { scope: "client", group: "Chat", show: (v) => (v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : undefined) },
+    {
+      scope: "client",
+      group: "Chat",
+      show: (v) => (v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : undefined),
+    },
   ),
 
   // Alerts
@@ -312,18 +354,33 @@ export const SETTINGS = {
     },
     { scope: "start", group: "Alerts", show: (v) => (v === true ? "on" : v === false ? "off" : `on, with ${v}`) },
   ),
-  bell: setting(trueOrFalse(false, "Ring the terminal bell for a mention or a DM you did not see. Off unless true."), { scope: "client", group: "Alerts" }),
-  title: setting(trueOrFalse(true, "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."), { scope: "start", group: "Alerts" }),
-  programStatus: setting(trueOrFalse(true, "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."), { scope: "start", group: "Alerts" }),
+  bell: setting(
+    trueOrFalse(false, "Ring the terminal bell for a mention or a DM you did not see. Off unless true."),
+    { scope: "client", group: "Alerts" },
+  ),
+  title: setting(
+    trueOrFalse(true, "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."),
+    { scope: "start", group: "Alerts" },
+  ),
+  programStatus: setting(
+    trueOrFalse(true, "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."),
+    { scope: "start", group: "Alerts" },
+  ),
 
   // Network
-  ctcpReplies: setting(trueOrFalse(true, "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."), { scope: "core", group: "Network" }),
-  ctcpTime: setting(oneOf(
-    CTCP_TIMES,
-    { utc: "the time in UTC", local: "your own time, which tells your time zone" },
-    "utc",
-    'The time a CTCP TIME reply tells. "utc" when left out.',
-  ), { scope: "core", group: "Network" }),
+  ctcpReplies: setting(
+    trueOrFalse(true, "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."),
+    { scope: "core", group: "Network" },
+  ),
+  ctcpTime: setting(
+    oneOf(
+      CTCP_TIMES,
+      { utc: "the time in UTC", local: "your own time, which tells your time zone" },
+      "utc",
+      'The time a CTCP TIME reply tells. "utc" when left out.',
+    ),
+    { scope: "core", group: "Network" },
+  ),
   proxy: setting(
     {
       control: { kind: "text", of: "url", example: "socks5h://127.0.0.1:9050" },
