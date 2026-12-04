@@ -900,7 +900,6 @@
         },
         "downloads": {
           "type": "string",
-          "minLength": 1,
           "pattern": "\\S",
           "description": "The folder received files go to. \"~/Downloads/honk\" when left out."
         },

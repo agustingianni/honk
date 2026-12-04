@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configSchema, configSchemaText, SCHEMA_URL } from "./configSchema.ts";
-import { loadConfig } from "./config.ts";
+import { loadConfig, readConfig } from "./config.ts";
 import { tempDir } from "./testTempDir.ts";
 
 const root = join(import.meta.dir, "..");
@@ -92,7 +92,36 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
   return out;
 }
 
-const check = (config: unknown) => problems(configSchema(), config);
+// Built once: builtinThemes() checks every bundled theme, about 8 ms a build.
+const schema = configSchema() as Schema & { properties: Record<string, Schema> };
+const check = (config: unknown) => problems(schema, config);
+/** The schema of one entry of "servers". */
+const serverSchema = schema.properties.servers!.items as Schema & { properties: Record<string, Schema> };
+
+/** loadConfig on a config file that holds `config`. */
+function load(config: unknown) {
+  const path = join(tempDir("schema"), "config.json");
+  writeFileSync(path, JSON.stringify(config));
+  return loadConfig(["--config", path]);
+}
+
+/**
+ * `target` behind a Proxy that adds to `read` each key the code reads before it writes
+ * it. A key the reader sets itself, such as "clientCert", is not one read from the file.
+ */
+function recording<T extends object>(target: T, read: Set<string>): T {
+  const written = new Set<PropertyKey>();
+  return new Proxy(target, {
+    get(t, key, receiver) {
+      if (typeof key === "string" && !written.has(key)) read.add(key);
+      return Reflect.get(t, key, receiver);
+    },
+    set(t, key, value, receiver) {
+      written.add(key);
+      return Reflect.set(t, key, value, receiver);
+    },
+  });
+}
 
 describe("configSchema", () => {
   test("honk.schema.json is up to date: run `bun run schema` when this fails", () => {
@@ -117,10 +146,9 @@ describe("configSchema", () => {
       })
       .filter((c): c is Schema => typeof c === "object" && c !== null && !Array.isArray(c));
     expect(configs.length).toBeGreaterThan(5);
-    const server = (configSchema() as { properties: { servers: { items: Schema } } }).properties.servers.items;
     for (const config of configs) {
       // A block with "host" is one entry of "servers".
-      const found = "host" in config ? problems(server, config) : check(config);
+      const found = "host" in config ? problems(serverSchema, config) : check(config);
       expect({ config, problems: found }).toEqual({ config, problems: [] });
     }
   });
@@ -208,28 +236,36 @@ describe("configSchema", () => {
     expect(check({ dcc: { enabled: null } })).toEqual(["/dcc/enabled: type"]);
   });
 
-  test("null is fine where honk reads it as left out", () => {
-    const config = {
-      mouse: null,
-      joinPart: null,
-      logs: null,
-      lagThreshold: null,
-      images: { preview: null },
-      servers: [{ host: "h", altNicks: null, proxy: null, authMethod: null, images: { preview: null } }],
-    };
-    expect(check(config)).toEqual([]);
-    const path = join(tempDir("schema"), "config.json");
-    writeFileSync(path, JSON.stringify(config));
-    expect(() => loadConfig(["--config", path])).not.toThrow();
+  // Where the schema takes null and honk refuses it, the editor shows nothing and honk does
+  // not start. The other way is fine: honk lets null through on some server keys it does
+  // not check, such as "username", and the schema refuses it there.
+  test("a key takes null in the schema only when honk takes it", () => {
+    const configs: Record<string, unknown>[] = [];
+    const host = "irc.libera.chat";
+    for (const key of Object.keys(schema.properties)) if (key !== "$schema") configs.push({ [key]: null });
+    for (const key of Object.keys(serverSchema.properties)) configs.push({ servers: [{ host, [key]: null }] });
+    for (const name of ["logs", "dcc", "images"]) {
+      for (const key of Object.keys((schema.properties[name] as { properties: Schema }).properties)) configs.push({ [name]: { [key]: null } });
+    }
+    configs.push({ servers: [{ host, images: { preview: null } }] });
+    const takesNull = configs.filter((config) => check(config).length === 0);
+    expect(takesNull.length).toBeGreaterThan(30);
+    const refused = takesNull.filter((config) => {
+      try {
+        load(config);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(refused.map((c) => JSON.stringify(c))).toEqual([]);
   });
 
   test("the patterns take what honk takes", () => {
     const fingerprint = "6c ba 6d 22 7f 8c e5 31 e3 0c 5f 4a d0 47 89 39 83 1e 6b 58 63 4b a7 31 8d 43 ae 1b b3 f2 f2 a2 ";
     const config = { proxy: " socks5h://127.0.0.1:9050", servers: [{ host: "h", tlsFingerprint: fingerprint }] };
     expect(check(config)).toEqual([]);
-    const path = join(tempDir("schema"), "config.json");
-    writeFileSync(path, JSON.stringify(config));
-    expect(() => loadConfig(["--config", path])).not.toThrow();
+    expect(() => load(config)).not.toThrow();
   });
 
   test("a theme from the themes folder matches too, so the list is only a suggestion", () => {
@@ -237,42 +273,41 @@ describe("configSchema", () => {
   });
 
   test("honk loads a config that names the schema", () => {
-    const path = join(tempDir("schema"), "config.json");
-    writeFileSync(path, JSON.stringify({ $schema: SCHEMA_URL, servers: [{ id: "libera", host: "irc.libera.chat", nick: "goose" }] }));
-    expect(loadConfig(["--config", path]).servers.map((s) => s.id)).toEqual(["libera"]);
+    const config = load({ $schema: SCHEMA_URL, servers: [{ id: "libera", host: "irc.libera.chat", nick: "goose" }] });
+    expect(config.servers.map((s) => s.id)).toEqual(["libera"]);
   });
 
-  // A key readConfigFile reads but the schema left out would show as an error in the
-  // editor, on a config honk takes. The reader's own source is the list of keys.
-  test("the schema has every key the config reader reads", () => {
-    const source = readFileSync(join(import.meta.dir, "config.ts"), "utf-8");
-    const reader = source.slice(source.indexOf("function readConfigFile("), source.indexOf("/** A server the command line added"));
-    const schema = configSchema() as { properties: Record<string, Schema> };
-    const top = new Set([...reader.matchAll(/\bparsed\.(\w+)/g)].map((m) => m[1]!));
-    const server = new Set([...reader.matchAll(/\bs\.(\w+)/g)].map((m) => m[1]!));
-    // Set while loading from tlsCert and tlsKey, never read from the file.
-    server.delete("clientCert");
-    expect(top.size).toBeGreaterThan(20);
-    expect(server.size).toBeGreaterThan(20);
-    const serverKeys = (schema.properties.servers!.items as { properties: Schema }).properties;
-    expect([...top].filter((k) => !(k in schema.properties))).toEqual([]);
-    expect([...server].filter((k) => !(k in serverKeys))).toEqual([]);
-  });
-
-  test("the schema has every key of the logs, dcc and images objects", () => {
-    const source = readFileSync(join(import.meta.dir, "config.ts"), "utf-8");
-    const schema = configSchema() as { properties: Record<string, { properties: Schema }> };
-    for (const [name, reader] of [["logs", "readLogSettings"], ["dcc", "readDccSettings"], ["images", "readImageSettings"]] as const) {
-      const start = source.indexOf(`function ${reader}(`);
-      const body = source.slice(start, source.indexOf("\n}\n", start));
-      // Keys read as logs.enabled, and keys named in a loop: for (const key of ["enabled", "allowLan"]).
-      const keys = new Set([...body.matchAll(new RegExp(`\\b${name}\\.(\\w+)`, "g"))].map((m) => m[1]!));
-      for (const [, list] of body.matchAll(/for \(const key of \[([^\]]*)\]/g)) {
-        for (const [, key] of list!.matchAll(/"(\w+)"/g)) keys.add(key!);
-      }
-      expect(keys.size).toBeGreaterThan(1);
-      const known = schema.properties[name]!.properties;
-      expect({ name, missing: [...keys].filter((k) => !(k in known)) }).toEqual({ name, missing: [] });
-    }
+  // The keys honk reads and the keys the schema has must be the same. A key honk reads but
+  // the schema lacks shows as an error on a config honk takes; a key the schema has but
+  // honk never reads does nothing. readConfig is run on a config with every object in it,
+  // and each object records the keys honk reads from it.
+  test("the schema has exactly the keys honk reads", () => {
+    const read = { top: new Set<string>(), server: new Set<string>(), logs: new Set<string>(), dcc: new Set<string>(), images: new Set<string>(), serverImages: new Set<string>() };
+    const server = recording({ host: "irc.libera.chat", images: recording({}, read.serverImages) }, read.server);
+    readConfig("config.json", recording({
+      servers: [server],
+      logs: recording({}, read.logs),
+      dcc: recording({}, read.dcc),
+      images: recording({}, read.images),
+      // Like a parsed file: nothing is filled in yet.
+    }, read.top) as unknown as Parameters<typeof readConfig>[1]);
+    // honk reads a server's "images.protocol" only to refuse it: it belongs at the top level.
+    read.serverImages.delete("protocol");
+    const keysOf = (s: unknown) => Object.keys((s as { properties: Schema }).properties).sort();
+    expect({
+      top: [...read.top].sort(),
+      server: [...read.server].sort(),
+      logs: [...read.logs].sort(),
+      dcc: [...read.dcc].sort(),
+      images: [...read.images].sort(),
+      serverImages: [...read.serverImages].sort(),
+    }).toEqual({
+      top: keysOf(schema).filter((k) => k !== "$schema"),
+      server: keysOf(serverSchema),
+      logs: keysOf(schema.properties.logs),
+      dcc: keysOf(schema.properties.dcc),
+      images: keysOf(schema.properties.images),
+      serverImages: keysOf(serverSchema.properties.images),
+    });
   });
 });

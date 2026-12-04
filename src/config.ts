@@ -41,7 +41,7 @@ export const DEFAULT_PASTE_CONFIRM_LINES = 5;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
-const NICK_COL_MAX_LIMIT = 32;
+export const NICK_COL_MAX_LIMIT = 32;
 
 /** The AppDisplay of a config that sets none of its keys. */
 export const DEFAULT_APP_DISPLAY: AppDisplay = {
@@ -311,7 +311,7 @@ function readLogSettings(path: string, value: unknown): LogSettings {
 }
 
 /** The largest "maxSizeMB": 1 TB, so the bytes stay a whole number a JS number holds. */
-const MAX_DCC_SIZE_MB = 1024 * 1024;
+export const MAX_DCC_SIZE_MB = 1024 * 1024;
 
 /**
  * The "dcc" object, with defaults for the keys it leaves out:
@@ -398,7 +398,7 @@ function oneOf<T extends string>(
 }
 
 /** The "images" settings when the config leaves them out. */
-const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
+export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
 
 /** The "images" keys the file sets, checked. loadConfig fills in the rest. */
 function readImageSettings(path: string, value: unknown): Partial<ImageSettings> {
@@ -520,6 +520,15 @@ function readConfigFile(path: string): AppConfig | null {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError(`${path} must hold a JSON object, such as {"servers": [...]}`);
   }
+  return readConfig(path, parsed);
+}
+
+/**
+ * The config in `parsed`, the JSON object of the file at `path`, checked. Throws a
+ * ConfigError that says what is wrong. configSchema.test.ts records the keys it reads,
+ * to check that honk.schema.json has the same keys.
+ */
+export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig {
   const notifications = parsed.notifications ?? true;
   const theme = typeof parsed.theme === "string" ? parsed.theme : undefined;
   // JSON null counts as missing. loadConfig turns missing into true.
