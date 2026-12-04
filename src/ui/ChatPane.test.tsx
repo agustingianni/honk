@@ -2068,6 +2068,19 @@ describe("who is typing (#190)", () => {
     }
   });
 
+  test("in a narrow pane, it takes the place of the placeholder, and the prompt stays whole (live test)", async () => {
+    // As on the lab: "HonkLab/#typing" in a chat column of 50 cells.
+    const pane = await renderPane({ name: "#typing", typing: ["bob"] }, 50, {}, { name: "HonkLab" });
+    try {
+      const row = pane.captureCharFrame().split("\n").find((r) => r.includes("HonkLab/#typing"))!;
+      expect(row).toContain(`HonkLab/#typing ${glyphs.prompt} `);
+      expect(row.trimEnd()).toEndWith("bob is typing");
+      expect(row).not.toContain("/help");
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("onTyped gets each change you type, and not the input cleared by Enter", async () => {
     const typed: string[] = [];
     const pane = await renderPane({}, 60, { inputFocused: true, onTyped: (text) => void typed.push(text) });

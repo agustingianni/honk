@@ -1099,7 +1099,15 @@ export function ChatPane({
   // room for it: one cell for the cursor between them.
   const typingLabel = buffer?.typing?.length ? typingText(buffer.typing) : "";
   const inputRoom = paneWidth - INPUT_BAR_PADDING - INPUT_BAR_PADDING_RIGHT - promptWidth;
-  const typingShown = typingLabel !== "" && cellWidth(inputValue) + 1 + cellWidth(typingLabel) <= inputRoom;
+  const typingFits = (width: number) => typingLabel !== "" && width + 1 + cellWidth(typingLabel) <= inputRoom;
+  const typingShown = typingFits(cellWidth(inputValue));
+  // The empty input's hint. In a narrow pane, who is typing takes its place.
+  const placeholder = buffer?.kicked
+    ? kickedText(buffer.name, "...")
+    : buffer?.joinOnEnter
+      ? joinOnEnterText(buffer.name, undefined, "...")
+      : "Message or /help...";
+  const placeholderShown = inputValue !== "" || !typingShown || typingFits(cellWidth(placeholder));
 
   const handleInput = (val: string) => {
     setInputValue(val);
@@ -1354,13 +1362,7 @@ export function ChatPane({
           focused={inputFocused && !pendingPaste}
           maxLength={INPUT_MAX_LENGTH}
           value={inputValue}
-          placeholder={
-            buffer?.kicked
-              ? kickedText(buffer.name, "...")
-              : buffer?.joinOnEnter
-                ? joinOnEnterText(buffer.name, undefined, "...")
-                : "Message or /help..."
-          }
+          placeholder={placeholderShown ? placeholder : ""}
           {...inputColors()}
           onInput={handleInput}
           onSubmit={handleSubmit}
