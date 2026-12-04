@@ -66,32 +66,33 @@ async function extendByRows(
       if (isInside(under, renderer.getSelectionContainer())) break;
     }
   };
-  const changed = () => renderer.getSelection() === selection && selection.getSelectedText() !== before;
+  // The selection was cleared or replaced, or the pane went away, while a press waited.
+  const gone = () => renderer.getSelection() !== selection || pane.isDestroyed;
+  const changed = () => !gone() && selection.getSelectedText() !== before;
   for (let row = y + step; row >= top && row <= bottom; row += step) {
     moveTo(row);
     if (changed()) return true;
   }
   // At the edge: scroll, wait for ChatPane to draw (or load) the rows and lay them
   // out, then put the end on the edge row again. A pane of empty rows at most.
-  let scrolled = 0;
+  const scrollStart = pane.scrollTop;
   for (let i = 0; i < pane.height; i++) {
     const scrollTop = pane.scrollTop;
     pane.scrollTop += step;
     if (pane.scrollTop === scrollTop) break;
-    scrolled += pane.scrollTop - scrollTop;
     // Loading older Lines at the top draws them one render later.
     for (let wait = 0; wait < 2; wait++) {
       await renderer.idle();
-      if (renderer.getSelection() !== selection || pane.isDestroyed) return false;
+      if (gone()) return false;
       moveTo(edge);
       if (changed()) return true;
     }
   }
   // Nothing changed: put the pane and the end back where they were.
-  if (scrolled) {
-    pane.scrollTop -= scrolled;
+  if (pane.scrollTop !== scrollStart) {
+    pane.scrollTop = scrollStart;
     await renderer.idle();
-    if (renderer.getSelection() !== selection || pane.isDestroyed) return false;
+    if (gone()) return false;
   }
   if (selection.focus.y !== y) moveTo(y);
   return false;
@@ -157,6 +158,9 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
   useSelectionHandler(() => void copy());
 
   useEffect(() => {
+    // The chat pane to extend `selection` in, if it is still the selection and holds text.
+    const paneFor = (selection: Selection) =>
+      renderer.getSelection() === selection && hasText(selection) ? scrollBoxOf(selection) : null;
     const onKey = (key: KeyEvent) => {
       const selection = renderer.getSelection();
       if (!selection) return;
@@ -164,7 +168,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       const inInput = !!input?.hasSelection() && selection.selectedRenderables.includes(input);
       const step = key.name === "up" ? -1 : key.name === "down" ? 1 : 0;
       const plainShift = key.shift && !key.ctrl && !key.meta && !key.option;
-      if (step && plainShift && !inInput && hasText(selection) && scrollBoxOf(selection)) {
+      if (step && plainShift && !inInput && paneFor(selection)) {
         key.stopPropagation();
         // One press at a time, as a press that scrolls waits for a render. While
         // one waits, more presses (a held key) are dropped, so the end stops when
@@ -175,7 +179,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
           .then(() => {
             waiting.current = false;
             // The selection or the pane may have changed while the press waited.
-            const pane = renderer.getSelection() === selection && hasText(selection) ? scrollBoxOf(selection) : null;
+            const pane = paneFor(selection);
             return pane ? extendByRows(renderer, selection, pane, step) : false;
           })
           .then((moved) => void (moved && copy()))
