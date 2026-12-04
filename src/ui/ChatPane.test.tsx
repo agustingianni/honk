@@ -829,6 +829,31 @@ describe("the header while scrolled up", () => {
       pane.destroy();
     }
   });
+
+  test("back in a Buffer you left scrolled up, it starts at the bottom, with the topic and no new messages bar", async () => {
+    const scrollFrames = manualFrames();
+    const days = linesOn([2, 1, 0]);
+    const pane = await statefulPane({ topic: "be nice", messages: days }, { scrollFrames }, 24);
+    const header = async () => (await pane.screen())[1]!.trim().replace(/ {2,}/g, "  ");
+    try {
+      for (let i = 0; i < 9; i++) await turnWheel(pane, scrollFrames, "up");
+      await pane.update({ buffer: { messages: [...days, message(5000)] } });
+      expect(await header()).toBe(`#honk — ${dayOf(1)}  0 users`);
+      expect((await pane.screen()).join("\n")).toContain("1 new message below");
+
+      await pane.update({ buffer: { name: "#other", topic: "other topic", messages: [message(1), message(2), message(3)] } });
+      await pane.screen();
+      await pane.update({ buffer: { name: "#honk", topic: "be nice", messages: [...days, message(5000)] } });
+      // The first frame lays out the rows, the next one draws the view at the bottom.
+      await pane.screen();
+      const screen = await pane.screen();
+      expect(await header()).toBe("#honk — be nice  0 users");
+      expect(screen.join("\n")).not.toContain("new message");
+      expect(screen.join("\n")).toContain("line 5000");
+    } finally {
+      await pane.destroy();
+    }
+  });
 });
 
 describe("a run of joins, parts and quits", () => {
