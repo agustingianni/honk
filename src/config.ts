@@ -414,15 +414,14 @@ function readImageSettings(path: string, value: unknown): Partial<ImageSettings>
 
 /**
  * A server's own "images" (#545), checked. Only "preview": "protocol" depends on the
- * terminal, not on the server. Returns the keys to spread into the server, none when
- * the file leaves it out or writes null:
+ * terminal, not on the server. Left out or null, the server has none:
  *
- *   readServerImages("honk.json", { preview: "off" }, "bnc.example") -> { images: { preview: "off" } }
+ *   readServerImages("honk.json", { preview: "off" }, "bnc.example") -> { preview: "off" }
  *   readServerImages("honk.json", { preview: "auto" }, "bnc.example")
  *   // honk.json: "images.preview" of bnc.example must be "click" or "off", not "auto"
  */
-function readServerImages(path: string, value: unknown, host: string): Pick<ServerConfig, "images"> {
-  if (value === undefined || value === null) return {};
+function readServerImages(path: string, value: unknown, host: string): ServerConfig["images"] {
+  if (value === undefined || value === null) return undefined;
   if (typeof value !== "object" || Array.isArray(value)) {
     throw new ConfigError(`${path}: "images" of ${host} must be an object, such as {"preview": "off"}`);
   }
@@ -435,11 +434,12 @@ function readServerImages(path: string, value: unknown, host: string): Pick<Serv
   if (unknown !== undefined) {
     throw new ConfigError(`${path}: "images" of ${host} has an unknown key ${JSON.stringify(unknown)}: a server takes only "preview"`);
   }
-  if (preview === undefined || preview === null) return {};
+  if (preview === undefined || preview === null) return undefined;
   if (!IMAGE_PREVIEW_MODES.includes(preview as ImagePreviewMode)) {
-    throw new ConfigError(`${path}: "images.preview" of ${host} must be "click" or "off", not ${JSON.stringify(preview)}`);
+    const modes = IMAGE_PREVIEW_MODES.map((m) => `"${m}"`).join(" or ");
+    throw new ConfigError(`${path}: "images.preview" of ${host} must be ${modes}, not ${JSON.stringify(preview)}`);
   }
-  return { images: { preview: preview as ImagePreviewMode } };
+  return { preview: preview as ImagePreviewMode };
 }
 
 /** `file` from the config: "~/" is the home folder, and a relative path starts at the config file's folder. */
@@ -675,7 +675,7 @@ function readConfigFile(path: string): AppConfig | null {
       highlights: readHighlights(path, s.highlights),
       ignore: readIgnore(path, s.ignore),
       proxy: readProxy(path, s.proxy, s.host ?? "this server"),
-      ...readServerImages(path, s.images, s.host ?? "this server"),
+      images: readServerImages(path, s.images, s.host ?? "this server"),
       onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.tlsServerName !== undefined ? { tlsServerName: s.tlsServerName } : {}),

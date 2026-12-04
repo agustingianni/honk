@@ -143,6 +143,8 @@ export function App({
   const previewsOn = imageProtocol !== undefined;
   // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
   const activeMessages = useRef<readonly ChatMessage[]>([]);
+  // The Server whose Lines are on screen, for openPreview. Set while rendering, below.
+  const shownServer = useRef<string | undefined>(undefined);
   /**
    * /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link
    * here. The newest link may be anyone's, such as a flooder's, so the box then shows its
@@ -156,7 +158,7 @@ export function App({
         manager.addNoticeHere(PREVIEWS_OFF_TEXT);
         return;
       }
-      const route = manager.previewRoute(hit?.kind === "context" ? hit.view.serverId : manager.getSnapshot().active?.serverId);
+      const route = manager.previewRoute(shownServer.current);
       if (route.kind === "off") {
         manager.addNoticeHere(route.why);
         return;
@@ -170,7 +172,7 @@ export function App({
       setOmnibox(null);
       setPreview({ href: shown, ask: href === undefined, proxy: route.proxy });
     },
-    [manager, previewsOn, hit],
+    [manager, previewsOn],
   );
   const closePreview = useCallback(() => setPreview(null), []);
   const mouse = renderer.useMouse;
@@ -513,7 +515,8 @@ export function App({
   const activeServerId = activeServer?.id;
   // An onion Server (#512), or one set to "off" (#545): its placeholders say that previews
   // are off there. In a Context view, the Server is the one whose Log it shows.
-  const previewsOffHere = previewsOn && manager.previewRoute(context ? context.view.serverId : activeServerId).kind === "off";
+  shownServer.current = context ? context.view.serverId : activeServerId;
+  const previewsOffHere = previewsOn && manager.previewRoute(shownServer.current).kind === "off";
   const selectUser = useCallback(
     (nick: string) => {
       if (activeServerId) manager.openDm(activeServerId, nick);
