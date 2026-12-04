@@ -14,7 +14,7 @@ import { isLoopbackHost } from "../net/addressScope.ts";
 import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
-import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
+import { isCertErrorCode, isPinnable, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
 import { PASSWORD_READ_AGAIN } from "./protocol/session.ts";
 
@@ -622,6 +622,25 @@ export function describeEnd(
           );
         }
         return lines(held, `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + allow);
+      }
+      case "proxy-cert": {
+        // As for a server's certificate, but never /trust or a pin: only a CA vouches for a proxy.
+        const rejected = `Connection problem with ${hostPort(at.host, at.port)}: the certificate of the proxy ${hostPort(f.host, f.port)} was rejected`;
+        if (isPinnable(f.certCode)) {
+          // The system's CAs and NODE_EXTRA_CA_CERTS are read when honk starts. A hotel's
+          // login page may answer in the proxy's place: that one goes away by itself.
+          return lines(
+            `${rejected}: ${f.certCode}. honk trusts only proxy certificates your system trusts: add the proxy's CA to the system, or set NODE_EXTRA_CA_CERTS.`,
+            STOPPED,
+            `After you add the CA, ${RESTART}.`,
+            "If the network was in the way for a while, such as a hotel's login page, type:" + command("/connect"),
+          );
+        }
+        if (f.certCode === "ERR_TLS_CERT_ALTNAME_INVALID") {
+          const reason = f.names?.length ? `it is for ${listNames(f.names)}, not ${f.host}` : `it is not for ${f.host}`;
+          return lines(`${rejected}: ${reason}.`, STOPPED, `Write the name it is for in "proxy" in your config, then ${RESTART}.`);
+        }
+        return lines(`${rejected}: ${CERT_REASONS[f.certCode]}.`, STOPPED, "Whoever runs the proxy must give it a valid certificate. " + TRY_AGAIN);
       }
       case "no-tls":
         return lines(

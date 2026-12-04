@@ -38,6 +38,7 @@
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP, type Socket } from "node:net";
+import { PROXY_CERT_REJECTED } from "../irc/protocol/certErrors.ts";
 import { isOnion, MadeUpUserRefused, PROXY_ERROR } from "../irc/protocol/socks5.ts";
 import { connectSocket, errorCode, isReset, type Target, unlessAborted } from "../irc/protocol/transport.ts";
 import { bareHost } from "../net/ip.ts";
@@ -501,6 +502,8 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
       } catch (err) {
         if (stop.signal.aborted) throw stop.signal.reason;
         if (err instanceof PreviewError) throw err;
+        // The IRC link says what to do; a preview only says why it stopped (#541).
+        if (errorCode(err) === PROXY_CERT_REJECTED) throw new PreviewError("The image did not load: the proxy's certificate was rejected.");
         // A proxy error is honk's own sentence, such as "nothing listens on the proxy 127.0.0.1:9050": shown whole.
         const viaProxy = errorCode(err) === PROXY_ERROR;
         const message = shown(String((err as Error)?.message ?? err), viaProxy ? 200 : 80);

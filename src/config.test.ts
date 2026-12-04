@@ -586,9 +586,13 @@ describe("the proxy setting (#377)", () => {
     expect(config.servers.map((s) => s.proxy)).toEqual([undefined, "http://alice:pw@10.0.0.2:8080"]);
   });
 
+  test("an https:// proxy is kept (#541)", () => {
+    expect(load('{ "proxy": "https://proxy.example", "servers": [] }').proxy).toBe("https://proxy.example");
+  });
+
   test("a URL honk can't use is an error that says why", () => {
-    expect(String(loadError('{ "proxy": "https://127.0.0.1:8080", "servers": [] }'))).toContain(
-      '"proxy" must start with "socks5://", "socks5h://" or "http://", such as "socks5h://127.0.0.1:9050", not "https://127.0.0.1:8080"',
+    expect(String(loadError('{ "proxy": "ftp://127.0.0.1:8080", "servers": [] }'))).toContain(
+      '"proxy" must start with "socks5://", "socks5h://", "http://" or "https://", such as "socks5h://127.0.0.1:9050", not "ftp://127.0.0.1:8080"',
     );
     expect(String(loadError('{ "servers": [ { "host": "h", "proxy": 9050 } ] }'))).toContain(
       '"proxy" of h must be a URL, such as "socks5h://127.0.0.1:9050", not 9050',

@@ -6,7 +6,7 @@
 
 import net from "node:net";
 import tls from "node:tls";
-import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
+import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, PROXY_CERT_REJECTED, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./certErrors.ts";
 import { hostPort } from "../../connectTarget.ts";
 import { httpConnect } from "./httpProxy.ts";
 import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type ProxyServer } from "./socks5.ts";
@@ -151,9 +151,26 @@ export function isCertError(e: unknown): boolean {
  * Where a TLS connection goes. RFC 6066: no SNI for an IP address. Bun throws on one,
  * and without it still checks the IP in the certificate (#160).
  */
-function tlsAddress(t: Target): { host: string; port: number; servername?: string } {
+function tlsAddress(t: Pick<Target, "host" | "port" | "servername">): { host: string; port: number; servername?: string } {
   const servername = t.servername ?? (net.isIP(t.host) === 0 ? t.host : undefined);
   return { host: t.host, port: t.port, ...(servername ? { servername } : {}) };
+}
+
+/**
+ * The CAs an "https://" proxy's certificate may come from (#541): Bun's own list,
+ * NODE_EXTRA_CA_CERTS, and the OS store (Keychain, /etc/ssl), where a company puts the
+ * CA of its proxy. Only for the proxy: the check of an IRC server inside it stays as
+ * it was, so a CA that inspects TLS in the Keychain does not pass there. On Linux, Bun
+ * already reads /etc/ssl for every connection; on macOS it never reads the Keychain
+ * unless asked. Bun reads the OS store once, on the first call. A store it can't
+ * read adds nothing: the proxy's certificate error then says what to do.
+ */
+function proxyCAs(): string[] {
+  let system: string[] = [];
+  try {
+    system = tls.getCACertificates("system");
+  } catch {}
+  return [...tls.getCACertificates("default"), ...system];
 }
 
 /**
@@ -215,8 +232,11 @@ export async function connectSocket(t: Target, signal: AbortSignal, secure: tls.
     return handshake(sock, tlsOptions !== undefined, signal);
   }
   const target = await unlessAborted(proxyTarget(proxy, t.host), signal);
-  const raw = await handshake(net.connect({ host: proxy.host, port: proxy.port }), false, signal).catch((e: unknown) => {
-    throw signal.aborted ? e : proxyFailed(proxy, e, "reach");
+  const toProxy = proxy.tls ? tls.connect({ ...tlsAddress(proxy), ca: proxyCAs() }) : net.connect({ host: proxy.host, port: proxy.port });
+  const raw = await handshake(toProxy, proxy.tls === true, signal).catch((e: unknown) => {
+    // A connect timeout in the proxy's TLS handshake is the proxy's: with its own code,
+    // Session would take the IRC port for plain text and probe it.
+    throw signal.aborted && errorCode(e) !== TLS_HANDSHAKE_TIMEOUT ? e : proxyFailed(proxy, e, "reach");
   });
   const unhook = destroyOnAbort(raw, signal);
   try {
@@ -263,6 +283,26 @@ export async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): P
 }
 
 /**
+ * An "https://" proxy's certificate was rejected (#541). Only the facts: replies.ts
+ * says what to do, as for a server's certificate.
+ *
+ *   message: "the certificate of the proxy proxy.example:443 was rejected: CERT_HAS_EXPIRED"
+ */
+export class ProxyCertRejected extends Error {
+  readonly code = PROXY_CERT_REJECTED;
+  constructor(
+    readonly host: string,
+    readonly port: number,
+    /** The TLS code, such as "DEPTH_ZERO_SELF_SIGNED_CERT". */
+    readonly certCode: CertError,
+    /** For ERR_TLS_CERT_ALTNAME_INVALID: the names the certificate is for. */
+    readonly names: readonly string[],
+  ) {
+    super(`the certificate of the proxy ${hostPort(host, port)} was rejected: ${certCode}`);
+  }
+}
+
+/**
  * A socket error on the way to the proxy, as a PROXY_ERROR: its own code, such as
  * ECONNREFUSED, would make the text name the IRC server. `stage` says whether honk
  * was still connecting to the proxy, or already talking SOCKS5 or HTTP with it.
@@ -273,6 +313,8 @@ export async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): P
 function proxyFailed(proxy: ProxyServer, e: unknown, stage: "reach" | "talk"): Error {
   const where = `the proxy ${hostPort(proxy.host, proxy.port)}`;
   const code = errorCode(e);
+  // Only the system's CAs vouch for a proxy (#541): no /trust, no pin.
+  if (code !== undefined && isCertErrorCode(code)) return new ProxyCertRejected(proxy.host, proxy.port, code, certNames(e));
   switch (code) {
     case "ECONNREFUSED":
       return proxyError(`nothing listens on ${where}. Check that Tor, ssh -D or your other proxy is running`);
@@ -289,6 +331,11 @@ function proxyFailed(proxy: ProxyServer, e: unknown, stage: "reach" | "talk"): E
     case "ECONNRESET":
     case "EPIPE":
       return proxyError(`${where} closed the connection`);
+    // An https:// proxy (#541) that answered the TLS hello in plain text, as Squid's http_port does.
+    case "ERR_SSL_WRONG_VERSION_NUMBER":
+      return proxyError(`${where} does not speak TLS: if its URL should start with "http://", change "proxy"`);
+    case TLS_HANDSHAKE_TIMEOUT:
+      return proxyError(`${where} took the connection but did not finish the TLS handshake`);
   }
   const why = code ?? (e instanceof Error ? e.message : String(e));
   return proxyError(stage === "reach" ? `can't reach ${where}: ${why}` : `the connection to ${where} failed: ${why}`);

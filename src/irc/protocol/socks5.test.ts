@@ -152,9 +152,23 @@ test("parseProxyUrl reads socks5 and socks5h URLs, with a user and password", ()
   expect(parseProxyUrl("socks5://alice@proxy.example")).toEqual({ host: "proxy.example", port: 1080, resolve: "local", username: "alice", password: "" });
 });
 
+test("parseProxyUrl reads https:// URLs: TLS to the proxy, port 443 when the URL names none (#541)", () => {
+  expect(parseProxyUrl("https://proxy.example")).toEqual({ protocol: "http", tls: true, host: "proxy.example", port: 443, resolve: "proxy" });
+  expect(parseProxyUrl("https://proxy.example:443")).toEqual({ protocol: "http", tls: true, host: "proxy.example", port: 443, resolve: "proxy" });
+  expect(parseProxyUrl("HTTPS://alice:s3cret@Proxy.Example:8443")).toEqual({
+    protocol: "http",
+    tls: true,
+    host: "proxy.example",
+    port: 8443,
+    resolve: "proxy",
+    username: "alice",
+    password: "s3cret",
+  });
+});
+
 test("parseProxyUrl says what is wrong with a URL it can't use", () => {
   expect(parseProxyUrl("127.0.0.1:9050")).toBe("is not a URL");
-  expect(parseProxyUrl("https://127.0.0.1:8080")).toBe('must start with "socks5://", "socks5h://" or "http://"');
+  expect(parseProxyUrl("ftp://127.0.0.1:8080")).toBe('must start with "socks5://", "socks5h://", "http://" or "https://"');
   expect(parseProxyUrl("socks5://127.0.0.1:9050/tor")).toBe("must have no path, query or fragment");
   expect(parseProxyUrl("socks5://127.0.0.1:0")).toBe("must have a port from 1 to 65535");
   expect(parseProxyUrl(`socks5://${"a".repeat(256)}@h`)).toBe("has a user name or password longer than 255 bytes");

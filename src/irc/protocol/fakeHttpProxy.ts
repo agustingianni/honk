@@ -1,6 +1,7 @@
-/** A fake HTTP CONNECT proxy for tests of an "http://" "proxy" (#516). */
+/** A fake HTTP CONNECT proxy for tests of an "http://" or "https://" "proxy" (#516, #541). */
 
 import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
 
 /** What the fake proxy got in one CONNECT request. */
 export interface ConnectRequest {
@@ -17,15 +18,23 @@ export interface ConnectRequest {
  * passes the bytes both ways. With `auth`, a request without that Proxy-Authorization
  * gets a 407. `split` cuts its 200 answer into these pieces, sent one by one, and `extra`
  * adds bytes after it, as if the server's first bytes came in the same packet. `hosts`
- * maps a host name to the address the proxy connects to, as the proxy's own DNS.
+ * maps a host name to the address the proxy connects to, as the proxy's own DNS. With
+ * `tls`, it is an https proxy: clients speak TLS to it with that certificate first.
  */
 export async function fakeHttpProxy(
-  opts: { reply?: string; auth?: { user: string; password: string }; split?: number; extra?: string; hosts?: Record<string, string> } = {},
+  opts: {
+    reply?: string;
+    auth?: { user: string; password: string };
+    split?: number;
+    extra?: string;
+    hosts?: Record<string, string>;
+    tls?: { cert: string; key: string };
+  } = {},
 ) {
   const requests: ConnectRequest[] = [];
   const sockets = new Set<Socket>();
   const want = opts.auth && `Basic ${Buffer.from(`${opts.auth.user}:${opts.auth.password}`).toString("base64")}`;
-  const server: Server = createServer((client) => {
+  const onClient = (client: Socket) => {
     sockets.add(client);
     client.on("error", () => {});
     let buf = "";
@@ -65,12 +74,19 @@ export async function fakeHttpProxy(
       });
     };
     client.on("data", onData);
-  });
+  };
+  // A TLS server reports a failed handshake, such as a client that rejects its
+  // certificate, as tlsClientError; it needs a handler, or it is an uncaught error.
+  const server: Server = opts.tls ? createTlsServer(opts.tls, onClient).on("tlsClientError", () => {}) : createServer(onClient);
+  // Counted at TCP, so it also counts a client that gives up in the TLS handshake.
+  let connections = 0;
+  server.on("connection", () => connections++);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = (server.address() as { port: number }).port;
   return {
     port,
     requests,
+    connections: () => connections,
     stop: () => {
       for (const s of sockets) s.destroy();
       server.close();

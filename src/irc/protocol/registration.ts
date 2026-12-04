@@ -22,6 +22,7 @@ import { DEFAULT_CASEMAPPING, nameKey } from "../names.ts";
 import { formatMessage, type Message } from "./message.ts";
 import { Caps, parseCapList, parseKv, wholeNumber } from "./isupport.ts";
 import { authenticateLines, SaslAbort, type Mechanism } from "./sasl.ts";
+import type { CertError } from "./certErrors.ts";
 
 export interface RegConfig {
   readonly nick: string;
@@ -91,6 +92,12 @@ export type Fatal =
   /** passwordCommand or serverPasswordCommand gave no password (#429). `text` says why, never the password. */
   | { readonly code: "password-command"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
+  /**
+   * An "https://" proxy at `host` and `port` sent a certificate honk rejects (#541).
+   * `certCode` is the TLS code, such as "CERT_HAS_EXPIRED"; `names`, for a certificate
+   * with another host name, the names it is for.
+   */
+  | { readonly code: "proxy-cert"; readonly host: string; readonly port: number; readonly certCode: CertError; readonly names?: readonly string[] }
   /** The port answered TLS with plain text: it has no TLS. A retry would get the same. */
   | { readonly code: "no-tls" }
   | {
