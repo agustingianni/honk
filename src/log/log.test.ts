@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fakeClock } from "../fakeClock.ts";
 import { HistoryBatch } from "../irc/replay.ts";
 import {
+  BUFFER_ID_CACHE,
   DAMAGED_HELP,
   DEFAULT_LOG_SETTINGS,
   defaultLogPath,
@@ -133,6 +134,20 @@ test("lines wait about a second, or until 100 lines, then go to the file in one 
   expect(texts()).toEqual(["one"]);
   for (let i = 0; i < 100; i++) log.add("libera", honk, line(`n${i}`, { time: T + i }));
   expect(texts()).toHaveLength(101);
+});
+
+test("the cache of Buffer ids stays small when thousands of people send DMs", () => {
+  const { log } = open();
+  for (let i = 0; i <= BUFFER_ID_CACHE; i++) log.add("libera", { name: `nick${i}`, kind: "dm" }, line(`hi ${i}`, { nick: `nick${i}` }));
+  log.flush();
+  expect((log as unknown as { bufferIds: Map<string, unknown> }).bufferIds.size).toBe(BUFFER_ID_CACHE);
+  // A Buffer whose id left the cache still writes to its own row.
+  log.add("libera", { name: "nick0", kind: "dm" }, line("again", { nick: "nick0" }));
+  log.flush();
+  expect(rows("SELECT b.name, m.text FROM message m JOIN buffer b ON b.id = m.buffer_id WHERE b.name = 'nick0' ORDER BY m.id")).toEqual([
+    { name: "nick0", text: "hi 0" },
+    { name: "nick0", text: "again" },
+  ]);
 });
 
 test("close writes the lines still waiting", () => {
