@@ -50,24 +50,31 @@ test("a new top-level highlight is a Mention at once", async () => {
 
 test("a setting no one can change while honk runs is named, at each /reload until the next start", () => {
   const { path, write, reload } = start({ servers: [] });
-  write({ servers: [], theme: "nord", sendTyping: true });
-  expect(reload()).toEqual([`Reloaded ${path}: changed "sendTyping".`, `"theme" changes when honk starts again.`]);
-  expect(reload()).toEqual([`"theme" changes when honk starts again.`]);
+  write({ servers: [], title: false, sendTyping: true });
+  expect(reload()).toEqual([`Reloaded ${path}: changed "sendTyping".`, `"title" changes when honk starts again.`]);
+  expect(reload()).toEqual([`"title" changes when honk starts again.`]);
   // Back as it was at the start: nothing waits any more.
   write({ servers: [], sendTyping: true });
   expect(reload()).toEqual([`Nothing changed in ${path}.`]);
 });
 
-test("the client applies the display settings, and leaves the theme for the next start", () => {
+test("the client applies the display settings and the theme, and leaves the title for the next start", () => {
   let now = liveSettings(loadConfig(["--config", join(tempDir("reload-settings"), "none.json")]), {});
   const { path, write, reload } = start({ servers: [] }, (config, changed) => {
     const done = reloadLiveSettings(now, config, changed, {});
     now = done.next;
     return { notes: [], later: done.later };
   });
-  write({ servers: [], theme: "nord", joinPart: "smart", density: "compact" });
-  expect(reload()).toEqual([`Reloaded ${path}: changed "joinPart" and "density".`, `"theme" changes when honk starts again.`]);
-  expect([now.display.joinPart, now.display.density]).toEqual(["smart", "compact"]);
+  write({ servers: [], theme: "nord", joinPart: "smart", density: "compact", title: false });
+  expect(reload()).toEqual([`Reloaded ${path}: changed "theme", "joinPart" and "density".`, `"title" changes when honk starts again.`]);
+  expect([now.theme, now.display.joinPart, now.display.density]).toEqual(["nord", "smart", "compact"]);
+});
+
+test("a theme the picker saved is no change", () => {
+  const { path, write, reload } = start({ servers: [] });
+  write({ servers: [], theme: "nord" });
+  m!.settingSaved("theme", "nord");
+  expect(reload()).toEqual([`Nothing changed in ${path}.`]);
 });
 
 test("a key set to its default, or left out, is no change", () => {

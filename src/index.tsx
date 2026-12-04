@@ -104,12 +104,17 @@ interface HotState {
   linkCommand?: string[] | false;
   /** "bell": true rings the terminal bell. /reload changes it. See src/bell.ts. */
   bell?: boolean;
+  /** The "theme" of the config as written, which /reload compares. */
+  theme?: string;
+  /** Draws App: renderApp of the newest module, so /reload never draws an App from before a hot reload. */
+  render?: (hot: HotState) => void;
 }
 
 /**
  * The client's part of /reload (see OnReload): the keys, and the settings that
- * reloadLiveSettings can change while honk runs. "ascii" and "timestamps" change the
- * text of rows App keeps, so App starts over for them, as after a hot reload.
+ * reloadLiveSettings can change while honk runs. "ascii", "timestamps" and "theme"
+ * change the text and colors of rows App keeps, so App starts over for them, as after a
+ * hot reload.
  */
 function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[]): ReturnType<OnReload> {
   const notes: string[] = [];
@@ -125,13 +130,24 @@ function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[
     linkCommand: hot.linkCommand,
     mouse: hot.renderer.useMouse,
     bell: hot.bell ?? false,
+    theme: hot.theme,
   };
   const { next, later, warnings } = reloadLiveSettings(now, reloaded, changed, process.env);
+  const theme = selectTheme(next.theme, hot.themes);
+  if (next.theme !== now.theme && theme.warning) warnings.push(theme.warning);
   for (const warning of warnings) hot.manager.addAppNotice(warning);
-  if (next.ascii !== hot.ascii || next.timeFormat !== hot.timeFormat) hot.version += 1;
-  Object.assign(hot, { display: next.display, timeFormat: next.timeFormat, ascii: next.ascii, linkCommand: next.linkCommand, bell: next.bell });
+  if (next.ascii !== hot.ascii || next.timeFormat !== hot.timeFormat || theme.entry.id !== hot.themeId) hot.version += 1;
+  Object.assign(hot, {
+    display: next.display,
+    timeFormat: next.timeFormat,
+    ascii: next.ascii,
+    linkCommand: next.linkCommand,
+    bell: next.bell,
+    theme: next.theme,
+    themeId: theme.entry.id,
+  });
   hot.renderer.useMouse = next.mouse;
-  renderApp(hot);
+  (hot.render ?? renderApp)(hot);
   return { notes, later };
 }
 
@@ -351,6 +367,9 @@ if (!g.__ircHot) {
   // default one. With --theme, the flag still wins at the next start.
   const saveTheme = (id: string) => {
     hot.themeId = id;
+    hot.theme = id;
+    // The file says this theme now: /reload must not find it changed.
+    manager.settingSaved("theme", id);
     try {
       saveThemeSetting(configPath, id);
     } catch (err) {
@@ -389,12 +408,14 @@ if (!g.__ircHot) {
     dcc: config.dcc?.enabled ?? false,
     linkCommand: config.linkCommand,
     bell: liveSettings(config, process.env).bell,
+    theme: config.theme,
   };
   g.__ircHot = hot;
 }
 
 const hot = g.__ircHot;
 hot.version += 1;
+hot.render = renderApp;
 renderApp(hot);
 
 /** Draws App with what `hot` holds. A new hot.version starts App over. */

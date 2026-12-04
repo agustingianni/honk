@@ -25,6 +25,7 @@ test("the defaults, with ascii from TERM", () => {
     linkCommand: undefined,
     mouse: true,
     bell: false,
+    theme: undefined,
   });
   expect(liveSettings(load({}), { TERM: "linux" }).ascii).toBe(true);
 });
@@ -40,6 +41,7 @@ test("each setting it knows changes, and only the changed ones", () => {
     linkCommand: false,
     mouse: false,
     bell: true,
+    theme: undefined,
   });
   expect([later, warnings]).toEqual([[], []]);
   // Not in `changed`: kept as it was.
@@ -48,9 +50,9 @@ test("each setting it knows changes, and only the changed ones", () => {
 
 test("a setting it can't change now waits, and an unknown time format warns", () => {
   const before = defaults();
-  const config = load({ theme: "nord", notifications: false, timestamps: "HH" });
-  const { next, later, warnings } = reloadLiveSettings(before, config, ["theme", "notifications", "timestamps"], env);
-  expect(later).toEqual(["theme", "notifications"]);
-  expect(next.timeFormat).toBe("HH:mm");
+  const config = load({ theme: "nord", notifications: false, title: false, timestamps: "HH" });
+  const { next, later, warnings } = reloadLiveSettings(before, config, ["theme", "notifications", "title", "timestamps"], env);
+  expect(later).toEqual(["notifications", "title"]);
+  expect([next.theme, next.timeFormat]).toEqual(["nord", "HH:mm"]);
   expect(warnings).toEqual([expect.stringContaining('unknown timestamps format "HH"')]);
 });

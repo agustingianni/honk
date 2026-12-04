@@ -727,8 +727,10 @@ export class IrcManager {
     return this.countBotUnread || !message.bot;
   }
 
-  /** Answers CTCP VERSION, CLIENTINFO, PING and TIME; none with "ctcpReplies": false. See ctcpReplies.ts. */
-  private ctcpReplies: CtcpReplies | undefined;
+  /** Answers CTCP VERSION, CLIENTINFO, PING and TIME. See ctcpReplies.ts. */
+  private readonly ctcpReplies: CtcpReplies;
+  /** "ctcpReplies": false answers none. /reload changes it, and keeps the replies' rate limit. */
+  private answersCtcp: boolean;
   /** The CTCP queries of /ctcp and /ping, and the replies to show. See ctcpQueries.ts. */
   private readonly ctcpQueries = new CtcpQueries({
     show: (serverId, text, asked) =>
@@ -889,7 +891,11 @@ export class IrcManager {
       undefined,
       options.channelListStore,
     );
-    this.ctcpReplies = this.newCtcpReplies(options.ctcpReplies, options.ctcpTime);
+    this.answersCtcp = options.ctcpReplies ?? SETTINGS.ctcpReplies.default;
+    this.ctcpReplies = new CtcpReplies(
+      { notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) },
+      options.ctcpTime ?? SETTINGS.ctcpTime.default,
+    );
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>
@@ -2174,7 +2180,7 @@ export class IrcManager {
       case "privmsg":
         // A query a bouncer plays back is old: its asker is not waiting any more. One
         // from someone you ignore gets no answer.
-        if (fresh && !this.hidingLine) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
+        if (fresh && !this.hidingLine && this.answersCtcp) this.ctcpReplies.privmsg(serverId, v, ev.ctx);
         // A DCC offer is a CTCP: one a bouncer plays back is old and never one you can
         // accept, and one from someone you ignore for "ctcp" shows nothing.
         if (v.ctcp?.command === "DCC") {
@@ -4400,12 +4406,18 @@ export class IrcManager {
       case "countBotUnread":
         this.countBotUnread = settings.countBotUnread ?? SETTINGS.countBotUnread.default;
         return true;
-      case "sendTyping":
-        this.sendTyping = settings.sendTyping ?? SETTINGS.sendTyping.default;
+      case "sendTyping": {
+        const on = settings.sendTyping ?? SETTINGS.sendTyping.default;
+        // While it is still on: the channels you type in must not see you typing on.
+        if (!on) this.typing.stopSending();
+        this.sendTyping = on;
         return true;
+      }
       case "ctcpReplies":
+        this.answersCtcp = settings.ctcpReplies ?? SETTINGS.ctcpReplies.default;
+        return true;
       case "ctcpTime":
-        this.ctcpReplies = this.newCtcpReplies(settings.ctcpReplies, settings.ctcpTime);
+        this.ctcpReplies.time = settings.ctcpTime ?? SETTINGS.ctcpTime.default;
         return true;
       case "proxy":
         return true;
@@ -4414,11 +4426,12 @@ export class IrcManager {
     }
   }
 
-  /** The CTCP replies for "ctcpReplies" and "ctcpTime": none when "ctcpReplies" is false. */
-  private newCtcpReplies(on: boolean | undefined, time: CtcpTime | undefined): CtcpReplies | undefined {
-    if (!(on ?? SETTINGS.ctcpReplies.default)) return undefined;
-    const notice = (serverId: string, nick: string, text: string) => this.ctcpNotice(serverId, nick, text);
-    return new CtcpReplies({ notice }, time ?? SETTINGS.ctcpTime.default);
+  /**
+   * The client changed a setting and saved it in the config file, as the theme picker
+   * does with "theme". /reload then finds the file as honk runs.
+   */
+  settingSaved<K extends SettingKey>(key: K, value: SettingValues[K]): void {
+    this.settings = { ...this.settings, [key]: value };
   }
 
   /**

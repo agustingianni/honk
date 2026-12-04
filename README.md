@@ -359,9 +359,23 @@ disconnected takes the new settings and stays disconnected. Servers you added
 with `/connect` stay. A login from `/register` and a pin from `/trust` that you
 have not saved yet are kept, and so are `--server`, `--nick` and `--password`
 from the command line. If the file is missing or not valid, honk says why and
-changes nothing. `/reload` reads only `"servers"`, `"keys"` (see
-[Change the keys](#change-the-keys)) and the top-level `"proxy"`: other settings, such as `"theme"`, change at
-the next start.
+changes nothing.
+
+`/reload` also applies the other settings of the file, such as `"joinPart"`,
+`"highlights"`, `"theme"` and `"keys"` (see [Change the keys](#change-the-keys)),
+and names each one it changed. A few can change only when honk starts: today
+`"notifications"`, `"title"` and `"programStatus"`. `/reload` says so, at each
+`/reload` until the next start:
+
+```
+/reload
+Reloaded /Users/goose/.config/honk/config.json: changed "joinPart" and "theme".
+"title" changes when honk starts again.
+```
+
+A new `"ascii"`, `"timestamps"` or `"theme"` draws the screen from the start, so
+the chat scrolls back to its newest line. `"logs"`, `"dcc"` and `"images"` are
+read only when honk starts.
 
 At the next start, honk opens on the buffer you had on screen when you quit,
 such as `#rust` on libera. A channel shows once honk has joined it; until then

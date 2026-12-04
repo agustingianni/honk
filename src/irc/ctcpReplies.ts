@@ -115,8 +115,8 @@ export class CtcpReplies {
 
   constructor(
     private readonly host: CtcpRepliesHost,
-    /** The "ctcpTime" setting: the time zone TIME tells. */
-    private readonly time?: CtcpTime,
+    /** The "ctcpTime" setting: the time zone TIME tells. /reload changes it. */
+    public time?: CtcpTime,
     private readonly clock: Clock = systemClock,
   ) {}
 

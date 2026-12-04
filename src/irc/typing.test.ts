@@ -167,3 +167,17 @@ test("/me counts as typing: it sends a message too (review)", () => {
   typing.typed("lab", "alice", "/me");
   expect(sent).toEqual(["#honk active", "#rust active"]);
 });
+
+test('"sendTyping" going off sends done where you type, at once, and cancels a done that waits', () => {
+  const { clock, typing, sent } = setup();
+  typing.typed("lab", "#honk", "h");
+  typing.typed("lab", "#rust", "h");
+  typing.typed("lab", "#rust", "");
+  typing.typed("lab", "alice", "hi");
+  typing.sentMessage("lab", "alice");
+  typing.stopSending();
+  // alice saw a message, which ended the typing there.
+  expect(sent).toEqual(["#honk active", "#rust active", "alice active", "#honk done", "#rust done"]);
+  clock.advance(10_000);
+  expect(sent).toHaveLength(5);
+});

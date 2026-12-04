@@ -199,8 +199,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "save", summary: "Save this server and its login to your config file, to connect at every start" },
   {
     name: "reload",
-    summary: "Read the servers and keys in your config file again, and connect to the servers as it says now",
-    more: "Other settings, such as the theme, change at the next start",
+    summary: "Read your config file again: connect to the servers as it says now, and apply its settings",
+    more: "It names each setting it changed, and the few that change only at the next start, such as the title",
   },
   {
     name: "trust",

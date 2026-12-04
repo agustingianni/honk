@@ -3,7 +3,7 @@
 // come here. A changed setting this file does not name waits for the next start, and
 // /reload says so:
 //
-//   "theme" changes when honk starts again.
+//   "title" changes when honk starts again.
 
 import type { LoadedConfig } from "./config.ts";
 import { DISPLAY_KEYS, SETTINGS, type SettingKey } from "./settings.ts";
@@ -19,6 +19,8 @@ export interface LiveSettings {
   linkCommand: string[] | false | undefined;
   mouse: boolean;
   bell: boolean;
+  /** The "theme" of the config, as written: the client finds it among its themes. */
+  theme: string | undefined;
 }
 
 const DISPLAY: ReadonlySet<SettingKey> = new Set(DISPLAY_KEYS);
@@ -32,6 +34,7 @@ export function liveSettings(config: LoadedConfig, env: Record<string, string | 
     linkCommand: config.linkCommand,
     mouse: config.mouse ?? SETTINGS.mouse.default,
     bell: config.bell ?? SETTINGS.bell.default,
+    theme: config.theme,
   };
 }
 
@@ -40,8 +43,8 @@ export function liveSettings(config: LoadedConfig, env: Record<string, string | 
  * and the ones that wait for the next start (`later`). `warnings` say what it could not
  * use, such as an unknown "timestamps" format.
  *
- *   reloadLiveSettings(now, config with "joinPart": "smart" and "theme": "nord", ["joinPart", "theme"], env)
- *     -> { next: { ...now, display: { ...now.display, joinPart: "smart" } }, later: ["theme"], warnings: [] }
+ *   reloadLiveSettings(now, config with "joinPart": "smart" and "title": false, ["joinPart", "title"], env)
+ *     -> { next: { ...now, display: { ...now.display, joinPart: "smart" } }, later: ["title"], warnings: [] }
  */
 export function reloadLiveSettings(
   now: LiveSettings,
@@ -63,6 +66,7 @@ export function reloadLiveSettings(
     else if (key === "linkCommand") next.linkCommand = read.linkCommand;
     else if (key === "mouse") next.mouse = read.mouse;
     else if (key === "bell") next.bell = read.bell;
+    else if (key === "theme") next.theme = read.theme;
     else later.push(key);
   }
   return { next, later, warnings };
