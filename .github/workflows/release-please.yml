@@ -164,8 +164,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Runs the image for each CPU on its own runner, with the flags the README
-  # recommends. It runs while the binaries are tested.
+  # Runs the image for each CPU on its own runner, with the flags the docs
+  # recommend. It runs while the binaries are tested.
   image-test:
     name: Test the Docker image (${{ matrix.arch }})
     needs: [release-please, image]

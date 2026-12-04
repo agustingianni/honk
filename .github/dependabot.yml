@@ -23,6 +23,19 @@ updates:
     commit-message:
       prefix: build
       include: scope
+  # The docs site (docs-site/). Its packages never go into the honk binary.
+  - package-ecosystem: bun
+    directory: /docs-site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      astro:
+        patterns: ["astro", "@astrojs/*"]
+    commit-message:
+      prefix: build
+      include: scope
   - package-ecosystem: github-actions
     directory: /
     schedule:

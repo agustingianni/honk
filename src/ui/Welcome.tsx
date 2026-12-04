@@ -158,7 +158,7 @@ export function Welcome({ nick: startNick, width, height, focused, configFile, n
     }
   });
 
-  // A command pasted outside a field, such as "/connect irc.libera.chat" from the README,
+  // A command pasted outside a field, such as "/connect irc.libera.chat" from the docs,
   // goes to the omnibox as if typed. In a field, the field takes the paste.
   usePaste((event) => {
     if (!focused || inField) return;

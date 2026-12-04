@@ -1066,7 +1066,7 @@
           "type": "null"
         }
       ],
-      "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See \"Keys\" in the README."
+      "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See https://agustingianni.github.io/honk/docs/using/keys/#change-the-keys."
     },
     "dcc": {
       "anyOf": [

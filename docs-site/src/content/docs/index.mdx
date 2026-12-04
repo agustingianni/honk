@@ -1,0 +1,42 @@
+---
+title: honk documentation
+description: How to install, use and configure honk, an IRC client for your terminal.
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+honk is an IRC client for your terminal, built around the keyboard. These pages
+explain how to install it, how to use it, and every setting it has.
+
+## New to honk
+
+```sh
+curl -fsSL https://agustingianni.github.io/honk/install.sh | sh
+honk
+```
+
+The first start opens a welcome screen: pick your nick and a network, such as
+Libera.Chat, and press Enter. To look around without connecting anywhere, run
+`honk --demo`.
+
+<CardGrid>
+  <LinkCard title="Install" description="macOS and Linux, a binary you check yourself, upgrades." href="/honk/docs/start/install/" />
+  <LinkCard title="Connect to a server" description="From the command line or from inside honk." href="/honk/docs/start/connect/" />
+  <LinkCard title="Keys" description="Ctrl+K jumps anywhere. The other keys, and how to change them." href="/honk/docs/using/keys/" />
+  <LinkCard title="Settings screen" description="Change the theme and other settings with /settings." href="/honk/docs/config/settings/" />
+</CardGrid>
+
+## Setting it up your way
+
+<CardGrid>
+  <LinkCard title="The config file" description="Several servers, channels to join, and editing the file while honk runs." href="/honk/docs/config/config-file/" />
+  <LinkCard title="Nicks and login" description="SASL, NickServ, passwords from a password manager, client certificates." href="/honk/docs/config/nicks-and-login/" />
+  <LinkCard title="Proxy and Tor" description="Connect through Tor, a SOCKS5 or HTTP proxy, or ssh -D." href="/honk/docs/guides/proxy-and-tor/" />
+  <LinkCard title="Over SSH" description="Use IRC on a machine you reach over SSH." href="/honk/docs/guides/over-ssh/" />
+</CardGrid>
+
+## Help and source
+
+Ask in `#honk` on Libera.Chat, or [open an issue](https://github.com/agustingianni/honk/issues).
+To work on honk itself, read
+[CONTRIBUTING.md](https://github.com/agustingianni/honk/blob/main/CONTRIBUTING.md).

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs `honk --demo` in a honk image with the hardening flags the README
-# recommends, and checks that it works. CI runs it on every pull request, and
+# Runs `honk --demo` in a honk image with the hardening flags the docs
+# recommend, and checks that it works. CI runs it on every pull request, and
 # the release runs it on each CPU before it pushes the image.
 #
 #   sh scripts/test-docker-image.sh honk-test:latest

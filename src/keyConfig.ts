@@ -23,6 +23,7 @@ import {
   parseKey,
   resolveBindings,
 } from "./keys.ts";
+import { docsUrl } from "./docsUrl.ts";
 
 const EXAMPLE = '{"closeBuffer": ["ctrl+g"]}';
 
@@ -82,7 +83,7 @@ export function readKeys(path: string, value: unknown): KeyOverrides {
     const where = `${path}: "keys.${name}"`;
     if (!isAction(name)) {
       const near = closestAction(name);
-      throw new ConfigError(`${where} is not an action.${near ? ` Did you mean "${near}"?` : ""} See "Keys" in the README`);
+      throw new ConfigError(`${where} is not an action.${near ? ` Did you mean "${near}"?` : ""} See ${docsUrl("using/keys/#change-the-keys")}`);
     }
     const list = keyList(keys);
     if (!list) throw new ConfigError(`${where} must be a list of keys, such as ["ctrl+g"], or "none" for no key`);
