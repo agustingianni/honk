@@ -55,12 +55,14 @@ const proxy = (description: string): Schema => ({
  * `s` that also takes null, for a key whose reader counts null as left out, so the
  * editor does not underline it:
  *
- *   orNull({ type: "boolean" }) -> { type: ["boolean", "null"] }
+ *   orNull({ type: "boolean", description }) -> { anyOf: [{ type: "boolean" }, { type: "null" }], description }
+ *
+ * Null goes in its own anyOf branch, not in "enum" or "type": VS Code then reports the
+ * value's own branch, such as 'Valid values: "all", "smart", "none".', with no null.
  */
-function orNull(s: Schema): Schema {
-  return s.enum ? { ...s, enum: [...(s.enum as unknown[]), null] }
-    : s.anyOf ? { ...s, anyOf: [...(s.anyOf as Schema[]), { type: "null" }] }
-    : { ...s, type: [s.type, "null"] };
+function orNull({ description, ...s }: Schema): Schema {
+  const branches = s.anyOf ? (s.anyOf as Schema[]) : [s];
+  return { anyOf: [...branches, { type: "null" }], ...(description ? { description } : {}) };
 }
 
 /** `properties` with orNull on each, for an object whose every key takes null. */

@@ -10,216 +10,256 @@
       "description": "The URL of this schema, for your editor."
     },
     "servers": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "items": {
-        "type": "object",
-        "description": "One IRC server or bouncer.",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "A short name for the server, such as \"libera\". Its \"name\" when left out, else its host."
-          },
-          "name": {
-            "type": "string",
-            "description": "The name the sidebar shows. The id when left out."
-          },
-          "via": {
-            "type": "string",
-            "description": "The bouncer this server goes through, such as \"soju\", shown next to its name."
-          },
-          "host": {
-            "type": "string",
-            "description": "The server's host name or IP address, such as \"irc.libera.chat\"."
-          },
-          "port": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535,
-            "description": "6697 with TLS, 6667 without, when left out."
-          },
-          "tls": {
-            "type": "boolean",
-            "description": "Connect with TLS. True when left out, unless the port is 6667."
-          },
-          "nick": {
-            "type": "string",
-            "description": "Your nick on this server."
-          },
-          "altNicks": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string",
-              "pattern": "^\\S+$"
-            },
-            "description": "Nicks to try at login, in order, when the server refuses \"nick\", such as [\"goose_\", \"gooseirc\"]."
-          },
-          "regainNick": {
-            "type": "boolean",
-            "description": "When the server refused \"nick\" at login, take it back once it is free. On unless false."
-          },
-          "username": {
-            "type": "string",
-            "description": "The user name sent at login. For a bouncer such as soju, it can pick the network: \"goose/libera\"."
-          },
-          "realname": {
-            "type": "string",
-            "description": "The real name others see in /whois."
-          },
-          "password": {
-            "type": "string",
-            "description": "Your account password. \"passwordCommand\" keeps it out of the file."
-          },
-          "passwordCommand": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "prefixItems": [
-              {
-                "type": "string",
-                "minLength": 1
-              }
-            ],
-            "minItems": 1,
-            "description": "A command whose first line of output is \"password\", such as [\"pass\", \"show\", \"libera\"]."
-          },
-          "serverPassword": {
-            "type": "string",
-            "description": "The server password (PASS), for a server or bouncer that asks for one."
-          },
-          "serverPasswordCommand": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "prefixItems": [
-              {
-                "type": "string",
-                "minLength": 1
-              }
-            ],
-            "minItems": 1,
-            "description": "A command whose first line of output is \"serverPassword\"."
-          },
-          "authMethod": {
-            "enum": [
-              "sasl",
-              "scram",
-              "saslExternal",
-              "NickServ",
-              null
-            ],
-            "description": "How to log in to your account: \"sasl\" (the default with a password), \"scram\", \"saslExternal\" (with \"tlsCert\" and \"tlsKey\") or \"NickServ\"."
-          },
-          "allowPlaintextPassword": {
-            "type": "boolean",
-            "description": "Send the password without TLS to a host that is not this machine."
-          },
-          "channels": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The channels to join, such as [\"#rust\", \"#honk\"]."
-          },
-          "autoConnect": {
-            "type": "boolean",
-            "description": "Connect to this server when honk starts. True when left out."
-          },
-          "logExclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Buffer names this server never writes to the log, such as [\"#secret\"]."
-          },
-          "highlights": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string",
-              "pattern": "\\S"
-            },
-            "description": "Words that make a channel line a mention on this server, like your nick does. They add to the top-level \"highlights\"."
-          },
-          "ignore": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "Whose lines honk hides on this server: a nick or a nick!user@host mask, then the types, such as [\"spambot\", \"*!*@1.2.3.4 ctcp\"]."
-          },
-          "onConnect": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string",
-              "pattern": "^/"
-            },
-            "description": "Slash commands run after each login, before the channels are joined, such as [\"/mode goose +x\", \"/delay 2\"]."
-          },
-          "tlsFingerprint": {
-            "type": "string",
-            "pattern": "^[\\s:]*([0-9A-Fa-f][\\s:]*){64}$",
-            "description": "The SHA-256 fingerprint of the server's certificate, \"6C:BA:...:F2:A2\". It replaces the certificate checks, for a bouncer with a self-signed certificate."
-          },
-          "tlsServerName": {
-            "type": "string",
-            "description": "The host name to check the certificate against, when it is not \"host\", such as \"irc.libera.chat\" behind \"ssh -L\"."
-          },
-          "tlsCert": {
-            "type": "string",
-            "description": "The path to a client certificate (PEM), for \"authMethod\": \"saslExternal\". Relative to the config file."
-          },
-          "tlsKey": {
-            "type": "string",
-            "description": "The path to the private key of \"tlsCert\" (PEM)."
-          },
-          "proxy": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
-            "description": "A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level \"proxy\", such as \"socks5h://127.0.0.1:9050\"."
-          },
-          "images": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "Image previews on this server. \"off\" turns them off here only.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "One IRC server or bouncer.",
             "properties": {
-              "preview": {
-                "enum": [
-                  "click",
-                  "off",
-                  null
+              "id": {
+                "type": "string",
+                "description": "A short name for the server, such as \"libera\". Its \"name\" when left out, else its host."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name the sidebar shows. The id when left out."
+              },
+              "via": {
+                "type": "string",
+                "description": "The bouncer this server goes through, such as \"soju\", shown next to its name."
+              },
+              "host": {
+                "type": "string",
+                "description": "The server's host name or IP address, such as \"irc.libera.chat\"."
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535,
+                "description": "6697 with TLS, 6667 without, when left out."
+              },
+              "tls": {
+                "type": "boolean",
+                "description": "Connect with TLS. True when left out, unless the port is 6667."
+              },
+              "nick": {
+                "type": "string",
+                "description": "Your nick on this server."
+              },
+              "altNicks": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^\\S+$"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
                 ],
-                "description": "\"click\" (the default) loads an image only when you click it; \"off\" loads none."
+                "description": "Nicks to try at login, in order, when the server refuses \"nick\", such as [\"goose_\", \"gooseirc\"]."
+              },
+              "regainNick": {
+                "type": "boolean",
+                "description": "When the server refused \"nick\" at login, take it back once it is free. On unless false."
+              },
+              "username": {
+                "type": "string",
+                "description": "The user name sent at login. For a bouncer such as soju, it can pick the network: \"goose/libera\"."
+              },
+              "realname": {
+                "type": "string",
+                "description": "The real name others see in /whois."
+              },
+              "password": {
+                "type": "string",
+                "description": "Your account password. \"passwordCommand\" keeps it out of the file."
+              },
+              "passwordCommand": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ],
+                "minItems": 1,
+                "description": "A command whose first line of output is \"password\", such as [\"pass\", \"show\", \"libera\"]."
+              },
+              "serverPassword": {
+                "type": "string",
+                "description": "The server password (PASS), for a server or bouncer that asks for one."
+              },
+              "serverPasswordCommand": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ],
+                "minItems": 1,
+                "description": "A command whose first line of output is \"serverPassword\"."
+              },
+              "authMethod": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "sasl",
+                      "scram",
+                      "saslExternal",
+                      "NickServ"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How to log in to your account: \"sasl\" (the default with a password), \"scram\", \"saslExternal\" (with \"tlsCert\" and \"tlsKey\") or \"NickServ\"."
+              },
+              "allowPlaintextPassword": {
+                "type": "boolean",
+                "description": "Send the password without TLS to a host that is not this machine."
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The channels to join, such as [\"#rust\", \"#honk\"]."
+              },
+              "autoConnect": {
+                "type": "boolean",
+                "description": "Connect to this server when honk starts. True when left out."
+              },
+              "logExclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Buffer names this server never writes to the log, such as [\"#secret\"]."
+              },
+              "highlights": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Words that make a channel line a mention on this server, like your nick does. They add to the top-level \"highlights\"."
+              },
+              "ignore": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whose lines honk hides on this server: a nick or a nick!user@host mask, then the types, such as [\"spambot\", \"*!*@1.2.3.4 ctcp\"]."
+              },
+              "onConnect": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^/"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Slash commands run after each login, before the channels are joined, such as [\"/mode goose +x\", \"/delay 2\"]."
+              },
+              "tlsFingerprint": {
+                "type": "string",
+                "pattern": "^[\\s:]*([0-9A-Fa-f][\\s:]*){64}$",
+                "description": "The SHA-256 fingerprint of the server's certificate, \"6C:BA:...:F2:A2\". It replaces the certificate checks, for a bouncer with a self-signed certificate."
+              },
+              "tlsServerName": {
+                "type": "string",
+                "description": "The host name to check the certificate against, when it is not \"host\", such as \"irc.libera.chat\" behind \"ssh -L\"."
+              },
+              "tlsCert": {
+                "type": "string",
+                "description": "The path to a client certificate (PEM), for \"authMethod\": \"saslExternal\". Relative to the config file."
+              },
+              "tlsKey": {
+                "type": "string",
+                "description": "The path to the private key of \"tlsCert\" (PEM)."
+              },
+              "proxy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level \"proxy\", such as \"socks5h://127.0.0.1:9050\"."
+              },
+              "images": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "preview": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "click",
+                              "off"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "\"click\" (the default) loads an image only when you click it; \"off\" loads none."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Image previews on this server. \"off\" turns them off here only."
               }
             },
+            "required": [
+              "host"
+            ],
             "additionalProperties": false
           }
         },
-        "required": [
-          "host"
-        ],
-        "additionalProperties": false
-      },
+        {
+          "type": "null"
+        }
+      ],
       "description": "The servers honk knows."
     },
     "notifications": {
@@ -321,523 +361,591 @@
       "description": "The color theme, such as \"nord\". A theme file in ~/.config/honk/themes/ adds its own name. Default: \"tokyo-night\"."
     },
     "mouse": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."
     },
     "ascii": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Draw only ASCII symbols. When left out, honk decides from TERM."
     },
     "nickColumnMax": {
-      "type": [
-        "integer",
-        "null"
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 32
+        },
+        {
+          "type": "null"
+        }
       ],
-      "minimum": 8,
-      "maximum": 32,
       "description": "The most cells the nick column takes. 16 when left out."
     },
     "pasteConfirmLines": {
-      "type": [
-        "integer",
-        "null"
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
       ],
-      "minimum": 0,
       "description": "A paste of more lines than this asks first. 5 when left out; 0 never asks."
     },
     "colorNamesInText": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Draw the nicks and channel names in a message in their colors. True when left out."
     },
     "joinPart": {
-      "enum": [
-        "all",
-        "smart",
-        "none",
-        null
+      "anyOf": [
+        {
+          "enum": [
+            "all",
+            "smart",
+            "none"
+          ]
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Which join, part and quit lines a channel shows: \"all\" (the default), \"smart\" (only of people who talked in the last 10 minutes) or \"none\"."
     },
     "density": {
-      "enum": [
-        "auto",
-        "comfortable",
-        "compact",
-        null
+      "anyOf": [
+        {
+          "enum": [
+            "auto",
+            "comfortable",
+            "compact"
+          ]
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "A row of padding around the headers and bars: \"comfortable\" keeps it, \"compact\" drops it, \"auto\" (the default) drops it below 30 rows."
     },
     "timestamps": {
-      "enum": [
-        "HH:mm",
-        "HH:mm:ss",
-        "h:mm a",
-        "none",
-        null
+      "anyOf": [
+        {
+          "enum": [
+            "HH:mm",
+            "HH:mm:ss",
+            "h:mm a",
+            "none"
+          ]
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "The time on each chat line. \"HH:mm\" when left out."
     },
     "logs": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "The log of your chats on disk.",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "False turns the log off. True when left out."
-        },
-        "retentionDays": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Days to keep chat lines. 0 (the default) keeps them forever."
-        },
-        "eventRetentionDays": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Days to keep joins, parts, quits and nick changes. 30 when left out; 0 keeps them forever."
-        },
-        "exclude": {
-          "type": "array",
-          "items": {
-            "type": "string"
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "False turns the log off. True when left out."
+            },
+            "retentionDays": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Days to keep chat lines. 0 (the default) keeps them forever."
+            },
+            "eventRetentionDays": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Days to keep joins, parts, quits and nick changes. 30 when left out; 0 keeps them forever."
+            },
+            "exclude": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Buffer names never logged on any server, such as [\"nickserv\"]."
+            }
           },
-          "description": "Buffer names never logged on any server, such as [\"nickserv\"]."
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
         }
-      },
-      "additionalProperties": false
+      ],
+      "description": "The log of your chats on disk."
     },
     "keys": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See \"Keys\" in the README.",
-      "properties": {
-        "leader": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "leader": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that start a key in two parts, such as Ctrl+X W. Default: \"ctrl+x\". [], \"none\" or false: no key."
             },
-            {
-              "type": "string"
+            "omnibox": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that open the omnibox. Default: \"ctrl+k\". [], \"none\" or false: no key."
             },
-            {
-              "const": false
+            "search": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that search your chat logs. Default: \"ctrl+f\". [], \"none\" or false: no key."
+            },
+            "preview": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that show the newest image link. Default: \"ctrl+o\". [], \"none\" or false: no key."
+            },
+            "toggleSidebar": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that show or hide the sidebar. Default: \"ctrl+b\". [], \"none\" or false: no key."
+            },
+            "toggleUserList": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that show or hide the user list. Default: \"alt+u\", \"<leader>u\". [], \"none\" or false: no key."
+            },
+            "toggleHideRead": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that show only the pinned and unread buffers in the sidebar, or all of them. Default: \"alt+h\", \"<leader>h\". [], \"none\" or false: no key."
+            },
+            "listChannels": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that open the channel list. Default: \"alt+l\", \"<leader>l\". [], \"none\" or false: no key."
+            },
+            "closeBuffer": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that close this buffer. Default: \"alt+w\", \"<leader>w\". [], \"none\" or false: no key."
+            },
+            "previousBuffer": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to the buffer above. Default: \"alt+up\", \"<leader>up\". [], \"none\" or false: no key."
+            },
+            "nextBuffer": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to the buffer below. Default: \"alt+down\", \"<leader>down\". [], \"none\" or false: no key."
+            },
+            "pin1": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 1. Default: \"alt+1\", \"<leader>1\". [], \"none\" or false: no key."
+            },
+            "pin2": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 2. Default: \"alt+2\", \"<leader>2\". [], \"none\" or false: no key."
+            },
+            "pin3": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 3. Default: \"alt+3\", \"<leader>3\". [], \"none\" or false: no key."
+            },
+            "pin4": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 4. Default: \"alt+4\", \"<leader>4\". [], \"none\" or false: no key."
+            },
+            "pin5": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 5. Default: \"alt+5\", \"<leader>5\". [], \"none\" or false: no key."
+            },
+            "pin6": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 6. Default: \"alt+6\", \"<leader>6\". [], \"none\" or false: no key."
+            },
+            "pin7": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 7. Default: \"alt+7\", \"<leader>7\". [], \"none\" or false: no key."
+            },
+            "pin8": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 8. Default: \"alt+8\", \"<leader>8\". [], \"none\" or false: no key."
+            },
+            "pin9": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that go to pin 9. Default: \"alt+9\", \"<leader>9\". [], \"none\" or false: no key."
+            },
+            "reloadChannels": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that ask the server for the list again. Default: \"ctrl+r\". [], \"none\" or false: no key."
+            },
+            "smallChannels": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that show or hide the small channels. Default: \"ctrl+s\". [], \"none\" or false: no key."
             }
-          ],
-          "description": "Keys that start a key in two parts, such as Ctrl+X W. Default: \"ctrl+x\". [], \"none\" or false: no key."
+          },
+          "additionalProperties": false
         },
-        "omnibox": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that open the omnibox. Default: \"ctrl+k\". [], \"none\" or false: no key."
-        },
-        "search": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that search your chat logs. Default: \"ctrl+f\". [], \"none\" or false: no key."
-        },
-        "preview": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that show the newest image link. Default: \"ctrl+o\". [], \"none\" or false: no key."
-        },
-        "toggleSidebar": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that show or hide the sidebar. Default: \"ctrl+b\". [], \"none\" or false: no key."
-        },
-        "toggleUserList": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that show or hide the user list. Default: \"alt+u\", \"<leader>u\". [], \"none\" or false: no key."
-        },
-        "toggleHideRead": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that show only the pinned and unread buffers in the sidebar, or all of them. Default: \"alt+h\", \"<leader>h\". [], \"none\" or false: no key."
-        },
-        "listChannels": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that open the channel list. Default: \"alt+l\", \"<leader>l\". [], \"none\" or false: no key."
-        },
-        "closeBuffer": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that close this buffer. Default: \"alt+w\", \"<leader>w\". [], \"none\" or false: no key."
-        },
-        "previousBuffer": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to the buffer above. Default: \"alt+up\", \"<leader>up\". [], \"none\" or false: no key."
-        },
-        "nextBuffer": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to the buffer below. Default: \"alt+down\", \"<leader>down\". [], \"none\" or false: no key."
-        },
-        "pin1": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 1. Default: \"alt+1\", \"<leader>1\". [], \"none\" or false: no key."
-        },
-        "pin2": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 2. Default: \"alt+2\", \"<leader>2\". [], \"none\" or false: no key."
-        },
-        "pin3": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 3. Default: \"alt+3\", \"<leader>3\". [], \"none\" or false: no key."
-        },
-        "pin4": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 4. Default: \"alt+4\", \"<leader>4\". [], \"none\" or false: no key."
-        },
-        "pin5": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 5. Default: \"alt+5\", \"<leader>5\". [], \"none\" or false: no key."
-        },
-        "pin6": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 6. Default: \"alt+6\", \"<leader>6\". [], \"none\" or false: no key."
-        },
-        "pin7": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 7. Default: \"alt+7\", \"<leader>7\". [], \"none\" or false: no key."
-        },
-        "pin8": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 8. Default: \"alt+8\", \"<leader>8\". [], \"none\" or false: no key."
-        },
-        "pin9": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that go to pin 9. Default: \"alt+9\", \"<leader>9\". [], \"none\" or false: no key."
-        },
-        "reloadChannels": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that ask the server for the list again. Default: \"ctrl+r\". [], \"none\" or false: no key."
-        },
-        "smallChannels": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "string"
-            },
-            {
-              "const": false
-            }
-          ],
-          "description": "Keys that show or hide the small channels. Default: \"ctrl+s\". [], \"none\" or false: no key."
+        {
+          "type": "null"
         }
-      },
-      "additionalProperties": false
+      ],
+      "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See \"Keys\" in the README."
     },
     "highlights": {
-      "type": [
-        "array",
-        "null"
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        {
+          "type": "null"
+        }
       ],
-      "items": {
-        "type": "string",
-        "pattern": "\\S"
-      },
       "description": "Words that make a channel line a mention on every server, like your nick does, such as [\"honk\", \"deploy failed\"]."
     },
     "ctcpReplies": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."
     },
     "countBotUnread": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Count a bot's lines in the unread count. True when left out."
     },
     "title": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."
     },
     "ctcpTime": {
-      "enum": [
-        "utc",
-        "local",
-        null
+      "anyOf": [
+        {
+          "enum": [
+            "utc",
+            "local"
+          ]
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "The time a CTCP TIME reply tells: \"utc\" (the default) or \"local\", which gives your time zone."
     },
@@ -866,9 +974,13 @@
       "description": "The command a clicked link opens with, such as [\"/usr/bin/open\", \"-a\", \"Safari\"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open."
     },
     "sendTyping": {
-      "type": [
-        "boolean",
-        "null"
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Send typing notices to the channel or DM you type in. Off when left out."
     },
@@ -888,92 +1000,116 @@
       "description": "Show the lag in the status bar when it is above this many seconds. 1 when left out; 0 always; false never."
     },
     "dcc": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "DCC: files and chats that other people offer you. Off unless \"enabled\" is true, since accepting shows the sender your IP address.",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "Show DCC offers you can accept."
-        },
-        "downloads": {
-          "type": "string",
-          "pattern": "\\S",
-          "description": "The folder received files go to. \"~/Downloads/honk\" when left out."
-        },
-        "maxSizeMB": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1048576,
-          "description": "The largest file honk accepts, in MB. 100 when left out."
-        },
-        "allowLan": {
-          "type": "boolean",
-          "description": "Accept offers from addresses on your own network and from this computer. Off when left out."
-        },
-        "publicAddress": {
-          "type": "string",
-          "description": "The IP address a file you send is offered from, such as \"203.0.113.5\"."
-        },
-        "ports": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 1024,
-            "maximum": 65535
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Show DCC offers you can accept."
+            },
+            "downloads": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "The folder received files go to. \"~/Downloads/honk\" when left out."
+            },
+            "maxSizeMB": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576,
+              "description": "The largest file honk accepts, in MB. 100 when left out."
+            },
+            "allowLan": {
+              "type": "boolean",
+              "description": "Accept offers from addresses on your own network and from this computer. Off when left out."
+            },
+            "publicAddress": {
+              "type": "string",
+              "description": "The IP address a file you send is offered from, such as \"203.0.113.5\"."
+            },
+            "ports": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The first and last port honk listens on for a file you send. [5000, 5010] when left out."
+            },
+            "passive": {
+              "enum": [
+                "auto",
+                "always",
+                "never"
+              ],
+              "description": "When a file you send goes by passive DCC: \"auto\" (the default) when your address is private, \"always\" or \"never\"."
+            }
           },
-          "minItems": 2,
-          "maxItems": 2,
-          "description": "The first and last port honk listens on for a file you send. [5000, 5010] when left out."
+          "additionalProperties": false
         },
-        "passive": {
-          "enum": [
-            "auto",
-            "always",
-            "never"
-          ],
-          "description": "When a file you send goes by passive DCC: \"auto\" (the default) when your address is private, \"always\" or \"never\"."
+        {
+          "type": "null"
         }
-      },
-      "additionalProperties": false
+      ],
+      "description": "DCC: files and chats that other people offer you. Off unless \"enabled\" is true, since accepting shows the sender your IP address."
     },
     "proxy": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://"
+        },
+        {
+          "type": "null"
+        }
       ],
-      "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
       "description": "A SOCKS5, HTTP or HTTPS proxy URL that every server without its own \"proxy\" connects through, such as \"socks5h://127.0.0.1:9050\" for Tor."
     },
     "images": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "Previews of image links in messages.",
-      "properties": {
-        "preview": {
-          "enum": [
-            "click",
-            "off",
-            null
-          ],
-          "description": "\"click\" (the default) loads an image only when you click it or type /preview; \"off\" loads none."
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "preview": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "click",
+                    "off"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\"click\" (the default) loads an image only when you click it or type /preview; \"off\" loads none."
+            },
+            "protocol": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "auto",
+                    "kitty",
+                    "sixel",
+                    "blocks"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How a preview draws pixels: \"auto\" (the default), \"kitty\", \"sixel\" or \"blocks\"."
+            }
+          },
+          "additionalProperties": false
         },
-        "protocol": {
-          "enum": [
-            "auto",
-            "kitty",
-            "sixel",
-            "blocks",
-            null
-          ],
-          "description": "How a preview draws pixels: \"auto\" (the default), \"kitty\", \"sixel\" or \"blocks\"."
+        {
+          "type": "null"
         }
-      },
-      "additionalProperties": false
+      ],
+      "description": "Previews of image links in messages."
     }
   },
   "additionalProperties": false

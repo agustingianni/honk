@@ -44,9 +44,14 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
       case "const":
         if (value !== rule) out.push(`${here}: const`);
         break;
-      case "anyOf":
-        if ((rule as Schema[]).every((s) => problems(s, value, at).length > 0)) out.push(`${here}: anyOf`);
+      case "anyOf": {
+        const found = (rule as Schema[]).map((s) => problems(s, value, at));
+        if (found.some((p) => p.length === 0)) break;
+        // Like VS Code: when one branch has the value's type, its problems are the ones to show.
+        const typed = found.filter((p) => !(p.length === 1 && p[0] === `${here}: type`));
+        out.push(...(typed.length === 1 ? typed[0]! : [`${here}: anyOf`]));
         break;
+      }
       case "minimum":
         if (typeof value === "number" && value < (rule as number)) out.push(`${here}: minimum`);
         break;
@@ -96,7 +101,13 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
 const schema = configSchema() as Schema & { properties: Record<string, Schema> };
 const check = (config: unknown) => problems(schema, config);
 /** The schema of one entry of "servers". */
-const serverSchema = schema.properties.servers!.items as Schema & { properties: Record<string, Schema> };
+const serverSchema = unwrap(unwrap(schema.properties.servers!).items as Schema);
+
+/** The schema of a key without the null that orNull adds: { anyOf: [s, { type: "null" }] } -> s. */
+function unwrap(s: Schema): Schema & { properties: Record<string, Schema> } {
+  const branches = (s.anyOf as Schema[] | undefined)?.filter((b) => b.type !== "null");
+  return (branches?.length === 1 ? branches[0]! : s) as Schema & { properties: Record<string, Schema> };
+}
 
 /** loadConfig on a config file that holds `config`. */
 function load(config: unknown) {
@@ -228,7 +239,7 @@ describe("configSchema", () => {
     expect(check({ keys: { closeBufer: [] } })).toEqual(["/keys/closeBufer: unknown key"]);
     expect(check({ proxy: "ftp://proxy.example" })).toEqual(["/proxy: pattern"]);
     expect(check({ dcc: { ports: [5000] } })).toEqual(["/dcc/ports: minItems"]);
-    expect(check({ lagThreshold: true })).toEqual(["/lagThreshold: anyOf"]);
+    expect(check({ lagThreshold: true })).toEqual(["/lagThreshold: const"]);
     expect(check({ timestamps: "HH:MM" })).toEqual(["/timestamps: enum"]);
     expect(check({ Theme: "nord" })).toEqual(["/Theme: unknown key"]);
     // honk refuses null for these two.
@@ -245,7 +256,7 @@ describe("configSchema", () => {
     for (const key of Object.keys(schema.properties)) if (key !== "$schema") configs.push({ [key]: null });
     for (const key of Object.keys(serverSchema.properties)) configs.push({ servers: [{ host, [key]: null }] });
     for (const name of ["logs", "dcc", "images"]) {
-      for (const key of Object.keys((schema.properties[name] as { properties: Schema }).properties)) configs.push({ [name]: { [key]: null } });
+      for (const key of Object.keys(unwrap(schema.properties[name]!).properties)) configs.push({ [name]: { [key]: null } });
     }
     configs.push({ servers: [{ host, images: { preview: null } }] });
     const takesNull = configs.filter((config) => check(config).length === 0);
@@ -293,7 +304,7 @@ describe("configSchema", () => {
     }, read.top) as unknown as Parameters<typeof readConfig>[1]);
     // honk reads a server's "images.protocol" only to refuse it: it belongs at the top level.
     read.serverImages.delete("protocol");
-    const keysOf = (s: unknown) => Object.keys((s as { properties: Schema }).properties).sort();
+    const keysOf = (s: Schema) => Object.keys(unwrap(s).properties).sort();
     expect({
       top: [...read.top].sort(),
       server: [...read.server].sort(),
@@ -304,10 +315,10 @@ describe("configSchema", () => {
     }).toEqual({
       top: keysOf(schema).filter((k) => k !== "$schema"),
       server: keysOf(serverSchema),
-      logs: keysOf(schema.properties.logs),
-      dcc: keysOf(schema.properties.dcc),
-      images: keysOf(schema.properties.images),
-      serverImages: keysOf(serverSchema.properties.images),
+      logs: keysOf(schema.properties.logs!),
+      dcc: keysOf(schema.properties.dcc!),
+      images: keysOf(schema.properties.images!),
+      serverImages: keysOf(serverSchema.properties.images!),
     });
   });
 });
