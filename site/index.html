@@ -193,31 +193,31 @@
     text-align: center;
   }
 
-  /* The feature clips: two per row, one on a phone. Each plays when clicked. */
-  .clips {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem 1.25rem;
-    margin: 0;
+  /* The clips under the recording. Hidden until the script shows them. */
+  .clip-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
   }
-  @media (max-width: 640px) {
-    .clips { grid-template-columns: minmax(0, 1fr); }
-  }
-  .clips figure { margin: 0; }
-  /* An odd clip out spans both columns. */
-  .clips figure:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .clips video {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 8px;
-    background: var(--bg-deep);
-  }
-  .clips figcaption {
-    margin-top: 0.5rem;
-    font-size: 0.85rem;
+  .clip-tabs button {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.3rem 0.8rem;
+    background: var(--surface);
     color: var(--fg-muted);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
   }
+  .clip-tabs button:hover { color: var(--fg-bright); background: var(--line); }
+  .clip-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .clip-tabs button[aria-current="true"] {
+    color: var(--bg-deep);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  figure.demo .clip-text { display: block; margin-bottom: 0.25rem; color: var(--fg); }
 
   footer {
     margin-top: 3.5rem;
@@ -266,8 +266,23 @@
       <source src="demo.mp4" type="video/mp4">
       <img src="demo.png" width="1400" height="820" alt="honk showing the #honk channel, a list of servers and channels, and a user list">
     </video>
-    <figcaption>Recorded with <code>honk --demo</code>: made-up people, no real IRC traffic.
-      <a href="demo.mp4" target="_blank" rel="noopener">Watch full size</a>.</figcaption>
+    <div class="clip-tabs" id="clip-tabs" role="group" aria-label="Choose a recording" hidden>
+      <button type="button" aria-current="true" data-src="demo" data-poster="demo.png"
+        data-doc="docs/" data-doc-name="Get started" data-label="A recording of honk: tab completion, jumping between channels with the omnibox, replying to a DM, and the command list" data-text="The tour: tab completion, the omnibox, a DM and the command list.">Tour</button>
+      <button type="button" aria-current="false" data-src="clips/omnibox" data-poster="clips/omnibox.webp"
+        data-doc="docs/using/keys/" data-doc-name="Keys" data-label="A recording of the omnibox: jumping to a channel, to a DM, and running an action" data-text="Ctrl+K and part of a name: a channel, a DM with @, an action with &gt;.">Jump anywhere</button>
+      <button type="button" aria-current="false" data-src="clips/search" data-poster="clips/search.webp"
+        data-doc="docs/using/log/#search" data-doc-name="Search" data-label="A recording of log search: results from every channel and DM, narrowed to one person, then one channel" data-text="Ctrl+F searches every channel and DM, months back. from: and in: narrow it.">Search</button>
+      <button type="button" aria-current="false" data-src="clips/themes" data-poster="clips/themes.webp"
+        data-doc="docs/config/appearance/#themes" data-doc-name="Themes" data-label="A recording of the theme picker: each theme colors the whole screen as the selection moves" data-text="More than 60 themes, each shown on the whole screen as you move to it.">Themes</button>
+      <button type="button" aria-current="false" data-src="clips/settings" data-poster="clips/settings.webp"
+        data-doc="docs/config/settings/" data-doc-name="Settings screen" data-label="A recording of the settings screen: each setting with its help, found by typing and changed with an arrow key" data-text="/settings shows each setting with its help. Type to find one, Left or Right to change it.">Settings</button>
+      <button type="button" aria-current="false" data-src="clips/pins" data-poster="clips/pins.webp"
+        data-doc="docs/using/pins/" data-doc-name="Pinned buffers" data-label="A recording of pins: pinning two channels, jumping to each, and hiding the rest" data-text="Pin the channels you use most, jump with Alt+1, and hide the rest with Alt+H.">Pins</button>
+    </div>
+    <figcaption><span class="clip-text" id="clip-text" aria-live="polite"></span>
+      Made-up people, no real IRC traffic.
+      <a id="clip-full" href="demo.mp4" target="_blank" rel="noopener">Watch full size</a>.</figcaption>
   </figure>
 
   <h2>Start</h2>
@@ -305,50 +320,6 @@
     <li><strong>Settings without a text editor.</strong> Type <code>/settings</code> to change the theme, the join lines, notifications and more, with each setting's help next to it. If you edit the config file instead, a JSON schema lets your editor catch a wrong key, and <code>/reload</code> applies the change.</li>
   </ul>
 
-  <h2>See it work</h2>
-  <div class="clips">
-    <figure>
-      <video controls muted loop playsinline preload="none" width="1400" height="820"
-        poster="clips/omnibox.webp" aria-label="A recording of the omnibox: jumping to a channel, to a DM, and running an action">
-        <source src="clips/omnibox.webm" type="video/webm">
-        <source src="clips/omnibox.mp4" type="video/mp4">
-      </video>
-      <figcaption><strong>Jump anywhere.</strong> <kbd>Ctrl</kbd>+<kbd>K</kbd> and part of a name. <a href="docs/using/keys/">Keys</a></figcaption>
-    </figure>
-    <figure>
-      <video controls muted loop playsinline preload="none" width="1400" height="820"
-        poster="clips/themes.webp" aria-label="A recording of the theme picker: each theme colors the whole screen as the selection moves">
-        <source src="clips/themes.webm" type="video/webm">
-        <source src="clips/themes.mp4" type="video/mp4">
-      </video>
-      <figcaption><strong>Try every theme.</strong> Each one shows on the whole screen as you move to it. <a href="docs/config/appearance/#themes">Themes</a></figcaption>
-    </figure>
-    <figure>
-      <video controls muted loop playsinline preload="none" width="1400" height="820"
-        poster="clips/settings.webp" aria-label="A recording of the settings screen: each setting with its help, found by typing and changed with an arrow key">
-        <source src="clips/settings.webm" type="video/webm">
-        <source src="clips/settings.mp4" type="video/mp4">
-      </video>
-      <figcaption><strong>Settings with their help.</strong> Type <code>/settings</code>, find one, change it. <a href="docs/config/settings/">Settings screen</a></figcaption>
-    </figure>
-    <figure>
-      <video controls muted loop playsinline preload="none" width="1400" height="820"
-        poster="clips/pins.webp" aria-label="A recording of pins: pinning two channels, jumping to each, and hiding the rest">
-        <source src="clips/pins.webm" type="video/webm">
-        <source src="clips/pins.mp4" type="video/mp4">
-      </video>
-      <figcaption><strong>Keep your channels close.</strong> Pin them, jump with <kbd>Alt</kbd>+<kbd>1</kbd>, hide the rest. <a href="docs/using/pins/">Pinned buffers</a></figcaption>
-    </figure>
-    <figure>
-      <video controls muted loop playsinline preload="none" width="1400" height="820"
-        poster="clips/search.webp" aria-label="A recording of log search: results from every channel and DM, narrowed to one person, then one channel">
-        <source src="clips/search.webm" type="video/webm">
-        <source src="clips/search.mp4" type="video/mp4">
-      </video>
-      <figcaption><strong>Find it again.</strong> <kbd>Ctrl</kbd>+<kbd>F</kbd> searches every channel and DM, even months back. <code>from:</code> and <code>in:</code> narrow it. <a href="docs/using/log/#search">Search</a></figcaption>
-    </figure>
-  </div>
-
   <h2>Keys</h2>
   <table class="keys">
     <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Open the omnibox</td></tr>
@@ -384,13 +355,56 @@
   </footer>
 </main>
 <script>
-  // With reduced motion, show the still image and let the viewer start the video.
+  // The recordings: the tour, then one clip per tab, each after the other. A tab
+  // plays its clip. With reduced motion, nothing plays until the viewer starts it,
+  // and the next clip waits too. Without this script, the tour loops as before.
   (function () {
     var video = document.getElementById("demo");
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    var tabs = document.getElementById("clip-tabs");
+    var text = document.getElementById("clip-text");
+    var full = document.getElementById("clip-full");
+    var buttons = Array.prototype.slice.call(tabs.querySelectorAll("button"));
+    var sources = video.querySelectorAll("source");
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var current = 0;
+
+    function caption(button) {
+      text.textContent = button.getAttribute("data-text") + " ";
+      var link = document.createElement("a");
+      link.href = button.getAttribute("data-doc");
+      link.textContent = button.getAttribute("data-doc-name");
+      text.appendChild(link);
+      text.appendChild(document.createTextNode("."));
+    }
+
+    function show(index, play) {
+      current = index;
+      var button = buttons[index];
+      var src = button.getAttribute("data-src");
+      buttons.forEach(function (b, i) { b.setAttribute("aria-current", i === index ? "true" : "false"); });
+      video.poster = button.getAttribute("data-poster");
+      video.setAttribute("aria-label", button.getAttribute("data-label"));
+      sources[0].src = src + ".webm";
+      sources[1].src = src + ".mp4";
+      full.href = src + ".mp4";
+      caption(button);
+      video.load();
+      if (play) video.play().catch(function () {});
+    }
+
+    if (reduce) {
       video.removeAttribute("autoplay");
       video.pause();
     }
+    video.removeAttribute("loop");
+    tabs.hidden = false;
+    caption(buttons[0]);
+    video.addEventListener("ended", function () {
+      show((current + 1) % buttons.length, !reduce);
+    });
+    buttons.forEach(function (button, i) {
+      button.addEventListener("click", function () { show(i, true); });
+    });
   })();
 
   // Copy the install command. Falls back to selecting the text if the
