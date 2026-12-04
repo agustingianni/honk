@@ -81,8 +81,13 @@ async function setup(
     await act(() => r.mockMouse.drag(from.x, from.y, to.x, to.y));
     await settle();
   };
+  /** Presses Shift+Up or Shift+Down, plus `mods`, and lets the copy settle. */
+  const shiftArrow = async (dir: "up" | "down", mods: { ctrl?: boolean } = {}) => {
+    await act(async () => r.mockInput.pressArrow(dir, { shift: true, ...mods }));
+    await settle();
+  };
   const selected = () => r.renderer.getSelection() !== null;
-  return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, selected, notice: () => notice };
+  return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, shiftArrow, selected, notice: () => notice };
 }
 
 /** Lets the copy's promise and the notice settle. */
@@ -218,6 +223,56 @@ describe("keys with a selection", () => {
     expect(h.keys).toEqual([]);
   });
 
+  test("Shift+Down after a triple-click adds whole lines, and Shift+Up takes them away", async () => {
+    const h = await setup();
+    // "colors" is on the second row of kai's wrapped first message.
+    await h.click(h.cell("colors", 2), 3);
+    const line = "0.9.8 adds renderer-wide selection colors";
+    expect(h.copies.at(-1)).toBe(line);
+    await h.shiftArrow("down");
+    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
+    await h.shiftArrow("down");
+    // The end stays in the text column, so the time and nick are not copied.
+    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done\nfern waves`);
+    await h.shiftArrow("up");
+    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
+    expect(h.selected()).toBe(true);
+    expect(h.keys).toEqual([]);
+  });
+
+  test("after a triple-click on a wrapped message's first row, one Shift+Down adds the next message", async () => {
+    const h = await setup();
+    await h.click(h.cell("renderer-wide"), 3);
+    await h.shiftArrow("down");
+    expect(h.copies.at(-1)).toBe("0.9.8 adds renderer-wide selection colors\ncafé Привет 🎉 done");
+  });
+
+  test("Shift+Down at the bottom of the chat does nothing: no copy, and the input's text is not taken", async () => {
+    const h = await setup();
+    await h.click(h.cell("photo"), 3);
+    const copies = h.copies.length;
+    for (let i = 0; i < 12; i++) await h.shiftArrow("down");
+    expect(h.copies.length).toBe(copies);
+    expect(h.renderer.getSelection()?.getSelectedText()).toBe("photo\u202Egpj.exe");
+    expect(h.keys).toEqual([]);
+  });
+
+  test("Ctrl+Shift+Down is not taken: it clears the selection and does its normal job", async () => {
+    const h = await setup();
+    await h.click(h.cell("waves", 1), 2);
+    await h.shiftArrow("down", { ctrl: true });
+    expect(h.selected()).toBe(false);
+    expect(h.keys).toEqual(["ctrl+down"]);
+  });
+
+  test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
+    const h = await setup();
+    await h.drag(h.cell("selection"), h.cell("selection", 4));
+    expect(h.copies.at(-1)).toBe("selec");
+    await h.shiftArrow("down");
+    expect(h.copies.at(-1)).toBe("selection colors\ncafé ");
+  });
+
   test("any other key clears the selection and then does its normal job", async () => {
     const h = await selectWord();
     await act(async () => h.mockInput.pressKey("x"));
@@ -233,6 +288,18 @@ describe("the input", () => {
     await act(async () => h.mockInput.pressBackspace());
     await act(async () => h.mockInput.pressEnter());
     expect(h.sent).toEqual(["hello"]);
+  });
+
+  test("Shift+Up with text selected in the input stays in the input", async () => {
+    const h = await setup({ inputFocused: true });
+    await h.selectInInput(5);
+    await h.shiftArrow("up");
+    expect(h.copies).toEqual([]);
+    // The input still has a selection, so Ctrl+C copies it.
+    expect(h.selected()).toBe(true);
+    await act(async () => h.mockInput.pressCtrlC());
+    await settle();
+    expect(h.copies).toHaveLength(1);
   });
 
   test("Ctrl+C copies the selected text and does not quit; a second Ctrl+C does its normal job", async () => {

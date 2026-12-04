@@ -103,8 +103,8 @@ export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; also
   { key: "down", scope: "app", why: "walks through the lines you sent, or moves the selection" },
   { key: "ctrl+p", scope: "app", why: "walks through the lines you sent, or moves the selection" },
   { key: "ctrl+n", scope: "app", why: "walks through the lines you sent, or moves the selection" },
-  { key: "shift+up", scope: "main", why: "scrolls the chat" },
-  { key: "shift+down", scope: "main", why: "scrolls the chat" },
+  { key: "shift+up", scope: "main", why: "scrolls the chat, or extends a chat selection" },
+  { key: "shift+down", scope: "main", why: "scrolls the chat, or extends a chat selection" },
   { key: "pageup", scope: "main", why: "scrolls the chat" },
   { key: "pagedown", scope: "main", why: "scrolls the chat" },
   // The input's own keys, as in a shell.
