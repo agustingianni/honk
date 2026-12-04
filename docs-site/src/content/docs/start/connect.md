@@ -6,12 +6,12 @@ description: Connect from the command line or from inside honk, and keep servers
 Connect to one server from the command line:
 
 ```sh
-honk --server irc.libera.chat --nick goose --channel '#libera'
-honk ircs://irc.libera.chat/#libera
+honk --server irc.libera.chat --nick goose --channel '#honk'
+honk ircs://irc.libera.chat/#honk
 ```
 
 A link on the command line may come from a web page, so honk does not join its
-channels by itself. It opens `#libera` and shows "Press Enter to join #libera on
+channels by itself. It opens `#honk` and shows "Press Enter to join #honk on
 irc.libera.chat." Press Enter there to join. A channel in your config, or one
 honk remembers for that server, joins as usual. So does a `--channel` that you
 type, and a link that you type with `/connect`.
@@ -24,7 +24,7 @@ user name as the nick, unless you give a port or a nick:
 
 ```
 /connect ircs.overthewire.org #wargames
-/connect irc.libera.chat #libera alex
+/connect irc.libera.chat #honk alex
 ```
 
 honk tells the words apart by how they look: digits are a port, a word that

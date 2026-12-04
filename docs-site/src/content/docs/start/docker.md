@@ -18,7 +18,7 @@ volume keeps your config, Log and state between runs:
 
 ```sh
 docker run -it --rm -v honk:/home/nonroot \
-  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
+  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#honk
 ```
 
 The image runs as a user without root (65532), and has no shell and no package
@@ -33,7 +33,7 @@ and the release tests the image with them:
 ```sh
 docker run -it --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --pids-limit=64 --memory=512m -v honk:/home/nonroot \
-  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
+  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#honk
 ```
 
 - `--read-only`: honk cannot change any file in the image. It writes only to

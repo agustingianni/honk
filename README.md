@@ -37,7 +37,7 @@ The first time, a welcome screen asks for your nick and a network, such as
 Libera.Chat or OFTC. Or connect from the command line:
 
 ```sh
-honk --server irc.libera.chat --nick your_nick --channel '#libera'
+honk --server irc.libera.chat --nick your_nick --channel '#honk'
 ```
 
 To look around first, without connecting anywhere, run `honk --demo`.
