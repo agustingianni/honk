@@ -930,8 +930,8 @@ export class Log {
   private keptNear(bufferId: number, line: LogLine): KeptLine[] {
     const cols = "id, kind, nick, subject, text, ts, ts_server, server_ts, msgid";
     const time = line.serverTime ?? line.time;
-    // Two queries joined with UNION, so each one uses its own index. One WHERE with an
-    // OR would read every row of the nick.
+    // Two queries joined with UNION, so each one uses its own index: (buffer_id, ts) and
+    // (buffer_id, server_ts). One WHERE with an OR would read every row of the Buffer.
     const rows = this.db
       .query(
         `SELECT ${cols} FROM message WHERE buffer_id = ?1 AND nick = ?2 AND ts BETWEEN ?3 AND ?4

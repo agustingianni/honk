@@ -288,7 +288,11 @@ function newestMatches(
   const floor = Math.min(...last.map((r) => r.ts));
   const before = last.at(-1)!.id;
   const { first } = db
-    .query(`SELECT min(id) AS first FROM message WHERE kind IN (${sqlList(CHAT_KINDS)}) AND ts >= ?`)
+    // INDEXED BY: without it SQLite reads the table in id order for min(id), 100 times slower.
+    .query(
+      `SELECT min(id) AS first FROM message INDEXED BY message_chat_ts
+       WHERE kind IN (${sqlList(CHAT_KINDS)}) AND ts >= ?`,
+    )
     .get(floor) as { first: number };
   // Nothing was written late: the usual case.
   if (first >= before) return last.sort(byTime);

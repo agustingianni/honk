@@ -8,6 +8,7 @@ import {
   sqlList,
   userVersion,
 } from "./schema.ts";
+import { parseSearch, SEARCH_LIMIT, searchLog } from "./search.ts";
 
 test("this SQLite can hold the Log", () => {
   expect(checkSqlite(new Database(":memory:"))).toBeUndefined();
@@ -109,6 +110,39 @@ test("the upgrade to version 5 keeps a Network with its Sync marker, and leaves 
   expect(db.query("SELECT config_id, synced_until, backfilled_at FROM network").all()).toEqual([
     { config_id: "libera", synced_until: 1234, backfilled_at: null },
   ]);
+});
+
+test("the upgrade to version 6 keeps every Line, and search still finds them", () => {
+  const db = new Database(":memory:");
+  prepare(db, 5);
+  db.run("INSERT INTO network (id, config_id, display) VALUES (1, 'libera', 'Libera')");
+  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, '#honk', '#honk', 'channel')");
+  const add = (ts: number, kind: string, nick: string, text: string, msgid: string | null) =>
+    db.run(
+      "INSERT INTO message (buffer_id, ts, ts_server, kind, nick, text, plain, msgid) VALUES (1, ?, 1, ?, ?, ?, ?, ?)",
+      [ts, kind, nick, text, text, msgid],
+    );
+  add(1000, "message", "alice", "the build is green", "m1");
+  add(2000, "join", "bob", "", null);
+  add(3000, "action", "bob", "waves at the build", "m2");
+  add(4000, "quit", "alice", "Ping timeout", null);
+  const before = db.query("SELECT * FROM message ORDER BY id").all();
+
+  prepare(db, 6);
+  expect(userVersion(db)).toBe(6);
+  expect(db.query("SELECT * FROM message ORDER BY id").all()).toEqual(before);
+  const found = (text: string, limit = SEARCH_LIMIT) => {
+    const parsed = parseSearch(text);
+    if ("error" in parsed) throw new Error(parsed.error);
+    return searchLog(db, parsed.query, limit).hits.map((h) => h.time);
+  };
+  expect(found("build")).toEqual([3000, 1000]);
+  // More hits than the limit: the newest one, by the time of each Line.
+  expect(found("build", 1)).toEqual([3000]);
+  expect(found("from:alice")).toEqual([1000]);
+  expect(found("after:1970-01-01")).toEqual([3000, 1000]);
+  // A msgid still keeps a second copy of its Line out.
+  expect(() => add(5000, "message", "alice", "again", "m1")).toThrow("UNIQUE");
 });
 
 test("prepare refuses a file from a newer honk", () => {

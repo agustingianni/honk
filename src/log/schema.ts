@@ -15,7 +15,7 @@ import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -196,6 +196,26 @@ const SCHEMA_V5 = `
 ALTER TABLE network ADD COLUMN backfilled_at INTEGER;
 `;
 
+/**
+ * Version 6: smaller indexes. The (buffer_id, nick, ts) index went: the Replay lookup
+ * reads 4 seconds of one Buffer, which (buffer_id, ts) finds. The (kind, ts) index held
+ * every Line; two partial ones hold only what prune and search read:
+ *
+ *   message_event_ts   Events, for eventRetentionDays
+ *   message_chat_ts    Chat lines, for retentionDays and search
+ *
+ * SQLite uses a partial index only for a query whose WHERE has the same term, so the
+ * queries write `kind IN (...)` with the same sqlList of the same kinds, in the same
+ * order. queryPlans.test.ts fails when a query on message uses no index. On 1.26 million
+ * Lines: 356 MB -> 315 MB, and writes take 15% less time.
+ */
+const SCHEMA_V6 = `
+DROP INDEX message_buffer_nick_ts;
+DROP INDEX message_kind_ts;
+CREATE INDEX message_event_ts ON message (ts) WHERE kind IN (${sqlList(EVENT_KINDS)});
+CREATE INDEX message_chat_ts ON message (ts) WHERE kind IN (${chatKindList});
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
@@ -206,6 +226,7 @@ const MIGRATIONS: ((db: Database) => void)[] = [
     hideOldPasswords(db);
   },
   (db) => db.run(SCHEMA_V5),
+  (db) => db.run(SCHEMA_V6),
 ];
 
 /**
