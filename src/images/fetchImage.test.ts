@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, jest, test } from "bun:test";
 import net from "node:net";
 import tls from "node:tls";
 import { gzipSync } from "node:zlib";
@@ -6,7 +6,7 @@ import { fakeHttpProxy } from "../irc/protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "../irc/protocol/fakeSocks5.ts";
 import { socksProxy } from "../irc/protocol/socks5.ts";
 import { isPublicAddress } from "./address.ts";
-import { fetchImage, type FetchImageOptions, PreviewError } from "./fetchImage.ts";
+import { type FetchedImage, fetchImage, type FetchImageOptions, PreviewError } from "./fetchImage.ts";
 import { TEST_CERT, TEST_KEY } from "./testCert.ts";
 import { gifHeader, pngHeader, pngImage } from "./testImages.ts";
 
@@ -175,6 +175,25 @@ const opts = (more: FetchImageOptions = {}): FetchImageOptions => ({
 });
 const url = (path: string, host = "img.test") => `http://${host}:${port}${path}`;
 
+/**
+ * Waits for real I/O, such as a request reaching the server or proxy, while fake timers hold
+ * the clock still. When `image` settles first, its own error shows instead of a test timeout.
+ */
+async function until(done: () => boolean, image: Promise<unknown>) {
+  let settled = false;
+  image.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  while (!done()) {
+    if (settled) {
+      await image;
+      throw new Error("the image settled before the request arrived");
+    }
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
 async function failure(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
@@ -335,6 +354,18 @@ describe("fetchImage", () => {
       setTimeout(() => controller.abort(), 50);
       expect(await failure(fetchImage(url("/silent.png"), opts({ signal: controller.signal })))).toBe("Loading the image was cancelled.");
     });
+
+    test("without a proxy, the limit is 10 seconds", async () => {
+      jest.useFakeTimers();
+      try {
+        const image = fetchImage(url("/silent.png"), opts());
+        await until(() => requests.length === 1, image);
+        jest.advanceTimersByTime(10_000);
+        expect(await failure(image)).toBe("The image did not load within 10 seconds.");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   test("an error status shows only its number, never the server's text", async () => {
@@ -485,6 +516,58 @@ describe("fetchImage", () => {
       } finally {
         proxy.stop();
       }
+    });
+
+    describe("time", () => {
+      /**
+       * Starts a preview of /cat.png through a fake socks5h proxy that waits `answerAfterMs`
+       * before it answers a CONNECT, and runs `check` once the CONNECT has arrived. Fake timers
+       * run the clock of both honk and the proxy.
+       */
+      async function throughSlowProxy(answerAfterMs: number, more: FetchImageOptions, check: (image: Promise<FetchedImage>) => Promise<void>) {
+        jest.useFakeTimers();
+        const proxy = await fakeSocks5({ hosts: { "img.test": "127.0.0.1" }, answerAfterMs });
+        try {
+          const image = fetchImage(url("/cat.png"), opts({ proxy: socksProxy(`socks5h://127.0.0.1:${proxy.port}`, "tor"), resolve: noDns, ...more }));
+          await until(() => proxy.requests.length === 1, image);
+          await check(image);
+        } finally {
+          proxy.stop();
+          jest.useRealTimers();
+        }
+      }
+
+      test("a proxy that answers after 11 seconds still loads the image: the limit through a proxy is 30 seconds", async () => {
+        await throughSlowProxy(11_000, {}, async (image) => {
+          jest.advanceTimersByTime(11_000);
+          expect((await image).header).toEqual({ format: "png", width: 4, height: 3 });
+        });
+      });
+
+      test("a proxy that never answers stops the preview after 30 seconds, and the message says 30", async () => {
+        await throughSlowProxy(60_000, {}, async (image) => {
+          jest.advanceTimersByTime(29_999);
+          const early = await Promise.race([image.then(() => "settled", () => "settled"), new Promise((r) => setImmediate(() => r("waiting")))]);
+          expect(early).toBe("waiting");
+          jest.advanceTimersByTime(1);
+          expect(await failure(image)).toBe("The image did not load within 30 seconds.");
+        });
+      });
+
+      test("a timeoutMs you pass still wins through a proxy", async () => {
+        await throughSlowProxy(60_000, { timeoutMs: 5_000 }, async (image) => {
+          jest.advanceTimersByTime(5_000);
+          expect(await failure(image)).toBe("The image did not load within 5 seconds.");
+        });
+      });
+
+      test("closing a preview that waits for the proxy cancels it at once", async () => {
+        const controller = new AbortController();
+        await throughSlowProxy(60_000, { signal: controller.signal }, async (image) => {
+          controller.abort();
+          expect(await failure(image)).toBe("Loading the image was cancelled.");
+        });
+      });
     });
   });
 });
