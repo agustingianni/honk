@@ -80,7 +80,8 @@ async function setup(
     );
   }
   // As in src/index.tsx: honk quits on Ctrl+C itself, the renderer does not.
-  const r = await testRender(<Screen />, { width: 50, height: 18, exitOnCtrlC: false });
+  // As in src/index.tsx: a click in the chat does not take the focus from the input.
+  const r = await testRender(<Screen />, { width: 50, height: 18, exitOnCtrlC: false, autoFocus: false });
   destroy = () => act(() => r.renderer.destroy());
   await r.renderOnce();
   const screen = r.captureCharFrame().split("\n");
@@ -427,6 +428,27 @@ describe("keys with a selection", () => {
     await h.shiftArrow("right");
     expect(h.copies.at(-1)).toBe("adds renderer-wide");
     await h.shiftArrow("left");
+    expect(h.copies.at(-1)).toBe("adds ");
+  });
+
+  test("with text typed in the input, Shift+Left selects there and keeps the clipboard", async () => {
+    const h = await setup({ inputFocused: true });
+    // Typing clears a chat selection, so the reply comes first, then the copy.
+    await act(async () => h.mockInput.typeText("see the commit"));
+    await h.click(h.cell("adds"), 2);
+    expect(h.copies).toEqual(["adds"]);
+    for (let i = 0; i < 6; i++) await h.shiftArrow("left");
+    // The chat selection is cleared, nothing more is copied, and the input selected "commit".
+    expect(h.copies).toEqual(["adds"]);
+    await act(async () => h.mockInput.pressBackspace());
+    await act(async () => h.mockInput.pressEnter());
+    expect(h.sent).toEqual(["see the "]);
+  });
+
+  test("with the input focused but empty, Shift+Right still extends the chat selection", async () => {
+    const h = await setup({ inputFocused: true });
+    await h.click(h.cell("adds"), 2);
+    await h.shiftArrow("right");
     expect(h.copies.at(-1)).toBe("adds ");
   });
 

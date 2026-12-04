@@ -147,7 +147,8 @@ export function hasText(selection: Selection): boolean {
  *   (more when a row adds no text) and copy again, instead of scrolling. After a
  *   triple-click they add or remove whole lines. At the edge of the pane they
  *   scroll it, and load older Lines at the top. Shift+Left and Shift+Right move
- *   the end one character on its row (by words after a double-click).
+ *   the end one character on its row (by words after a double-click), unless the
+ *   input holds text: then they clear the selection and select in the input.
  * - Esc clears the selection. Any other key clears it and then does its normal
  *   job, except in the input, which keeps its own selection for Shift+arrows.
  *
@@ -200,7 +201,10 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       const step = key.name === "up" || key.name === "left" ? -1 : key.name === "down" || key.name === "right" ? 1 : 0;
       const rows = key.name === "up" || key.name === "down";
       const plainShift = key.shift && !key.ctrl && !key.meta && !key.option;
-      if (step && plainShift && !inInput && paneFor(selection)) {
+      // Once you type in the input, Shift+Left and Shift+Right select there, as in
+      // any text field. Shift+Up and Shift+Down have no job in the input.
+      const inputHasText = !!input && input.plainText !== "";
+      if (step && plainShift && !inInput && (rows || !inputHasText) && paneFor(selection)) {
         key.stopPropagation();
         // One press at a time, as a press that scrolls waits for a render. While
         // one waits, more presses (a held key) are dropped, so the end stops when
