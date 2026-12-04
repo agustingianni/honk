@@ -16,9 +16,12 @@ export interface ConnectRequest {
  * connects to the target and answers "HTTP/1.1 200 Connection established", then
  * passes the bytes both ways. With `auth`, a request without that Proxy-Authorization
  * gets a 407. `split` cuts its 200 answer into these pieces, sent one by one, and `extra`
- * adds bytes after it, as if the server's first bytes came in the same packet.
+ * adds bytes after it, as if the server's first bytes came in the same packet. `hosts`
+ * maps a host name to the address the proxy connects to, as the proxy's own DNS.
  */
-export async function fakeHttpProxy(opts: { reply?: string; auth?: { user: string; password: string }; split?: number; extra?: string } = {}) {
+export async function fakeHttpProxy(
+  opts: { reply?: string; auth?: { user: string; password: string }; split?: number; extra?: string; hosts?: Record<string, string> } = {},
+) {
   const requests: ConnectRequest[] = [];
   const sockets = new Set<Socket>();
   const want = opts.auth && `Basic ${Buffer.from(`${opts.auth.user}:${opts.auth.password}`).toString("base64")}`;
@@ -41,7 +44,8 @@ export async function fakeHttpProxy(opts: { reply?: string; auth?: { user: strin
       }
       const m = /^CONNECT (\[[^\]]+\]|[^:\s]+):(\d+) HTTP\/1\.[01]$/.exec(line);
       if (!m) return void client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
-      const upstream = netConnect({ host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) });
+      const host = m[1]!.replace(/^\[|\]$/g, "");
+      const upstream = netConnect({ host: (opts.hosts && Object.hasOwn(opts.hosts, host) ? opts.hosts[host] : undefined) ?? host, port: Number(m[2]) });
       sockets.add(upstream);
       let up = false;
       // Before the 200, an answer; after it, the bytes are the server's, so only a drop.

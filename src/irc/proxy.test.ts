@@ -253,3 +253,26 @@ test("a user name in the proxy URL is used as written (#485)", async () => {
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.requests.map((r) => r.auth)).toEqual([{ user: "alice", password: "pw" }]);
 });
+
+test("an image preview goes through the server's proxy on a Tor circuit of its own, and is off for an onion server (#512)", () => {
+  // Nothing listens on these ports: the servers never connect anywhere.
+  const top = "socks5h://127.0.0.1:1";
+  const m = manager({ proxy: top });
+  const server = (id: string, host: string, extra: Partial<ServerConfig> = {}): ServerConfig => ({ id, host, port: 6667, tls: false, nick: "goose", ...extra });
+  m.addServer(server("own", "irc.test", { proxy: "socks5://127.0.0.1:2" }));
+  m.addServer(server("top", "irc.test"));
+  m.addServer(server("login", "irc.test", { proxy: "socks5h://alice:pw@127.0.0.1:3" }));
+  m.addServer(server("tor", "abcdefgh.onion"));
+
+  expect(m.previewRoute("own")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 2, resolve: "local", madeUpUser: "honk-own-images" } });
+  expect(m.previewRoute("top")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 1, resolve: "proxy", madeUpUser: "honk-top-images" } });
+  // A user name in the URL is the user's choice, kept as it is.
+  expect(m.previewRoute("login")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 3, resolve: "proxy", username: "alice", password: "pw" } });
+  expect(m.previewRoute("tor")).toEqual({
+    kind: "off",
+    why: "Image previews are off on this server because it is a .onion address. A preview would download the image from a normal website, and that website would see when you opened it.",
+  });
+  // No server, such as /preview on the welcome screen: the top-level proxy.
+  expect(m.previewRoute(undefined)).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 1, resolve: "proxy", madeUpUser: "honk-images" } });
+  expect(manager({}).previewRoute(undefined)).toEqual({ kind: "on" });
+});

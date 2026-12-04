@@ -17,7 +17,7 @@ import { useKeyboard, useRenderer } from "@opentui/react";
 import { keyOr } from "../keys.ts";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { decodeImage, type Rgb } from "../images/decodeImage.ts";
-import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
+import { type FetchedImage, fetchImage, type PreviewProxy, PreviewError } from "../images/fetchImage.ts";
 import { imageLinks, imageName, mayHaveImageLink } from "../images/links.ts";
 import { FORMAT_NAMES, type ImageHeader } from "../images/sniff.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
@@ -36,6 +36,8 @@ interface ImagePreviewActions {
   mouse: boolean;
   /** The guarded click of one placeholder. See ImagePreviewProvider. */
   click: (key: string, act: () => void) => GuardedHandlers;
+  /** Previews are off for the Server on screen, such as an onion (#512): `open` says why. */
+  offHere: boolean;
 }
 
 const ImagePreviewContext = createContext<ImagePreviewActions | null>(null);
@@ -52,10 +54,12 @@ const ImagePreviewContext = createContext<ImagePreviewActions | null>(null);
 export function ImagePreviewProvider({
   open,
   mouse,
+  offHere,
   children,
 }: {
   open: ((href: string) => void) | undefined;
   mouse: boolean;
+  offHere: boolean;
   children: ReactNode;
 }) {
   const guarded = useGuardedClick({ waitForDoubleClick: true });
@@ -66,7 +70,7 @@ export function ImagePreviewProvider({
     (key: string, act: () => void) => latest.current(LEFT_BUTTON, key, act),
     [],
   );
-  const value = useMemo(() => (open ? { open, mouse, click } : null), [open, mouse, click]);
+  const value = useMemo(() => (open ? { open, mouse, click, offHere } : null), [open, mouse, click, offHere]);
   return <ImagePreviewContext.Provider value={value}>{children}</ImagePreviewContext.Provider>;
 }
 
@@ -99,7 +103,7 @@ export function newestImageLink(messages: readonly ChatMessage[]): string | unde
 export function ImageLinkLines({ links, lineId }: { links: readonly string[]; lineId: string }) {
   const preview = useContext(ImagePreviewContext);
   if (!preview) return null;
-  const how = preview.mouse ? "click to view" : `${keyOr("preview")} shows the newest`;
+  const how = preview.offHere ? "previews are off for this server" : preview.mouse ? "click to view" : `${keyOr("preview")} shows the newest`;
   return (
     <>
       {links.map((href) => (
@@ -125,8 +129,11 @@ const CACHE_BYTES = 16 * 1024 * 1024;
 const cache = new Map<string, FetchedImage>();
 let cachedBytes = 0;
 
-/** fetchImage, through the cache. */
-async function loadImage(href: string, signal: AbortSignal): Promise<FetchedImage> {
+/**
+ * fetchImage, through the cache, and through `proxy` when the Server has one (#512). The
+ * cache is by URL alone: a hit makes no request, so it can't go around a proxy.
+ */
+async function loadImage(href: string, signal: AbortSignal, proxy?: PreviewProxy): Promise<FetchedImage> {
   const hit = cache.get(href);
   if (hit) {
     // Most recent last.
@@ -134,7 +141,7 @@ async function loadImage(href: string, signal: AbortSignal): Promise<FetchedImag
     cache.set(href, hit);
     return hit;
   }
-  const fetched = await fetchImage(href, { signal });
+  const fetched = await fetchImage(href, { signal, proxy });
   cache.set(href, fetched);
   cachedBytes += fetched.bytes.length;
   // The oldest go first; the newest stays even when it alone is over the limit.
@@ -291,6 +298,7 @@ export function ImageOverlay({
   screenWidth,
   screenHeight,
   onClose,
+  proxy,
   load = loadImage,
 }: {
   href: string;
@@ -300,8 +308,10 @@ export function ImageOverlay({
   screenWidth: number;
   screenHeight: number;
   onClose: () => void;
+  /** The proxy of the Server the link came from: the image loads through it (#512). */
+  proxy?: PreviewProxy;
   /** For tests. */
-  load?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
+  load?: (href: string, signal: AbortSignal, proxy?: PreviewProxy) => Promise<FetchedImage>;
 }) {
   const [asking, setAsking] = useState(ask);
   const [state, setState] = useState<OverlayState>({ kind: "loading" });
@@ -325,7 +335,7 @@ export function ImageOverlay({
     setState({ kind: "loading" });
     const controller = new AbortController();
     let image: NativeImage | undefined;
-    load(href, controller.signal)
+    load(href, controller.signal, proxy)
       .then((fetched) => {
         if (controller.signal.aborted) return;
         // The box's own color shows through the transparent parts of the image.
@@ -341,7 +351,7 @@ export function ImageOverlay({
       controller.abort();
       image?.dispose();
     };
-  }, [href, load, asking]);
+  }, [href, load, asking, proxy]);
 
   const width = Math.max(20, Math.floor(screenWidth * 0.75));
   const height = Math.max(8, Math.floor(screenHeight * 0.75));

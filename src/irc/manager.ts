@@ -1,5 +1,6 @@
 import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -4351,6 +4352,15 @@ export class IrcManager {
     parts.push(...changed);
     if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
+  }
+
+  /**
+   * How an image preview from a Buffer of `serverId` loads (#512): through the proxy its
+   * IRC link uses, or not at all for an onion. Without a Server, the top-level proxy.
+   */
+  previewRoute(serverId: string | undefined): PreviewRoute {
+    const config = serverId === undefined ? undefined : this.servers.get(serverId)?.config;
+    return previewRoute(config?.host, config?.proxy ?? this.proxy, config && serverId);
   }
 
   /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */

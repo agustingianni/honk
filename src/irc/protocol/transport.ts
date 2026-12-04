@@ -204,9 +204,10 @@ function handshake(sock: net.Socket, secure: boolean, signal: AbortSignal, tcpUp
  * A socket to the server of `t`, connected, and with `secure` past the TLS handshake.
  * With `t.proxy`, the socket goes to the proxy, which connects on to the server
  * (socks5.ts, httpProxy.ts), and TLS starts after that, so its checks are with the server. A proxy
- * error never falls back to a direct connection.
+ * error never falls back to a direct connection. The IRC link and image previews
+ * (fetchImage.ts) both connect here, so a proxy works the same for both.
  */
-async function connectSocket(t: Target, signal: AbortSignal, secure: tls.ConnectionOptions | undefined): Promise<net.Socket> {
+export async function connectSocket(t: Target, signal: AbortSignal, secure: tls.ConnectionOptions | undefined): Promise<net.Socket> {
   const proxy = t.proxy;
   const tlsOptions = secure && { ...tlsAddress(t), ...secure };
   if (!proxy) {
@@ -247,7 +248,7 @@ export function proxyHandshake(sock: net.Socket, proxy: ProxyServer, target: str
 }
 
 /** `work`, or the abort reason if `signal` aborts first. A host lookup can't be stopped, but the attempt need not wait for it. */
-async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   let off = () => {};
   const stop = new Promise<never>((_, reject) => {
     const onAbort = () => reject(signal.reason);
