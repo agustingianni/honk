@@ -53,6 +53,13 @@ export interface RegConfig {
    */
   readonly plaintextHold?: { readonly address: string };
   /**
+   * The server ignored CAP on the last attempt (capUnanswered). Without it, a plain link
+   * with a server password sends PASS, NICK and USER only after the CAP LS reply, so an
+   * sts port in it moves honk to TLS first (#514). Such a server never replies, so the
+   * lines go out at once.
+   */
+  readonly capIgnored?: true;
+  /**
    * Your away text from the last connection. With draft/pre-away it goes out before
    * CAP END, so the server has you away from the start, with no moment "back" (#381).
    */
@@ -132,6 +139,11 @@ type Phase = "ls" | "req" | "sasl" | "end" | "done" | "aborted";
 const send = (line: string): RegOut => ({ kind: "send", line });
 const fatal = (reason: Fatal): RegOut => ({ kind: "fatal", reason });
 const last = (m: Message): string => m.params.at(-1) ?? "";
+/**
+ * The stop on a held link whose server says it has no STS: a whole CAP LS without an sts
+ * port, or 421 or 451 (no CAP at all). A retry would get the same answer.
+ */
+const holdStop = (hold: { readonly address: string }): RegOut => fatal({ code: "plaintext-password", address: hold.address });
 
 /** The PONG for a PING. */
 export function pong(m: Message): string {
@@ -202,9 +214,14 @@ export class Registration {
   /** The mechanisms honk sent "AUTHENTICATE <name>" for on this connection. */
   private readonly tried = new Set<Mechanism>();
   private sentAway = false;
-  /** For ignoredCap: a line other than CAP or ERROR came, and a CAP line came. */
+  /** For capUnanswered: a line other than CAP or ERROR came, and a CAP line came. */
   private heard = false;
   private heardCap = false;
+  /**
+   * PASS, NICK and USER wait for the CAP LS reply (see capIgnored and plaintextHold),
+   * until heldLogin sends them.
+   */
+  private waitsForLs: boolean;
   nick: string;
   account: string | undefined;
 
@@ -213,6 +230,7 @@ export class Registration {
     this.isNew(cfg.nick);
     this.caps = cfg.caps ?? new Caps();
     this.mech = cfg.sasl?.at(-1);
+    this.waitsForLs = cfg.plaintextHold !== undefined || (!cfg.tls && cfg.serverPassword !== undefined && !cfg.capIgnored);
   }
 
   /** The SASL mechanism in use, or to be used: the trace shows its name. */
@@ -237,7 +255,20 @@ export class Registration {
   /** The first lines, all at once, as soon as the socket is open. */
   start(): RegOut[] {
     const out = [send("CAP LS 302")];
-    if (this.cfg.plaintextHold) return out;
+    if (this.waitsForLs) return out;
+    return [...out, ...this.login()];
+  }
+
+  /** The login lines start() held back, once, or nothing. */
+  private heldLogin(): RegOut[] {
+    if (!this.waitsForLs) return [];
+    this.waitsForLs = false;
+    return this.login();
+  }
+
+  /** PASS, if there is a server password, then NICK and USER. */
+  private login(): RegOut[] {
+    const out: RegOut[] = [];
     if (this.cfg.serverPassword !== undefined) out.push(send(formatMessage("PASS", [this.cfg.serverPassword])));
     out.push(send(formatMessage("NICK", [this.nick])));
     out.push(send(formatMessage("USER", [this.cfg.username, "0", "*", this.cfg.realname])));
@@ -249,7 +280,6 @@ export class Registration {
     else if (m.command !== "ERROR") this.heard = true;
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done" || this.phase === "aborted") return [];
-    if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold.address);
     switch (m.command) {
       case "CAP":
         return this.onCap(m);
@@ -303,11 +333,12 @@ export class Registration {
         return [fatal({ code: "password-refused", text: last(m) })];
       case "465":
         return [fatal({ code: "banned", text: last(m) })];
+      case "451": // "451 * :You have not registered", for CAP LS, or "451 * CAP :..."
+        if (!this.waitsForLs || (m.params.length >= 3 && m.params[1]?.toUpperCase() !== "CAP")) return [];
+        return this.noCap();
       case "421":
         if (m.params[1]?.toUpperCase() !== "CAP") return [];
-        if (this.mech) return [fatal({ code: "sasl-unavailable" })];
-        this.phase = "end"; // a server without CAP: NICK and USER are enough
-        return [];
+        return this.noCap();
       case "001":
         if (this.mech && !this.saslDone) return [fatal({ code: "sasl-unavailable" })];
         this.nick = m.params[0] ?? this.nick;
@@ -317,6 +348,14 @@ export class Registration {
       default:
         return [];
     }
+  }
+
+  /** A server without CAP: NICK and USER are enough, after PASS if start() held them. */
+  private noCap(): RegOut[] {
+    if (this.cfg.plaintextHold) return [holdStop(this.cfg.plaintextHold)];
+    if (this.mech) return [fatal({ code: "sasl-unavailable" })];
+    this.phase = "end";
+    return this.heldLogin();
   }
 
   /** "433 <me> <nick> :text": the nick is params[1] only with 3 or more params. */
@@ -359,19 +398,12 @@ export class Registration {
    */
   get ignoredCap(): Fatal | undefined {
     const hold = this.cfg.plaintextHold;
-    return hold && this.heard && !this.heardCap ? { code: "plaintext-password", address: hold.address, noCap: true } : undefined;
+    return hold && this.capUnanswered ? { code: "plaintext-password", address: hold.address, noCap: true } : undefined;
   }
 
-  /**
-   * Only the CAP LS reply counts. The server says it has no STS with a whole CAP LS
-   * without an sts port, or with 421 or 451 (no CAP at all): then honk stops, since a
-   * retry would get the same answer.
-   */
-  private onHold(m: Message, address: string): RegOut[] {
-    const stop = fatal({ code: "plaintext-password", address });
-    if (m.command === "421" || m.command === "451") return [stop];
-    if (m.command !== "CAP" || (m.params[1] ?? "").toUpperCase() !== "LS" || !this.collectLs(m)) return [];
-    return [this.offeredSts() ?? stop];
+  /** The server sent lines other than CAP or ERROR, but no CAP line. See ignoredCap. */
+  get capUnanswered(): boolean {
+    return this.heard && !this.heardCap;
   }
 
   /** Keeps the caps of one CAP LS line. True once the last line came. */
@@ -394,7 +426,9 @@ export class Registration {
     const sts = this.offeredSts();
     // An upgrade goes before anything else.
     if (sts?.kind === "sts-upgrade") return [sts];
+    if (this.cfg.plaintextHold) return [holdStop(this.cfg.plaintextHold)];
     if (sts) out.push(sts);
+    out.push(...this.heldLogin());
     if (this.mech) {
       const v = this.caps.offered.get("sasl");
       if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
