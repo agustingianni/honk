@@ -7,7 +7,30 @@ export type Schema = Record<string, unknown>;
 
 export const bool = (description: string): Schema => ({ type: "boolean", description });
 export const text = (description: string): Schema => ({ type: "string", description });
+
+/** One value of a setting with a few values, and what it does. */
+export interface Choice<T = unknown> {
+  value: T;
+  help: string;
+}
+
+/** `values` in order, each with its help from `help`: withHelp(["utc"], { utc: "the time in UTC" }). */
+export const withHelp = <T extends string>(values: readonly T[], help: Readonly<Record<T, string>>): Choice<T>[] =>
+  values.map((value) => ({ value, help: help[value] }));
+
 export const choice = (values: readonly string[], description: string): Schema => ({ enum: [...values], description });
+
+/**
+ * One of a few values, each with its help, which the editor shows as you type a value.
+ * A value undefined is the key left out: no value to type, so the enum leaves it out.
+ *
+ *   choiceWithHelp([{ value: "all", help: "every line" }], "Lines.")
+ *     -> { enum: ["all"], enumDescriptions: ["every line"], description: "Lines." }
+ */
+export function choiceWithHelp(choices: readonly Choice[], description: string): Schema {
+  const typed = choices.filter((c) => c.value !== undefined);
+  return { enum: typed.map((c) => c.value), enumDescriptions: typed.map((c) => c.help), description };
+}
 /** A string with something in it besides spaces. */
 export const nonBlank: Schema = { type: "string", pattern: "\\S" };
 export const words = (description: string, item: Schema = { type: "string" }): Schema => ({ type: "array", items: item, description });

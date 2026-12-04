@@ -265,20 +265,26 @@
     "notifications": {
       "anyOf": [
         {
-          "type": "boolean"
-        },
-        {
           "enum": [
+            true,
+            false,
             "osc9",
             "osc777",
             "osc99"
+          ],
+          "enumDescriptions": [
+            "honk finds what your terminal supports",
+            "no desktop notifications",
+            "OSC 9, as iTerm2 shows them",
+            "OSC 777, as Ghostty, WezTerm and VTE terminals show them",
+            "OSC 99, as kitty, foot and zellij show them"
           ]
         },
         {
           "type": "null"
         }
       ],
-      "description": "Desktop notifications for mentions and DMs. On unless false. \"osc9\", \"osc777\" or \"osc99\" forces that escape sequence, for a terminal honk can't detect.",
+      "description": "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect.",
       "default": true
     },
     "theme": {
@@ -377,7 +383,14 @@
     "ascii": {
       "anyOf": [
         {
-          "type": "boolean"
+          "enum": [
+            true,
+            false
+          ],
+          "enumDescriptions": [
+            "only ASCII symbols, for a font or console without the others",
+            "Unicode symbols, such as the dots and arrows"
+          ]
         },
         {
           "type": "null"
@@ -431,13 +444,18 @@
             "all",
             "smart",
             "none"
+          ],
+          "enumDescriptions": [
+            "every join, part and quit line",
+            "only of people who talked in the last 10 minutes",
+            "no join, part or quit lines"
           ]
         },
         {
           "type": "null"
         }
       ],
-      "description": "Which join, part and quit lines a channel shows: \"all\" (the default), \"smart\" (only of people who talked in the last 10 minutes) or \"none\".",
+      "description": "Which join, part and quit lines a channel shows. \"all\" when left out.",
       "default": "all"
     },
     "density": {
@@ -447,13 +465,18 @@
             "auto",
             "comfortable",
             "compact"
+          ],
+          "enumDescriptions": [
+            "compact below 30 rows, else comfortable",
+            "a row of padding around the headers and bars",
+            "no padding, so more chat lines fit"
           ]
         },
         {
           "type": "null"
         }
       ],
-      "description": "A row of padding around the headers and bars: \"comfortable\" keeps it, \"compact\" drops it, \"auto\" (the default) drops it below 30 rows.",
+      "description": "A row of padding around the headers and bars. \"auto\" when left out.",
       "default": "auto"
     },
     "timestamps": {
@@ -464,6 +487,12 @@
             "HH:mm:ss",
             "h:mm a",
             "none"
+          ],
+          "enumDescriptions": [
+            "14:05",
+            "14:05:09",
+            "2:05 PM",
+            "no time on chat lines"
           ]
         },
         {
@@ -555,13 +584,17 @@
           "enum": [
             "utc",
             "local"
+          ],
+          "enumDescriptions": [
+            "the time in UTC",
+            "your own time, which tells your time zone"
           ]
         },
         {
           "type": "null"
         }
       ],
-      "description": "The time a CTCP TIME reply tells: \"utc\" (the default) or \"local\", which gives your time zone.",
+      "description": "The time a CTCP TIME reply tells. \"utc\" when left out.",
       "default": "utc"
     },
     "linkCommand": {

@@ -13,10 +13,10 @@
 
 import { checkCommand, ConfigError, oneOf as checkOneOf, readHighlights, readProxy } from "./configValues.ts";
 import { NOTIFICATION_PROTOCOLS } from "./notifyProtocol.ts";
-import { bool, choice, command, nonBlank, proxy, type Schema, words } from "./schemaParts.ts";
+import { bool, type Choice, choiceWithHelp, command, nonBlank, proxy, type Schema, withHelp, words } from "./schemaParts.ts";
 import { DEFAULT_THEME_ID, builtinThemes } from "./themes/index.ts";
 import { CTCP_TIMES, DENSITIES, JOIN_PART_MODES, type AppConfig, type AppDisplay } from "./types.ts";
-import { DEFAULT_TIME_FORMAT, TIME_FORMATS } from "./ui/timeFormat.ts";
+import { DEFAULT_TIME_FORMAT, formatTime, TIME_FORMATS } from "./ui/timeFormat.ts";
 
 /** One setting of the config file. */
 export interface Setting<T, D extends T | undefined = T | undefined> {
@@ -29,8 +29,14 @@ export interface Setting<T, D extends T | undefined = T | undefined> {
    * Throws a ConfigError that names the file and the key.
    */
   read(path: string, key: string, value: unknown): T | undefined;
-  /** The values it takes, in order, when they are a short list: the settings screen steps through them. */
-  choices?: readonly unknown[];
+  /**
+   * The values it takes, in order, when they are a short list, each with what it does.
+   * The settings screen steps through them and lists them; the schema gives the help to
+   * the editor. A value undefined is the key left out.
+   */
+  choices?: readonly Choice[];
+  /** True for a plain on/off setting, false or true: the settings screen shows a checkbox. */
+  toggle?: true;
   /** The whole numbers it takes, when it takes a range: the settings screen steps one at a time. */
   range?: { min: number; max?: number };
 }
@@ -59,14 +65,23 @@ function checked<T, D extends T | undefined>(
 
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
-function trueOrFalse<D extends boolean | undefined>(def: D, description: string): Setting<boolean, D> {
-  // Left out, as "ascii" may be, is a choice of its own: honk decides.
-  const choices = def === undefined ? [undefined, true, false] : [false, true];
-  return { ...checked(() => bool(description), def, isBoolean, "true or false"), choices };
+/**
+ * A setting that is true or false. With `choices`, the values with their help, it has a
+ * list of them instead of a checkbox, as "ascii" has for its third value, left out.
+ */
+function trueOrFalse<D extends boolean | undefined>(def: D, description: string, choices?: readonly Choice<boolean | undefined>[]): Setting<boolean, D> {
+  if (!choices) return { ...checked(() => bool(description), def, isBoolean, "true or false"), toggle: true };
+  return { ...checked(() => choiceWithHelp(choices, description), def, isBoolean, "true or false"), choices };
 }
 
-function oneOf<T extends string, D extends T>(values: readonly T[], def: D, description: string): Setting<T, D> {
-  return { schema: () => choice(values, description), default: def, read: (path, key, value) => checkOneOf(path, key, values, value), choices: values };
+/**
+ * A setting that takes one of a few strings, each with its help:
+ *
+ *   oneOf(["utc", "local"], { utc: "the time in UTC", local: "your own time" }, "utc", "The time.")
+ */
+function oneOf<T extends string, D extends T>(values: readonly T[], help: Readonly<Record<T, string>>, def: D, description: string): Setting<T, D> {
+  const choices = withHelp(values, help);
+  return { schema: () => choiceWithHelp(choices, description), default: def, read: (path, key, value) => checkOneOf(path, key, values, value), choices };
 }
 
 /** `mustBe` is the end of the error, "a whole number from 8 to 32" when left out. */
@@ -91,15 +106,29 @@ const NICK_COL_MAX_DEFAULT = 16;
 const PASTE_CONFIRM_LINES_DEFAULT = 5;
 const LAG_THRESHOLD_DEFAULT = 1;
 
+const NOTIFICATION_CHOICES: readonly Choice[] = [
+  { value: true, help: "honk finds what your terminal supports" },
+  { value: false, help: "no desktop notifications" },
+  ...withHelp(NOTIFICATION_PROTOCOLS, {
+    osc9: "OSC 9, as iTerm2 shows them",
+    osc777: "OSC 777, as Ghostty, WezTerm and VTE terminals show them",
+    osc99: "OSC 99, as kitty, foot and zellij show them",
+  }),
+];
+
+/** Each time format with 14:05:09 in it: "14:05", "14:05:09", "2:05 PM". */
+const TIMESTAMP_CHOICES: readonly Choice[] = TIME_FORMATS.map((f) => ({
+  value: f,
+  help: f === "none" ? "no time on chat lines" : formatTime(new Date(2000, 0, 1, 14, 5, 9), f).trimStart(),
+}));
+
 /** The settings, in the order honk.schema.json lists them. */
 export const SETTINGS = {
   notifications: {
-    schema: () => ({
-      anyOf: [{ type: "boolean" }, { enum: [...NOTIFICATION_PROTOCOLS] }],
-      description: 'Desktop notifications for mentions and DMs. On unless false. "osc9", "osc777" or "osc99" forces that escape sequence, for a terminal honk can\'t detect.',
-    }),
+    schema: () =>
+      choiceWithHelp(NOTIFICATION_CHOICES, "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect."),
     default: true,
-    choices: [true, false, ...NOTIFICATION_PROTOCOLS],
+    choices: NOTIFICATION_CHOICES,
     // Any value is kept: startup warns about one it does not know (parseNotificationSetting).
     read: (_path: string, _key: string, value: unknown) => value as boolean | string,
   },
@@ -113,7 +142,11 @@ export const SETTINGS = {
     read: (_path: string, _key: string, value: unknown) => (typeof value === "string" ? value : undefined),
   },
   mouse: trueOrFalse(true, "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."),
-  ascii: trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM."),
+  ascii: trueOrFalse(undefined, "Draw only ASCII symbols. When left out, honk decides from TERM.", [
+    { value: undefined, help: "honk decides from TERM" },
+    { value: true, help: "only ASCII symbols, for a font or console without the others" },
+    { value: false, help: "Unicode symbols, such as the dots and arrows" },
+  ]),
   nickColumnMax: wholeNumber(
     { min: NICK_COL_MIN, max: NICK_COL_MAX_LIMIT },
     NICK_COL_MAX_DEFAULT,
@@ -125,18 +158,36 @@ export const SETTINGS = {
     `A paste of more lines than this asks first. ${PASTE_CONFIRM_LINES_DEFAULT} when left out; 0 never asks.`,
   ),
   colorNamesInText: trueOrFalse(true, "Draw the nicks and channel names in a message in their colors. True when left out."),
-  joinPart: oneOf(JOIN_PART_MODES, "all", 'Which join, part and quit lines a channel shows: "all" (the default), "smart" (only of people who talked in the last 10 minutes) or "none".'),
-  density: oneOf(DENSITIES, "auto", `A row of padding around the headers and bars: "comfortable" keeps it, "compact" drops it, "auto" (the default) drops it below ${COMPACT_BELOW_ROWS} rows.`),
+  joinPart: oneOf(
+    JOIN_PART_MODES,
+    {
+      all: "every join, part and quit line",
+      smart: "only of people who talked in the last 10 minutes",
+      none: "no join, part or quit lines",
+    },
+    "all",
+    'Which join, part and quit lines a channel shows. "all" when left out.',
+  ),
+  density: oneOf(
+    DENSITIES,
+    {
+      auto: `compact below ${COMPACT_BELOW_ROWS} rows, else comfortable`,
+      comfortable: "a row of padding around the headers and bars",
+      compact: "no padding, so more chat lines fit",
+    },
+    "auto",
+    'A row of padding around the headers and bars. "auto" when left out.',
+  ),
   // The schema names the formats, but any string passes: startup warns about one it
   // does not know and uses the default (selectTimeFormat).
   timestamps: {
     ...checked(
-      () => choice(TIME_FORMATS, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
+      () => choiceWithHelp(TIMESTAMP_CHOICES, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
       DEFAULT_TIME_FORMAT,
       (v): v is string => typeof v === "string",
       `a format such as "${DEFAULT_TIME_FORMAT}"`,
     ),
-    choices: TIME_FORMATS,
+    choices: TIMESTAMP_CHOICES,
   },
   highlights: {
     schema: () => words('Words that make a channel line a mention on every server, like your nick does, such as ["honk", "deploy failed"].', nonBlank),
@@ -148,7 +199,12 @@ export const SETTINGS = {
   title: trueOrFalse(true, "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."),
   bell: trueOrFalse(false, "Ring the terminal bell for a mention or a DM you did not see. Off unless true."),
   programStatus: trueOrFalse(true, "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."),
-  ctcpTime: oneOf(CTCP_TIMES, "utc", 'The time a CTCP TIME reply tells: "utc" (the default) or "local", which gives your time zone.'),
+  ctcpTime: oneOf(
+    CTCP_TIMES,
+    { utc: "the time in UTC", local: "your own time, which tells your time zone" },
+    "utc",
+    'The time a CTCP TIME reply tells. "utc" when left out.',
+  ),
   linkCommand: {
     schema: () => ({
       anyOf: [command(), { const: false }],

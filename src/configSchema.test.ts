@@ -27,6 +27,7 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
       case "$id":
       case "title":
       case "description":
+      case "enumDescriptions":
       // A test below checks that each default passes its own schema.
       case "default":
         break;
@@ -336,6 +337,19 @@ describe("configSchema", () => {
     // The checked values are in what it returns.
     expect(config.servers[0]).toMatchObject({ tlsFingerprint: "6C:BA:6D:22:7F:8C:E5:31:E3:0C:5F:4A:D0:47:89:39:83:1E:6B:58:63:4B:A7:31:8D:43:AE:1B:B3:F2:F2:A2", tlsServerName: "irc.libera.chat" });
     expect(config.servers[0]!.clientCert).toBeUndefined();
+  });
+
+  test("an editor shows what each value of a setting with a few values does", () => {
+    for (const key of ["joinPart", "density", "timestamps", "ascii", "notifications", "ctcpTime"]) {
+      const s = unwrap(schema.properties[key]!);
+      expect({ key, enumDescriptions: (s.enumDescriptions as unknown[] | undefined)?.length }).toEqual({ key, enumDescriptions: (s.enum as unknown[]).length });
+    }
+    const joinPart = unwrap(schema.properties.joinPart!);
+    expect(joinPart.enum).toEqual(["all", "smart", "none"]);
+    expect(joinPart.enumDescriptions).toEqual(["every join, part and quit line", "only of people who talked in the last 10 minutes", "no join, part or quit lines"]);
+    // Left out is not a value to type: "auto" of "ascii" is in its description.
+    expect(unwrap(schema.properties.ascii!).enum).toEqual([true, false]);
+    expect(unwrap(schema.properties.timestamps!).enumDescriptions).toEqual(["14:05", "14:05:09", "2:05 PM", "no time on chat lines"]);
   });
 
   test("no enum holds null, so the editor never offers null as a value", () => {
