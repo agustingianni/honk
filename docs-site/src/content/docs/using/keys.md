@@ -28,6 +28,8 @@ description: honk's keys, how to change them, and the Option key on macOS.
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc or Ctrl+C closes the omnibox. A click outside the omnibox closes it too, and does nothing else.
 
+## The leader key
+
 Ctrl+X is the leader key: press it, let go, then press the second key. Ctrl+X W
 closes the buffer, and Ctrl+X 1 goes to pin 1. While honk waits for the second
 key, the status bar lists them. It waits 2 seconds, and Esc stops it. The second
@@ -35,7 +37,7 @@ key never goes into the input line, also when it does nothing. Every Alt key has
 one of these, because the second key is a plain key: it works in every terminal,
 also where Option types characters, as it does by default on a Mac.
 
-### Change the keys
+## Change the keys
 
 Set `"keys"` in the config file to give an action other keys:
 
@@ -101,7 +103,7 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | `reloadChannels` | Ctrl+R | In the channel list: ask the server for the list again |
 | `smallChannels` | Ctrl+S | In the channel list: show or hide the small channels |
 
-### Option on macOS
+## Option on macOS
 
 Mac keyboards have Option where other keyboards have Alt, so on macOS honk
 names these keys Option+L, Option+U, and so on. On Linux and Windows, Alt
@@ -148,7 +150,7 @@ end
 ```
 
 Without the setting, use the leader key, such as Ctrl+X W or Ctrl+X 1 (see
-[Keys](/honk/docs/using/keys/)). Or use the omnibox: pick "Server: List Channels on ...",
+[The leader key](#the-leader-key)). Or use the omnibox: pick "Server: List Channels on ...",
 "View: Toggle User List" or "Channel: Close ...", type `/list`, or type part of a pinned
 buffer's name to go to it.
 

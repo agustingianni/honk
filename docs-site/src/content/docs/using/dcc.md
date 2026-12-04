@@ -66,7 +66,7 @@ honk protects you from a sender who means harm:
 - An offer from someone you ignore with `/ignore` (all types, or `ctcp`)
   shows nothing.
 
-### Send a file
+## Send a file
 
 ```
 /dcc send bob ~/notes.txt

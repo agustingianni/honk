@@ -41,7 +41,9 @@ test("every docs link in honk's messages names a page and a heading that exist",
       return true;
     }
     if (!anchor) return false;
-    const anchors = [...text.matchAll(/^#{2,4} (.+)$/gm)].map((m) => anchorOf(m[1]!));
+    // Headings outside code blocks: a "## comment" in a shell example is not one.
+    const prose = text.replace(/^```[\s\S]*?^```/gm, "");
+    const anchors = [...prose.matchAll(/^#{2,4} (.+)$/gm)].map((m) => anchorOf(m[1]!));
     return !anchors.includes(anchor);
   });
   expect(broken).toEqual([]);

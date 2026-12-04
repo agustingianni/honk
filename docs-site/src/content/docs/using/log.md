@@ -50,7 +50,7 @@ The settings go at the top level of the config file. These are the defaults:
 Only one honk writes the log. A second honk running at the same time says so
 in `*status` and does not write to it.
 
-### Search
+## Search
 
 Ctrl+F, or `/search words`, searches the log of every channel and DM on every
 server. The results show as you type, newest first:

@@ -58,7 +58,9 @@ To look around first, without connecting anywhere, run `honk --demo`.
 On macOS, Alt is Option, and your terminal must send it as Alt: see
 [Option on macOS](https://agustingianni.github.io/honk/docs/using/keys/#option-on-macos).
 In any terminal, Ctrl+X and then the key's letter or digit does the same as an
-Alt key, such as Ctrl+X W for Alt+W.
+Alt key, such as Ctrl+X W for Alt+W. To change a key, or to find an action's
+name such as `closeBuffer`, see
+[Change the keys](https://agustingianni.github.io/honk/docs/using/keys/#change-the-keys).
 
 ## What you get
 
@@ -95,9 +97,9 @@ The docs at **https://agustingianni.github.io/honk/docs/** cover everything:
 - **Guides:** [Proxy and Tor](https://agustingianni.github.io/honk/docs/guides/proxy-and-tor/),
   [Over SSH](https://agustingianni.github.io/honk/docs/guides/over-ssh/)
 
-The pages are Markdown files in
-[`docs-site/src/content/docs/`](docs-site/src/content/docs/), so you can also
-read them on GitHub.
+The site is built from the Markdown files in
+[`docs-site/src/content/docs/`](docs-site/src/content/docs/). Read the docs on
+the site: in the files, the links between pages lead nowhere.
 
 ## Community
 

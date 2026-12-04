@@ -231,7 +231,9 @@ test("with caps lock, Alt+W arrives as \"W\" with Shift, so it is not \"alt+w\",
 
 test("the Keys page lists every action name for the config", () => {
   const page = docsPage("using/keys");
-  const table = page.slice(page.indexOf("## Change the keys"));
+  const start = page.search(/^## Change the keys$/m);
+  expect(start).toBeGreaterThan(-1);
+  const table = page.slice(start);
   const pins = new Set<string>(PIN_ACTIONS);
   const missing = ACTIONS.filter((action) => !pins.has(action) && !table.includes(`| \`${action}\` |`));
   expect(missing).toEqual([]);

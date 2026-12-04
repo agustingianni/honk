@@ -116,7 +116,7 @@ can't tell you about one: run `honk upgrade` yourself. Through a proxy, honk
 waits 60 seconds for a connection instead of 15, since Tor can take that long
 to reach an onion.
 
-### A network's onion, such as Libera.Chat's
+## A network's onion, such as Libera.Chat's
 
 Many networks serve the certificate of their normal name on their onion, so
 honk refuses the onion name with `ERR_TLS_CERT_ALTNAME_INVALID`. Don't turn
@@ -145,7 +145,7 @@ client certificate, which you add to your account first, without Tor
 
 An onion with a self-signed certificate works with `tlsFingerprint`.
 
-### Through ssh -D
+## Through ssh -D
 
 `ssh -D` turns an SSH host into a SOCKS5 proxy:
 
