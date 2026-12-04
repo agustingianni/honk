@@ -10,6 +10,7 @@ import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
+import { startBell } from "./bell.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
 import { imageProtocolFor } from "./images/protocol.ts";
 import { startProgramStatus } from "./programStatus.ts";
@@ -298,6 +299,8 @@ if (!g.__ircHot) {
     manager.onMention((event) => notifier.notify(event));
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
+  // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
+  if (config.bell) startBell(renderer, manager);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
