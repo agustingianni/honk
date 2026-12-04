@@ -8,6 +8,7 @@
 
 import { SETTING_SCOPE, SETTINGS, type Setting, type SettingKey, type SettingValues } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
+import { formatTime, TIME_FORMATS } from "./timeFormat.ts";
 
 /** The screen's sections, in order. Each setting is in one; settingsRows.test.ts checks it. */
 export const SETTING_GROUPS: readonly { name: string; keys: readonly SettingKey[] }[] = [
@@ -34,12 +35,10 @@ const CHOICE_HELP: Partial<Record<SettingKey, ReadonlyMap<unknown, string>>> = {
     ["comfortable", "a row of padding around the headers and bars"],
     ["compact", "no padding, so more chat lines fit"],
   ]),
-  timestamps: new Map([
-    ["HH:mm", "14:05"],
-    ["HH:mm:ss", "14:05:09"],
-    ["h:mm a", " 2:05 PM"],
-    ["none", "no time on chat lines"],
-  ]),
+  // 14:05:09 in each format: "14:05", "14:05:09", " 2:05 PM".
+  timestamps: new Map(
+    TIME_FORMATS.map((f) => [f, f === "none" ? "no time on chat lines" : formatTime(new Date(2000, 0, 1, 14, 5, 9), f)]),
+  ),
   ctcpTime: new Map([
     ["utc", "the time in UTC"],
     ["local", "your own time, which tells your time zone"],
@@ -250,10 +249,19 @@ const TITLE_WORDS: Readonly<Record<string, string>> = { ctcp: "CTCP", ascii: "AS
  *   settingTitle("ctcpReplies") -> "CTCP replies"
  */
 export function settingTitle(key: SettingKey): string {
-  const words = key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`).split(" ");
-  const title = words.map((w) => TITLE_WORDS[w] ?? w).join(" ");
-  return title.charAt(0).toUpperCase() + title.slice(1);
+  return TITLES[key];
 }
+
+const TITLES = Object.fromEntries(
+  Object.keys(SETTINGS).map((key) => {
+    const title = key
+      .replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)
+      .split(" ")
+      .map((w) => TITLE_WORDS[w] ?? w)
+      .join(" ");
+    return [key, title.charAt(0).toUpperCase() + title.slice(1)];
+  }),
+) as Record<SettingKey, string>;
 
 /** One line of the list: a section's name, or a setting with the letters the query matched. */
 export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; key: SettingKey; positions?: readonly number[] };

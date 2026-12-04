@@ -3,9 +3,9 @@ import type { IrcManager } from "../irc/manager.ts";
 import { SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { theme } from "../theme.ts";
 import { Clickable } from "./Clickable.tsx";
-import { inputColors, truncate, useBarRows } from "./display.ts";
+import { cellWidth, inputColors, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
-import { highlightRuns, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
+import { highlightRuns, MatchLabel, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
 import {
   choiceList,
   isCheckbox,
@@ -42,8 +42,8 @@ interface SettingsViewProps {
 
 /** The widest title, "Paste confirm lines", and two spaces. */
 const TITLE_COLUMN = Math.max(...(Object.keys(SETTINGS) as SettingKey[]).map((k) => settingTitle(k).length)) + 2;
-/** Where an open list of choices starts, under the title. */
-const CHOICE_INDENT = 5;
+/** The space before an open list of choices, so its marker sits under the title. */
+const CHOICE_INDENT = "    ";
 /** The rows of the selected setting's help under the list; the longest takes 3 at 80 columns. */
 const HELP_ROWS = 3;
 /** The widest label in a list of choices, "auto (from TERM)", and two spaces. */
@@ -56,6 +56,20 @@ const DESCRIPTIONS = Object.fromEntries(
   Object.entries(SETTINGS).map(([key, setting]) => [key, (setting.schema().description as string | undefined) ?? ""]),
 ) as Record<SettingKey, string>;
 const description = (key: SettingKey) => DESCRIPTIONS[key];
+
+/**
+ * The parts of a key hint that fit whole in `room` cells, from the first, with two spaces
+ * between: a narrow window drops "Esc: close" rather than cut it to "Esc: cl".
+ */
+function fitParts(parts: readonly string[], room: number): string {
+  let shown = "";
+  for (const part of parts) {
+    const next = shown ? `${shown}  ${part}` : part;
+    if (cellWidth(next) > room) break;
+    shown = next;
+  }
+  return shown;
+}
 
 /**
  * The settings screen: every setting of the config file, in sections, with its value and
@@ -74,7 +88,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   /** A field open for the selected setting, with its text. */
   const [editing, setEditing] = useState<string | undefined>(undefined);
   /** The list of choices open under the selected setting: the row the cursor is on. */
-  const [opened, setOpened] = useState<{ key: SettingKey; at: number } | undefined>(undefined);
+  const [choosing, setChoosing] = useState<number | undefined>(undefined);
   /** Why the last change was not saved. */
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** Bumped after each save, so the values are read again. */
@@ -94,16 +108,15 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   const lines = useMemo(() => settingsLines(query, description), [query]);
   const keys = lines.flatMap((l) => (l.kind === "setting" ? [l.key] : []));
   const current = selected && keys.includes(selected) ? selected : keys[0];
-  // The list belongs to the setting it opened for: a paste into the filter can change the
-  // selected setting under it.
-  const choices = current && opened?.key === current ? choiceList(current, context) : undefined;
-  const choosing = choices && opened ? Math.min(opened.at, choices.length - 1) : undefined;
-  const setChoosing = (at: number | undefined) => setOpened(at === undefined || !current ? undefined : { key: current, at });
-  /** Saves a choice from the list and closes it. The value in use with no key in the file stays out of the file. */
+  // The selected setting's value in use, and its list of choices, when it has one.
+  const currentValue = current && loaded.file ? valueInEffect(current, loaded.file[current]) : undefined;
+  const currentList = current ? choiceList(current, context) : undefined;
+  // The open list. It keeps its setting: the filter takes no input while it is open.
+  const choices = choosing !== undefined ? currentList : undefined;
+  /** Saves a choice from the list and closes it. The value in use is no change: the file stays as it is. */
   const choose = (value: unknown) => {
-    if (!current || !loaded.file) return;
-    const unchanged = loaded.file[current] === undefined && Bun.deepEquals(value, valueInEffect(current, undefined));
-    if (unchanged || save(current, value as never)) setChoosing(undefined);
+    if (!current) return;
+    if (Bun.deepEquals(value, currentValue) || save(current, value as never)) setChoosing(undefined);
   };
 
   const save = <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => {
@@ -153,9 +166,8 @@ export function SettingsView({ manager, context, height, width, focused, onClose
       // The list has every key while it is open; typing would filter the rows under it.
       if (key.name === "up" || key.name === "left") setChoosing(Math.max(0, choosing - 1));
       else if (key.name === "down" || key.name === "right") setChoosing(Math.min(choices.length - 1, choosing + 1));
-      else if (key.name === "return") {
-        choose(choices[choosing]!.value);
-      } else if (key.name === "escape") setChoosing(undefined);
+      else if (key.name === "return") choose(choices[choosing]!.value);
+      else if (key.name === "escape") setChoosing(undefined);
       return true;
     }
     if (editing !== undefined) {
@@ -189,11 +201,9 @@ export function SettingsView({ manager, context, height, width, focused, onClose
         return true;
       case "return":
         if (!current || !loaded.file) return true;
-        const list = choiceList(current, context);
-        if (list) {
+        if (currentList) {
           // The cursor starts on the value in use, as in a dropdown.
-          const now = valueInEffect(current, loaded.file[current]);
-          setChoosing(Math.max(0, list.findIndex((c) => Bun.deepEquals(c.value, now))));
+          setChoosing(Math.max(0, currentList.findIndex((c) => Bun.deepEquals(c.value, currentValue))));
           setMessage(undefined);
         } else if (isTyped(current)) {
           setEditing(typedText(current, loaded.file[current]));
@@ -210,8 +220,6 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
   // The list's lines, with the open choices under their setting, in a window that keeps
   // the selected setting, or the choice the cursor is on, in view.
-  const helpWidth = Math.max(10, width - 4);
-  // An open list of choices goes under its setting.
   type Row = SettingsLine | { kind: "choice"; index: number };
   const rows = lines.flatMap((l): Row[] =>
     l.kind === "setting" && l.key === current && choices ? [l, ...choices.map((_, index) => ({ kind: "choice" as const, index }))] : [l],
@@ -232,17 +240,18 @@ export function SettingsView({ manager, context, height, width, focused, onClose
     editing !== undefined && current
       ? { label: `${settingTitle(current)} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
-  // Each hint is 60 cells at most: an 80-column window with the sidebar has that many.
-  const keysHint =
+  const change =
+    current && isCheckbox(current)
+      ? ["Enter or a click: toggle"]
+      : ["Left/Right: change", `Enter: ${currentList ? "list" : current === "theme" ? "pick" : "edit"}`];
+  const keysHint = fitParts(
     editing !== undefined
-      ? "Enter: save  Esc: cancel"
+      ? ["Enter: save", "Esc: cancel"]
       : choices
-        ? "Up/Down: move  Enter: choose  Esc: back"
-        : current && isCheckbox(current)
-          ? "Enter or a click: toggle  Ctrl+R: default  Esc: close"
-          : current && choiceList(current, context)
-            ? "Left/Right: change  Enter: list  Ctrl+R: default  Esc: close"
-            : `Left/Right: change  Enter: ${current === "theme" ? "pick" : "edit"}  Ctrl+R: default  Esc: close`;
+        ? ["Up/Down: move", "Enter: choose", "Esc: back"]
+        : [...change, "Ctrl+R: default", "Esc: close"],
+    width - 4,
+  );
 
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
@@ -286,7 +295,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
             if (line.kind === "choice") {
               const choice = choices![line.index]!;
               const onIt = line.index === choosing;
-              const inUseNow = Bun.deepEquals(choice.value, valueInEffect(current!, loaded.file![current!]));
+              const label = choice.label.padEnd(CHOICE_LABEL);
               return (
                 <Clickable
                   key={`choice-${line.index}`}
@@ -294,19 +303,20 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                   flexDirection="row"
                   backgroundColor={onIt ? theme.bgOverlaySel : theme.bgOverlay}
                   hoverColor={onIt ? undefined : theme.bgOverlayHover}
-                  onMouseDown={() => {
-                    choose(choice.value);
-                  }}
+                  onMouseDown={() => choose(choice.value)}
                 >
                   {(hovered) => (
                     <text wrapMode="none">
-                      {/* Under the help: at the value column, a narrow window would cut each choice's help. */}
-                      <span>{" ".repeat(CHOICE_INDENT - 1)}</span>
-                      <span fg={theme.accent}>{onIt ? glyphs.selectedRow : " "}</span>
-                      <span fg={inUseNow ? theme.accent : rowLabelColor(theme, rowLook(onIt, hovered))}>
-                        {` ${choice.label.padEnd(CHOICE_LABEL)}`}
-                      </span>
-                      <span fg={theme.fgMuted}>{truncate(choice.help, Math.max(10, helpWidth - CHOICE_LABEL - 2))}</span>
+                      {/* Under the title, not the value: a narrow window would cut each choice's help there. */}
+                      <span>{CHOICE_INDENT}</span>
+                      <MatchLabel
+                        label={label}
+                        full={label}
+                        color={Bun.deepEquals(choice.value, currentValue) ? theme.accent : undefined}
+                        selected={onIt}
+                        hovered={hovered}
+                      />
+                      <span fg={theme.fgMuted}>{truncate(choice.help, Math.max(10, width - 10 - CHOICE_LABEL))}</span>
                     </text>
                   )}
                 </Clickable>
@@ -327,6 +337,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
             const set = value !== undefined;
             // A plain on/off setting shows a box, as in VS Code: [x] or [ ].
             const checkbox = isCheckbox(key);
+            const on = checkbox && valueInEffect(key, value) === true;
             return (
               <Clickable
                 key={key}
@@ -348,22 +359,22 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                           {run.hit ? <strong>{run.text}</strong> : run.text}
                         </span>
                       ))}
-                      {checkbox ? null : (
+                      {!checkbox && (
                         <span fg={set ? theme.fgBright : theme.fgMuted}>{truncate(shownValue(key, value, context), valueWidth)}</span>
                       )}
                     </text>
-                    {checkbox ? (
+                    {checkbox && (
                       // A click on the box toggles it; a click on the rest of the row only selects it.
                       <Clickable
                         onMouseDown={(event) => {
                           event.stopPropagation();
                           select(key);
-                          save(key, !valueInEffect(key, value) as never);
+                          save(key, !on as never);
                         }}
                       >
-                        <text fg={set ? theme.fgBright : theme.fgMuted}>{valueInEffect(key, value) ? "[x]" : "[ ]"}</text>
+                        <text fg={set ? theme.fgBright : theme.fgMuted}>{on ? "[x]" : "[ ]"}</text>
                       </Clickable>
-                    ) : null}
+                    )}
                   </>
                 )}
               </Clickable>
@@ -380,15 +391,13 @@ export function SettingsView({ manager, context, height, width, focused, onClose
         </box>
         {/* The key as the file has it, as VS Code's "Copy Setting ID" gives it. */}
         <text wrapMode="none" height={1}>
-          {current && loaded.file ? (
+          {current && loaded.file && (
             <>
               <span fg={theme.accent}>{`"${current}"`}</span>
               <span fg={theme.fgMuted}>
                 {loaded.file[current] !== undefined ? " is set in your config file (the *)." : " is not in your config file: the default."}
               </span>
             </>
-          ) : (
-            ""
           )}
         </text>
         <text fg={theme.yellow} height={1}>
