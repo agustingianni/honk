@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/agustingianni/honk/main/honk.schema.json",
   "servers": [
     {
       "id": "libera",
