@@ -41,7 +41,7 @@ export function windowStart(
   return start;
 }
 
-/** The index in `feed` of the row that holds Line `id`. See rowWith. */
+/** The index in `feed` of the row that holds Line `id`. See rowIndexWith. */
 function rowIndex(feed: readonly FeedRow[], lines: readonly ChatMessage[], id: string): number | undefined {
   const at = rowIndexWith(feed, lines, id);
   return at === -1 ? undefined : at;

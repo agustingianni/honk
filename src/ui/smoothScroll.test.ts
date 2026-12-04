@@ -54,6 +54,16 @@ describe("SmoothScroll", () => {
     expect(s.queue.waiting()).toBe(0);
   });
 
+  test("stop returns the rows the slide still had to go", () => {
+    const s = setup();
+    s.scroller.scroll(-30);
+    expect(s.target.steps).toEqual([-10]);
+    expect(s.scroller.stop()).toBe(-20);
+    expect(s.scroller.stop()).toBe(0);
+    s.frames(5);
+    expect(s.target.steps).toEqual([-10]);
+  });
+
   test("a long scroll starts fast and slows down", () => {
     const s = setup();
     s.scroller.scroll(-30);

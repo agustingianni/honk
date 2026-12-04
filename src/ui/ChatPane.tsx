@@ -1,4 +1,4 @@
-import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
+import type { BoxRenderable, InputRenderable, Renderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
 import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
@@ -23,7 +23,7 @@ import { type Completion, getCompletions, wordAt } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
-import { type FeedRow, feedRows, quietEvents, rowIndexWith, rowWith, runGlyph, runText } from "./eventRuns.ts";
+import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { windowRows, windowStart } from "./feedWindow.ts";
@@ -859,10 +859,17 @@ export function ChatPane({
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
-  // Reaching the top loads older Lines above. The Line that was at the top stays there,
-  // so the view does not jump: this holds its id until the next render scrolls to it.
-  // That render also draws the loaded rows above it (see windowStart).
-  const keepAtTopRef = useRef<string | null>(null);
+  /**
+   * From a load of older Lines until the render with them: the id of the Line that was
+   * at the top, so that render draws the rows above it (see windowStart), and the rows
+   * the slide still had to go. `hold` is the row the anchor holds, with its place at the
+   * load. See loadOlderAtTop.
+   */
+  const loadRef = useRef<{
+    id: string;
+    rest: number;
+    hold?: { box: Renderable; y: number; release: () => void };
+  } | null>(null);
   // True from drawing more rows above the view until the layout that places them.
   const drawingAboveRef = useRef(false);
   const loadOlderRef = useRef(onLoadOlder);
@@ -877,7 +884,7 @@ export function ChatPane({
     const sb = scrollRef.current;
     const { feed, start, rows } = windowRef.current;
     if (!sb || start === 0 || sb.scrollTop > sb.viewport.height || sliding()) return false;
-    if (keepAtTopRef.current !== null || drawingAboveRef.current) return false;
+    if (loadRef.current !== null || drawingAboveRef.current) return false;
     // The rows go in above without moving the view: see drawnRef. Until the layout that
     // places them, the view still looks like it is near the top.
     drawingAboveRef.current = true;
@@ -888,18 +895,32 @@ export function ChatPane({
   /**
    * At the top of the view, when no load waits for its render: draws more of the rows
    * above it, or loads older Lines once every row is drawn.
+   *
+   * A load holds the view with the scrollbox's anchor, as opencode's pinAbove does, on
+   * the top row: it has its place from the last layout, and only rows above it go in.
+   * Not on a row below it, which a wider nick column for the older Lines could wrap
+   * again, and not on a run, whose row older Events can replace. A slide that reached
+   * the top stops, and goes the rows it still had to go after the layout that places
+   * the loaded rows (see the effect on the messages), so a PageUp at a load moves as far
+   * as any other (#525):
+   *
+   *   slide of 9 rows up, 4 rows from the top  ->  4 rows, load, 5 rows into the loaded rows
    */
   const loadOlderAtTop = () => {
     if (drawMoreAbove()) return;
     const sb = scrollRef.current;
-    if (!sb || sb.scrollTop > 0 || keepAtTopRef.current !== null || drawingAboveRef.current) return;
+    if (!sb || sb.scrollTop > 0 || loadRef.current !== null || drawingAboveRef.current) return;
     if (windowRef.current.start > 0) return;
     const first = messagesRef.current[0]?.id;
-    if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
+    if (!first || (loadOlderRef.current?.() ?? 0) <= 0) return;
+    const row = feedRef.current.find((row) => !row.run);
+    const box = row && rowsRef.current?.getRenderable(rowId(row.line.id));
+    const hold = box ? { box, y: box.y, release: sb.anchor(box) } : undefined;
+    loadRef.current = { id: first, rest: stopSlide(), hold };
   };
   // The wheel and the scroll keys slide the view a few rows per frame.
   // At the end of a slide near the top, more rows are drawn above: see drawMoreAbove.
-  const { scrollboxProps, slide, slidePage, sliding } = useSmoothScroll(scrollRef, scrollFrames, () => drawMoreAbove());
+  const { scrollboxProps, slide, slidePage, sliding, stopSlide } = useSmoothScroll(scrollRef, scrollFrames, () => drawMoreAbove());
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
@@ -916,8 +937,10 @@ export function ChatPane({
   useEffect(() => {
     setLastSeenId(null);
     setTopDay(null);
-    // The old scrollbox is gone, and with it the layout that would clear this.
+    // The old scrollbox is gone, and with it the layout that would clear these.
     drawingAboveRef.current = false;
+    loadRef.current?.hold?.release();
+    loadRef.current = null;
     drawnRef.current.anchored = false;
     const sb = scrollRef.current;
     if (!sb) return;
@@ -974,12 +997,21 @@ export function ChatPane({
     };
   }, [bufferKey]);
   useEffect(() => {
-    const id = keepAtTopRef.current;
-    if (id === null) return;
-    keepAtTopRef.current = null;
-    // Older Events can join the run it was in, which then starts earlier.
-    const row = rowWith(feedRef.current, messagesRef.current, id);
-    if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
+    const load = loadRef.current;
+    loadRef.current = null;
+    const { hold, rest } = load ?? {};
+    const sb = scrollRef.current;
+    if (!hold || !sb) return hold?.release();
+    sb.afterLayout(() => {
+      hold.release();
+      // Not after another scroll since the load: the anchored row moved, or a slide runs.
+      if (!rest || sliding() || hold.box.y !== hold.y) return;
+      // A scroll in this callback would go from the place before the anchor moved it.
+      const held = sb.scrollTop;
+      sb.afterLayout(() => {
+        if (!sliding() && sb.scrollTop === held) slide(rest);
+      });
+    });
   }, [buffer?.messages]);
   // Scrolled up, the drawn rows only grow upward: a search hit, a load or a taller
   // terminal that drew more rows above keeps them, so going back can't take rows from
@@ -993,9 +1025,9 @@ export function ChatPane({
   // When the first drawn row changes away from the end, the scrollbox keeps the row that
   // was drawn last before at its place through the next layout, so the rows that go in
   // or out above don't move what you read. That row has its place from the last layout;
-  // a new one has none yet. After a load of older Lines, keepAtTopRef does this, and a
-  // search hit opened here scrolls to itself (see the effect on `jump`). At the end, the
-  // scrollbox follows new rows by itself.
+  // a new one has none yet. A load of older Lines holds its own row (see loadOlderAtTop),
+  // and a search hit opened here scrolls to itself (see the effect on `jump`). At the
+  // end, the scrollbox follows new rows by itself.
   // Two commits can come before one layout: the anchor of the first one holds through
   // both, since only rows above it change, and a second one would hold a row with no place.
   const drawnRef = useRef<{ first?: string; last?: string; jump?: string; anchored?: boolean }>({});
@@ -1005,7 +1037,7 @@ export function ChatPane({
     const opened = jump !== undefined && jump.lineId !== before.jump;
     drawnRef.current = { ...before, first, last: feedRef.current.at(-1)?.line.id, jump: jump?.lineId };
     const sb = scrollRef.current;
-    if (!sb || first === before.first || opened || before.anchored || keepAtTopRef.current !== null) return;
+    if (!sb || first === before.first || opened || before.anchored || loadRef.current !== null) return;
     if (isAtEnd(sb)) return;
     // The rows are children of rowsRef: no need to look through the whole tree.
     const box = before.last && rowsRef.current?.getRenderable(rowId(before.last));
@@ -1168,7 +1200,7 @@ export function ChatPane({
   // rows at the end, so this is decided here.
   const selection = renderer.getSelection();
   const heldTop = anchorId === null && selection !== null && hasText(selection) ? (drawnRef.current.first ?? null) : null;
-  const start = windowStart(feed, messages, rows, anchorId ?? heldTop, [jump?.lineId, keepAtTopRef.current]);
+  const start = windowStart(feed, messages, rows, anchorId ?? heldTop, [jump?.lineId, loadRef.current?.id]);
   const shown = start === 0 ? feed : feed.slice(start);
   feedRef.current = shown;
   windowRef.current = { feed, start, rows };

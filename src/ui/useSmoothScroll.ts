@@ -60,6 +60,8 @@ export function useSmoothScroll(
       slide: (rows: number) => scroller.scroll(rows),
       /** True while a slide runs. */
       sliding: () => scroller.sliding,
+      /** Stops a slide, and returns the rows it still had to go (negative is up). */
+      stopSlide: () => scroller.stop(),
       slidePage: (direction: -1 | 1) => {
         const half = Math.floor((scrollRef.current?.viewport.height ?? 0) / 2);
         scroller.scroll(direction * Math.max(1, half));
