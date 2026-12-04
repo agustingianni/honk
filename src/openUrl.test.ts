@@ -48,10 +48,10 @@ test("there is no opener over SSH, without a display, or on an unknown platform"
 });
 
 test("a linkCommand runs with the safe URL as one more word, on any platform and over SSH", () => {
-  const tor = ["open", "-a", "Tor Browser"];
-  const mac = opener("darwin", {}, tor);
+  const safari = ["/usr/bin/open", "-a", "Safari"];
+  const mac = opener("darwin", {}, safari);
   mac.open!("https://example.com/a b");
-  expect(mac.calls).toEqual([["open", "-a", "Tor Browser", "https://example.com/a%20b"]]);
+  expect(mac.calls).toEqual([["/usr/bin/open", "-a", "Safari", "https://example.com/a%20b"]]);
 
   // You chose the command, so honk does not second-guess where it runs.
   for (const [platform, env] of [
@@ -87,22 +87,22 @@ test("a missing xdg-open is not an error, and says nothing", () => {
 
 test("a linkCommand that can't start or exits with an error says so", async () => {
   const failed: string[] = [];
-  const missing = linkOpener(["opn", "-a", "Tor Browser"], {
+  const missing = linkOpener(["opn", "-a", "Safari"], {
     spawn: () => {
       throw new Error("Executable not found in $PATH: \"opn\"");
     },
     onFail: (text) => failed.push(text),
   });
   missing!("https://example.com");
-  const typo = linkOpener(["open", "-a", "Tor Browsr"], {
+  const typo = linkOpener(["/usr/bin/open", "-a", "Safarii"], {
     spawn: async () => 1,
     onFail: (text) => failed.push(text),
   });
   typo!("https://example.com");
   await Bun.sleep(0);
   expect(failed).toEqual([
-    'could not open the link: "linkCommand" ["opn","-a","Tor Browser"] did not start: Executable not found in $PATH: "opn"',
-    'could not open the link: "linkCommand" ["open","-a","Tor Browsr"] exited with code 1',
+    'could not open the link: "linkCommand" ["opn","-a","Safari"] did not start: Executable not found in $PATH: "opn"',
+    'could not open the link: "linkCommand" ["/usr/bin/open","-a","Safarii"] exited with code 1',
   ]);
 });
 

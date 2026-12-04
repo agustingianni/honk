@@ -40,7 +40,7 @@ export function safeLinkUrl(text: string): string | undefined {
  * links are left to the terminal's own Cmd+click.
  *
  * `command` is the "linkCommand" config key (#515). A list of words, such as
- * ["/usr/bin/open", "-a", "Tor Browser"], runs with the URL as one more word, wherever honk
+ * ["/usr/bin/open", "-a", "Safari"], runs with the URL as one more word, wherever honk
  * runs: you chose it. false opens nothing. Unset, honk uses the system's browser,
  * except:
  *

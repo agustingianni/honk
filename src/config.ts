@@ -511,7 +511,7 @@ function readConfigFile(path: string): AppConfig | null {
   const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const linkCommand = parsed.linkCommand ?? undefined;
   if (linkCommand !== undefined && linkCommand !== false) {
-    checkCommand(path, "linkCommand", '["/usr/bin/open", "-a", "Tor Browser"]', linkCommand, ", or false");
+    checkCommand(path, "linkCommand", '["/usr/bin/open", "-a", "Safari"]', linkCommand, ", or false");
   }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
