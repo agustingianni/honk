@@ -27,6 +27,117 @@ describe("UserLists", () => {
     expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
   });
 
+  test("a JOIN between your JOIN and the 366 stays, though the 353 lines miss it (#543)", () => {
+    const { lists } = setup();
+    lists.openNames("#honk");
+    lists.join("#honk", "goose");
+    lists.join("#honk", "dave");
+    lists.namesReply("#honk", "@alice goose");
+    lists.endOfNames("#honk");
+    expect(shown(lists, "#honk")).toEqual(["@alice", "dave", "goose"]);
+    expect(lists.channelsOf("dave")).toEqual(["#honk"]);
+  });
+
+  test("a PART, KICK or QUIT between your JOIN and the 366 removes the nick, though the 353 lines have it (#543)", () => {
+    const { lists } = setup();
+    lists.join("#other", "carol");
+    lists.openNames("#honk");
+    lists.join("#honk", "goose");
+    lists.namesReply("#honk", "@alice +bob carol dave goose");
+    lists.leave("#honk", "bob");
+    lists.quit("carol");
+    lists.join("#other", "carol");
+    lists.leave("#honk", "DAVE");
+    lists.endOfNames("#honk");
+    expect(shown(lists, "#honk")).toEqual(["@alice", "goose"]);
+    expect(lists.channelsOf("bob")).toEqual([]);
+    // carol came back to #other after her QUIT: the replay is for #honk only.
+    expect(lists.channelsOf("carol")).toEqual(["#other"]);
+  });
+
+  test("a NICK between your JOIN and the 366 leaves the new nick, not the old one (#543)", () => {
+    const { lists } = setup();
+    lists.join("#other", "erin");
+    lists.openNames("#honk");
+    lists.join("#honk", "goose");
+    // bob's NICK came before the 353: the reply has the new nick already.
+    lists.rename("bob", "robert");
+    lists.namesReply("#honk", "@alice!a@a.example.org +robert goose");
+    lists.rename("alice", "alicia");
+    // erin is not in #honk: her NICK must not add her there.
+    lists.rename("erin", "erina");
+    lists.endOfNames("#honk");
+    expect(shown(lists, "#honk")).toEqual(["@alicia", "+robert", "goose"]);
+    expect(lists.hostOf("alicia")).toBe("a.example.org");
+    expect(lists.channelsOf("alice")).toEqual([]);
+    expect(lists.channelsOf("alicia")).toEqual(["#honk"]);
+    expect(lists.channelsOf("erina")).toEqual(["#other"]);
+  });
+
+  test("a replayed NICK does not overwrite someone the reply already shows with the new nick (#543)", () => {
+    const { lists } = setup();
+    lists.openNames("#honk");
+    lists.join("#honk", "goose");
+    lists.join("#honk", "alice");
+    // alice becomes bob, and someone else takes the nick alice, all before the 353.
+    lists.rename("alice", "bob");
+    lists.join("#honk", "alice");
+    lists.namesReply("#honk", "@bob!b@b.example.org alice goose");
+    lists.endOfNames("#honk");
+    expect(shown(lists, "#honk")).toEqual(["@bob", "alice", "goose"]);
+    expect(lists.hostOf("bob")).toBe("b.example.org");
+  });
+
+  test("a prefix MODE between your JOIN and the 366 stays after it (#543)", () => {
+    const { lists } = setup();
+    lists.openNames("#honk");
+    lists.join("#honk", "goose");
+    lists.namesReply("#honk", "@alice bob carol goose");
+    lists.mode("#honk", ["+o-o+v", "carol", "alice", "bob"]);
+    lists.mode("#honk", ["+k", "secret"]);
+    lists.endOfNames("#honk");
+    expect(shown(lists, "#honk")).toEqual(["@carol", "+bob", "alice", "goose"]);
+  });
+
+  test("a /names reply opens at its first 353: a refresh drops who left, and keeps what came after the 353 (#543)", () => {
+    const { lists } = setup();
+    lists.namesReply("#honk", "@alice bob carol goose");
+    lists.endOfNames("#honk");
+    // /names, with nothing in between: carol is gone.
+    lists.namesReply("#honk", "@alice bob goose");
+    expect(lists.endOfNames("#honk", true).map((u) => u.prefix + u.nick)).toEqual(["@alice", "bob", "goose"]);
+    expect(shown(lists, "#honk")).toEqual(["@alice", "bob", "goose"]);
+    expect(lists.channelsOf("carol")).toEqual([]);
+    // /names again: bob quits and dave joins between the 353 and the 366.
+    lists.namesReply("#honk", "@alice bob goose");
+    lists.quit("bob");
+    lists.join("#honk", "dave");
+    // The reply you see matches the list.
+    expect(lists.endOfNames("#honk", true).map((u) => u.prefix + u.nick)).toEqual(["@alice", "dave", "goose"]);
+    expect(shown(lists, "#honk")).toEqual(["@alice", "dave", "goose"]);
+  });
+
+  test("the changes kept for an open NAMES reply go with forget and clear, and move with a channel rename (#543)", () => {
+    const { lists } = setup();
+    for (const drop of [() => lists.forget("#honk"), () => lists.clear()]) {
+      lists.openNames("#honk");
+      lists.join("#honk", "dave");
+      drop();
+      lists.join("#honk", "goose");
+      lists.namesReply("#honk", "alice goose");
+      lists.endOfNames("#honk");
+      expect(shown(lists, "#honk")).toEqual(["alice", "goose"]);
+      lists.forget("#honk");
+    }
+    lists.openNames("#old");
+    lists.join("#old", "goose");
+    lists.join("#old", "dave");
+    lists.renameChannel("#old", "#new");
+    lists.namesReply("#new", "alice goose");
+    lists.endOfNames("#new");
+    expect(shown(lists, "#new")).toEqual(["alice", "dave", "goose"]);
+  });
+
   test("a NAMES reply you asked for comes back sorted, and one for a channel honk is not in is not kept (#365)", () => {
     const { lists } = setup();
     lists.join("#honk", "goose");
