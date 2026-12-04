@@ -229,8 +229,11 @@ CREATE INDEX message_chat_ts ON message (ts) WHERE ${IS_CHAT};
 CREATE INDEX message_event_nick_ts ON message (buffer_id, nick, ts) WHERE ${IS_EVENT};
 `;
 
-/** A Line's text without formatting, from a message row such as `new` or `old`. */
-const plainOf = (row: string) => `coalesce(${row}.plain, ${row}.text)`;
+/** A Line's text without formatting, from a message row such as `new`, `old` or `m`. */
+export const plainOf = (row: string) => `coalesce(${row}.plain, ${row}.text)`;
+
+/** Takes the `old` row's words out of the full-text index. */
+const FTS_DELETE_OLD = `INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, ${plainOf("old")})`;
 
 /**
  * Version 7: `plain` is NULL when it would be the same as `text`, which it is for
@@ -240,11 +243,9 @@ const plainOf = (row: string) => `coalesce(${row}.plain, ${row}.text)`;
  *   "anyone around?"           text                           plain NULL
  *
  * The full-text index reads both through the view message_text. SQLite can't drop the
- * NOT NULL of a column, so the table is built again, with every row id kept. This
- * needs free disk for a second copy while it runs (see upgradeSpaceError in log.ts),
- * and prepare gives the old copy's pages back to the disk after it. The index no longer
- * keeps each Line's word count (columnsize = 0): only ranking reads it, and search
- * sorts by time. On 1.26 million Lines with 30 days of Events: 289 MB -> 231 MB.
+ * NOT NULL of a column, so the table is built again, with every row id kept. The index
+ * no longer keeps each Line's word count (columnsize = 0): only ranking reads it, and
+ * search sorts by time. On 1.26 million Lines with 30 days of Events: 289 MB -> 231 MB.
  *
  * message_fts_au follows a change to text or plain, and indexes coalesce(plain, text).
  * So a change to text must also set plain: NULL, or the text without formatting.
@@ -300,28 +301,20 @@ END;
 
 CREATE TRIGGER message_fts_redact AFTER UPDATE OF redacted_at ON message
 WHEN old.redacted_at IS NULL AND new.redacted_at IS NOT NULL AND old.${IS_CHAT} BEGIN
-  INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, ${plainOf("old")});
+  ${FTS_DELETE_OLD};
 END;
 
 CREATE TRIGGER message_fts_ad AFTER DELETE ON message
 WHEN old.redacted_at IS NULL AND old.${IS_CHAT} BEGIN
-  INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, ${plainOf("old")});
+  ${FTS_DELETE_OLD};
 END;
 
 CREATE TRIGGER message_fts_au AFTER UPDATE OF text, plain ON message
 WHEN old.redacted_at IS NULL AND new.redacted_at IS NULL AND old.${IS_CHAT} BEGIN
-  INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, ${plainOf("old")});
+  ${FTS_DELETE_OLD};
   INSERT INTO message_fts (rowid, plain) VALUES (new.id, ${plainOf("new")});
 END;
 `;
-
-/**
- * True if upgrading a file at schema `version` builds the message table again (version
- * 7), which takes time and free disk. Not for a new file (version 0): its table is empty.
- */
-export function rebuildsTable(version: number): boolean {
-  return version > 0 && version < 7;
-}
 
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
@@ -336,6 +329,19 @@ const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V6),
   (db) => db.run(SCHEMA_V7),
 ];
+
+/** The migrations that build the message table again: MIGRATIONS[6], to version 7. */
+const REBUILDS = new Set([6]);
+
+/**
+ * True if upgrading a file from schema `from` to `to` builds the message table again,
+ * which takes time and free disk. Not for a new file (version 0): its table is empty.
+ */
+export function rebuildsTable(from: number, to = SCHEMA_VERSION): boolean {
+  if (from === 0) return false;
+  for (let v = from; v < to; v++) if (REBUILDS.has(v)) return true;
+  return false;
+}
 
 /**
  * Why this SQLite can't hold the Log, or undefined if it can: too old, or built
@@ -391,8 +397,8 @@ export function prepare(db: Database, target = SCHEMA_VERSION): void {
       db.run(`PRAGMA user_version = ${v + 1}`);
     }).immediate();
   }
-  // The rebuild of version 7 leaves the old table's pages free inside the file.
-  if (rebuildsTable(version) && target >= 7) db.run("PRAGMA incremental_vacuum");
+  // A rebuild leaves the old table's pages free inside the file.
+  if (rebuildsTable(version, target)) db.run("PRAGMA incremental_vacuum");
 }
 
 /** The schema version of the open file: 0 for a new file. */

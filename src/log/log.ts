@@ -296,17 +296,16 @@ const freeBytesOf = (dir: string) => {
 
 const fileBytes = (p: string) => (existsSync(p) ? statSync(p).size : 0);
 
-const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);
+/** In MB of 1024 x 1024 bytes, as honk's other sizes. */
+const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
 
 /**
- * Why a file at schema version `version` can't be upgraded now, or undefined if it can:
- * an upgrade that rebuilds the table needs free disk for a second copy while it runs.
- * honk tries again at the next start.
+ * Why the file at `path` can't be rebuilt now, or undefined if it can: a rebuild needs
+ * free disk for a second copy while it runs. honk tries again at the next start.
  */
-function upgradeSpaceError(path: string, version: number, options: OpenOptions): string | undefined {
-  if (!rebuildsTable(version)) return undefined;
+function rebuildSpaceError(path: string, freeBytes: (dir: string) => number): string | undefined {
   const need = Math.ceil((fileBytes(path) + fileBytes(`${path}-wal`)) * REBUILD_SPACE);
-  const free = (options.freeBytes ?? freeBytesOf)(dirname(path));
+  const free = freeBytes(dirname(path));
   if (free >= need) return undefined;
   return `upgrading it needs ${megabytes(need)} MB free, and the disk has ${megabytes(free)} MB`;
 }
@@ -340,13 +339,14 @@ export function openLog(
       db.close();
       return { notices: [`honk keeps no log: ${unfit}.`], off: unfit };
     }
-    const version = userVersion(db);
-    const short = upgradeSpaceError(path, version, options);
-    if (short) {
-      db.close();
-      return { notices: [`honk keeps no log this time: ${short}.`], off: short };
+    if (rebuildsTable(userVersion(db))) {
+      const short = rebuildSpaceError(path, options.freeBytes ?? freeBytesOf);
+      if (short) {
+        db.close();
+        return { notices: [`honk keeps no log this time: ${short}.`], off: short };
+      }
+      options.onUpgrade?.(`honk: upgrading the log in ${path}, once. This can take a minute.`);
     }
-    if (rebuildsTable(version)) options.onUpgrade?.(`honk: upgrading the log in ${path}, once. This can take a minute.`);
     prepare(db);
     file = `${path}.lock`;
     lock = takeWriterLock(file);

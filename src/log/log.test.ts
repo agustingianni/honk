@@ -41,17 +41,21 @@ afterEach(() => {
 const T = Date.parse("2026-11-27T21:35:07.412Z");
 const SECOND = Math.floor(T / 1000) * 1000;
 
-function open(settings: Partial<LogSettings> = {}, pid = 1000) {
+function open(settings: Partial<LogSettings> = {}, pid = 1000, freeBytes?: () => number) {
   const clock = fakeClock(T);
   /** What the Log said in *status after it opened. */
   const errors: string[] = [];
+  /** What it printed before an upgrade that rebuilds the file. */
+  const upgrading: string[] = [];
   const result = openLog(path, { ...DEFAULT_LOG_SETTINGS, ...settings }, {
     pid,
     clock,
     onError: (text) => errors.push(text),
+    onUpgrade: (text) => upgrading.push(text),
+    freeBytes,
   });
   if (result.log) opened.push(result.log);
-  return { ...result, off: "off" in result ? result.off : undefined, log: result.log!, clock, errors };
+  return { ...result, off: "off" in result ? result.off : undefined, log: result.log!, clock, errors, upgrading };
 }
 
 const line = (text: string, extra: Partial<LogLine> = {}): LogLine => ({
@@ -128,52 +132,29 @@ function version6File() {
   db.close();
 }
 
-const versionOf = () => {
-  const db = new Database(path, { readonly: true });
-  try {
-    return userVersion(db);
-  } finally {
-    db.close();
-  }
-};
+const versionOf = () => (rows("PRAGMA user_version")[0] as { user_version: number }).user_version;
 
 test("the rebuild of version 7 waits for free disk, and says how much it needs", () => {
   version6File();
-  const upgrading: string[] = [];
-  const result = openLog(path, DEFAULT_LOG_SETTINGS, {
-    pid: 1000,
-    clock: fakeClock(T),
-    freeBytes: () => 1_000,
-    onUpgrade: (text) => upgrading.push(text),
-  });
+  const result = open({}, 1000, () => 1_000);
   expect(result.log).toBeUndefined();
   expect(result.notices).toHaveLength(1);
   expect(result.notices[0]).toMatch(/^honk keeps no log this time: upgrading it needs [\d.]+ MB free, and the disk has 0\.0 MB\.$/);
-  expect(upgrading).toEqual([]);
+  expect(result.upgrading).toEqual([]);
   expect(versionOf()).toBe(6);
 });
 
 test("the rebuild of version 7 says it runs, once, and keeps the Lines", () => {
   version6File();
-  const upgrading: string[] = [];
-  const options = { pid: 1000, clock: fakeClock(T), onUpgrade: (text: string) => upgrading.push(text) };
-  const result = openLog(path, DEFAULT_LOG_SETTINGS, options);
-  opened.push(result.log!);
-  expect(upgrading).toEqual([`honk: upgrading the log in ${path}, once. This can take a minute.`]);
+  expect(open().upgrading).toEqual([`honk: upgrading the log in ${path}, once. This can take a minute.`]);
   expect(versionOf()).toBe(SCHEMA_VERSION);
   expect(search("hi")).toEqual(["hi"]);
-  result.log!.close();
-  opened.length = 0;
-  opened.push(openLog(path, DEFAULT_LOG_SETTINGS, options).log!);
-  expect(upgrading).toHaveLength(1);
+  opened.splice(0)[0]!.close();
+  expect(open().upgrading).toEqual([]);
 });
 
 test("a new file is made at the current version, with no word of an upgrade", () => {
-  const upgrading: string[] = [];
-  opened.push(
-    openLog(path, DEFAULT_LOG_SETTINGS, { pid: 1000, clock: fakeClock(T), onUpgrade: (t) => upgrading.push(t) }).log!,
-  );
-  expect(upgrading).toEqual([]);
+  expect(open().upgrading).toEqual([]);
   expect(versionOf()).toBe(SCHEMA_VERSION);
 });
 

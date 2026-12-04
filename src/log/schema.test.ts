@@ -10,6 +10,13 @@ import {
 } from "./schema.ts";
 import { parseSearch, SEARCH_LIMIT, searchLog } from "./search.ts";
 
+/** What searchLog finds for `text`, as typed in the search box. */
+function hits(db: Database, text: string, limit = SEARCH_LIMIT) {
+  const parsed = parseSearch(text);
+  if ("error" in parsed) throw new Error(parsed.error);
+  return searchLog(db, parsed.query, limit).hits;
+}
+
 test("this SQLite can hold the Log", () => {
   expect(checkSqlite(new Database(":memory:"))).toBeUndefined();
 });
@@ -132,11 +139,7 @@ test("the upgrade to version 6 keeps every Line, and search still finds them", (
   prepare(db, 6);
   expect(userVersion(db)).toBe(6);
   expect(db.query("SELECT * FROM message ORDER BY id").all()).toEqual(before);
-  const found = (text: string, limit = SEARCH_LIMIT) => {
-    const parsed = parseSearch(text);
-    if ("error" in parsed) throw new Error(parsed.error);
-    return searchLog(db, parsed.query, limit).hits.map((h) => h.time);
-  };
+  const found = (text: string, limit?: number) => hits(db, text, limit).map((h) => h.time);
   expect(found("build")).toEqual([T + 2000, T]);
   // More hits than the limit: the newest one, by the time of each Line.
   expect(found("build", 1)).toEqual([T + 2000]);
@@ -175,11 +178,7 @@ test("the upgrade to version 7 keeps plain only where it differs from text, and 
   expect(after.map((r) => r.plain)).toEqual([null, "build failed", null, null]);
   expect(after.map(({ plain: _, ...rest }) => rest)).toEqual(before.map(({ plain: _, ...rest }) => rest));
 
-  const found = (text: string) => {
-    const parsed = parseSearch(text);
-    if ("error" in parsed) throw new Error(parsed.error);
-    return searchLog(db, parsed.query, SEARCH_LIMIT).hits.map((h) => h.text.map((p) => p.text).join(""));
-  };
+  const found = (text: string) => hits(db, text).map((h) => h.text.map((p) => p.text).join(""));
   expect(found("build")).toEqual(["build failed", "the build is green"]);
   expect(found("failed")).toEqual(["build failed"]);
   expect(found("secret")).toEqual([]);

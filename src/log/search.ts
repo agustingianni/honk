@@ -25,7 +25,7 @@ import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import type { ModeSyntax } from "../types.ts";
-import { IS_CHAT } from "./schema.ts";
+import { IS_CHAT, plainOf } from "./schema.ts";
 import { linesBeside, modeSyntaxOf, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
 export interface SearchWord {
@@ -233,8 +233,7 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
     params.push(query.after);
   }
 
-  // plain is NULL when it is the same as text (see schema.ts, version 7).
-  const marked = match ? `highlight(message_fts, 0, '${HIT_START}', '${HIT_END}')` : "coalesce(m.plain, m.text)";
+  const marked = match ? `highlight(message_fts, 0, '${HIT_START}', '${HIT_END}')` : plainOf("m");
   const from = match
     ? "message_fts JOIN message m ON m.id = message_fts.rowid"
     : "message m";
