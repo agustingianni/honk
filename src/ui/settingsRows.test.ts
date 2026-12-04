@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import type { Schema } from "../schemaParts.ts";
 import { SETTINGS, type SettingKey } from "../settings.ts";
-import { choiceList, isCheckbox, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+import { choiceList, controlOf, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
 
 const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
 
@@ -96,7 +97,7 @@ test("Enter on a setting with a few values lists them, each with what it does", 
   expect(choiceList("ascii", ctx)?.[0]).toMatchObject({ value: undefined, label: "auto (from TERM)" });
   expect(choiceList("timestamps", ctx)?.map((c) => c.help)).toEqual(["14:05", "14:05:09", "2:05 PM", "no time on chat lines"]);
   // Every setting with a few values in the table lists them, each with a help line.
-  const withChoices = (Object.keys(SETTINGS) as SettingKey[]).filter((key) => "choices" in SETTINGS[key]);
+  const withChoices = (Object.keys(SETTINGS) as SettingKey[]).filter((key) => controlOf(key).kind === "list");
   expect(withChoices.length).toBeGreaterThanOrEqual(6);
   for (const key of withChoices) expect({ key, blank: choiceList(key, ctx)?.filter((c) => c.help.trim() === "") }).toEqual({ key, blank: [] });
   // A toggle, a number and text keep Left/Right or a field.
@@ -114,10 +115,46 @@ test("a row shows a title made from the key, as VS Code does", () => {
   expect(new Set(titles).size).toBe(titles.length);
 });
 
-test("a plain on/off setting shows a checkbox; ascii, with auto, keeps its list", () => {
-  expect(isCheckbox("bell")).toBe(true);
-  expect(isCheckbox("mouse")).toBe(true);
-  expect(isCheckbox("ascii")).toBe(false);
-  expect(isCheckbox("notifications")).toBe(false);
-  expect(isCheckbox("joinPart")).toBe(false);
+
+test("each setting says how the screen edits it, and its control agrees with its schema", () => {
+  const kinds = Object.fromEntries(SETTING_GROUPS.flatMap((g) => g.keys).map((key) => [key, controlOf(key).kind]));
+  expect(kinds).toEqual({
+    theme: "picker",
+    density: "list",
+    timestamps: "list",
+    nickColumnMax: "number",
+    colorNamesInText: "checkbox",
+    ascii: "list",
+    lagThreshold: "number",
+    joinPart: "list",
+    highlights: "text",
+    pasteConfirmLines: "number",
+    countBotUnread: "checkbox",
+    sendTyping: "checkbox",
+    mouse: "checkbox",
+    linkCommand: "text",
+    notifications: "list",
+    bell: "checkbox",
+    title: "checkbox",
+    programStatus: "checkbox",
+    ctcpReplies: "checkbox",
+    ctcpTime: "list",
+    proxy: "text",
+  });
+  for (const key of Object.keys(SETTINGS) as SettingKey[]) {
+    const control = controlOf(key);
+    const schema: Schema = SETTINGS[key].schema();
+    // A number may also take false, as "lagThreshold" does: its range is in an anyOf branch.
+    const branches = (schema.anyOf as Schema[] | undefined) ?? [schema];
+    if (control.kind === "checkbox") expect({ key, type: schema.type }).toEqual({ key, type: "boolean" });
+    if (control.kind === "list") expect({ key, values: schema.enum }).toEqual({ key, values: control.choices.map((c) => c.value).filter((v) => v !== undefined) });
+    if (control.kind === "number") {
+      expect({ key, ranges: branches.filter((b) => b.minimum === control.min && b.maximum === control.max) }).not.toEqual({ key, ranges: [] });
+      expect({ key, orFalse: branches.some((b) => b.const === false) }).toEqual({ key, orFalse: control.orFalse === true });
+    }
+    // Text you type has no list of values and is not true or false.
+    if (control.kind === "text") expect({ key, enums: branches.filter((b) => b.enum !== undefined || b.type === "boolean") }).toEqual({ key, enums: [] });
+    // The picker offers the built-in themes, and takes a name of your own too.
+    if (control.kind === "picker") expect({ key, types: branches.map((b) => (b.enum ? "enum" : b.type)) }).toEqual({ key, types: ["enum", "string"] });
+  }
 });
