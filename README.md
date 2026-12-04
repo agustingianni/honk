@@ -606,6 +606,7 @@ Option:
 
 | Key | Types instead (U.S. layout) |
 |---|---|
+| Option+H | `˙` |
 | Option+L | `¬` |
 | Option+W | `∑` |
 | Option+1 to Option+9 | `¡ ™ £ ¢ ∞ § ¶ • ª` |

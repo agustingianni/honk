@@ -6,12 +6,13 @@ import { actionFor, does, formatKey, isMac, keyName, leaderKeyName, parseKey } f
 /**
  * What a Mac terminal types for Option keys, when the terminal does not send Option
  * as Alt. These are the characters of the U.S. and ABC layouts, for the keys honk
- * binds by default. Left out: Option+U, a dead key that types nothing until the next
+ * binds by default (a test checks that each default Alt key is here). Left out: Option+U, a dead key that types nothing until the next
  * key, and Option+3 and Option+6, whose "£" and "§" other layouts type without Option
  * (Shift+3 on a UK Mac, a key of its own on ISO keyboards).
  *
  * | Key      | Types |
  * |----------|-------|
+ * | Option+H | ˙     |
  * | Option+L | ¬     |
  * | Option+W | ∑     |
  * | Option+1 | ¡     |
@@ -19,7 +20,8 @@ import { actionFor, does, formatKey, isMac, keyName, leaderKeyName, parseKey } f
  * | ...      |       |
  * | Option+9 | ª     |
  */
-const OPTION_CHARS: Readonly<Record<string, string>> = {
+export const OPTION_CHARS: Readonly<Record<string, string>> = {
+  "˙": "h",
   "¬": "l",
   "∑": "w",
   "¡": "1",

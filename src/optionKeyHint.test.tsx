@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import { applyBindings, applyPlatform, keyName, resolveBindings } from "./keys.ts";
-import { optionKeyHint } from "./optionKeyHint.ts";
+import { OPTION_CHARS, optionKeyHint } from "./optionKeyHint.ts";
+import { DEFAULT_BINDINGS } from "./keys.ts";
 import { description, SLASH_COMMANDS } from "./irc/commands.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
 import { leaderHints, statusHints } from "./ui/statusHints.ts";
@@ -55,6 +56,7 @@ test("off macOS, the character is only a character", async () => {
 test("each Option key honk uses has its character", () => {
   applyPlatform("darwin");
   expect(optionKeyHint("∑")).toContain("To close this buffer with Option+W");
+  expect(optionKeyHint("˙")).toContain("Option+H");
   expect(optionKeyHint("¡")).toContain("Option+1");
   expect(optionKeyHint("™")).toContain("go to pin 2");
   expect(optionKeyHint("ª")).toContain("Option+9");
@@ -93,4 +95,15 @@ test("while the leader key waits, the status bar lists the keys that can come ne
   const keys = leaderHints({ ...all, pinCount: 0, nicklistFits: false }, 200).map((h) => h.key);
   expect(keys).not.toContain("U");
   expect(keys.some((k) => k.startsWith("1"))).toBe(false);
+});
+
+test("every default Option key with a letter or digit has its character, except the ones left out on purpose", () => {
+  // Option+U is a dead key; "£" (Option+3) and "§" (Option+6) are typed without Option elsewhere.
+  const leftOut = new Set(["u", "3", "6"]);
+  const covered = new Set(Object.values(OPTION_CHARS));
+  const missing = Object.values(DEFAULT_BINDINGS)
+    .flatMap((b) => b.keys)
+    .map((k) => /^alt\+([a-z0-9])$/.exec(k)?.[1])
+    .filter((c): c is string => c !== undefined && !leftOut.has(c) && !covered.has(c));
+  expect(missing).toEqual([]);
 });
