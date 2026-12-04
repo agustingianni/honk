@@ -26,10 +26,25 @@ export function terminalTitle(snapshot: StoreSnapshot): string {
   const buf = active && server?.buffers[active.buffer];
   const shown = !server || !buf ? "" : buf.kind === "status" ? server.name : bufferDisplayName(buf);
   const name = plainLine(shown).trim();
-  let waiting = 0;
-  for (const s of servers) for (const key in s.buffers) if (s.buffers[key]!.hasMention) waiting += 1;
+  const waiting = waitingBuffers(snapshot).length;
   const title = name ? `${name} - honk` : "honk";
   return waiting > 0 ? `(${waiting}) ${title}` : title;
+}
+
+/**
+ * The names of the buffers with a mention or a DM you have not read (hasMention), on
+ * every server, as the sidebar shows them: "#honk", "@alice". The buffer on screen
+ * counts too. The terminal title counts them, and the program status lists them.
+ */
+export function waitingBuffers(snapshot: StoreSnapshot): string[] {
+  const names: string[] = [];
+  for (const s of snapshot.servers) {
+    for (const key in s.buffers) {
+      const buf = s.buffers[key]!;
+      if (buf.hasMention) names.push(bufferDisplayName(buf));
+    }
+  }
+  return names;
 }
 
 /**
