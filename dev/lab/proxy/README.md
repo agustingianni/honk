@@ -1,7 +1,7 @@
 # honk proxy lab
 
-SOCKS5 proxies and a Tor onion service in Docker, to test honk's `proxy` key
-(#377) with real proxies, not only the fake one in the unit tests. It is its own
+SOCKS5 proxies, an HTTP proxy and a Tor onion service in Docker, to test honk's
+`proxy` key (#377, #516) with real proxies, not only the fake one in the unit tests. It is its own
 Compose project (`honkproxy`), apart from the IRC lab in `dev/lab/`, so both can
 run at once.
 
@@ -23,7 +23,24 @@ run at once.
 | `ss-local`        | `127.0.0.1:17300`  | shadowsocks-rust's SOCKS5 side, through `ss-server` to the ergos |
 | `xray`            | `127.0.0.1:17301`  | Xray's SOCKS inbound, out with "freedom"        |
 | `gost`            | `127.0.0.1:17302`  | gost v3, `-L socks5://:1080`                    |
+|                   | `127.0.0.1:17304`  | the same gost as an HTTP proxy, `-L http://:8080` |
+|                   | `127.0.0.1:17305`  | and with a login, user `alice`, password `s3cret` |
 | `3proxy`          | `127.0.0.1:17303`  | 3proxy, emulated on arm64 (amd64 image only)    |
+|                   | `127.0.0.1:17318`  | the same 3proxy as an HTTP proxy, `proxy -46`   |
+| `squid`           | `127.0.0.1:17310`  | Squid 6 as installed: CONNECT only to port 443  |
+| `squid-open`      | `127.0.0.1:17311`, `[::1]:17322` | Squid with the IRC ports in `SSL_ports` |
+| `squid-auth`      | `127.0.0.1:17312`  | `squid-open` with user `alice`, password `s3cret` |
+| `squid-ntlm`      | `127.0.0.1:17323`  | `squid-open` that wants NTLM or Negotiate, and no Basic |
+| `squid-ntlm-basic`| `127.0.0.1:17324`  | `squid-ntlm` that also takes Basic, user `alice`, password `s3cret` |
+| `cntlm`           | `127.0.0.1:17325`  | cntlm, which logs in to `squid-ntlm` with NTLM  |
+| `tinyproxy`       | `127.0.0.1:17313`  | tinyproxy 1.11 as installed: any port           |
+| `tinyproxy-443`   | `127.0.0.1:17314`  | tinyproxy with `ConnectPort 443` and `563`, as Debian ships it |
+| `tinyproxy-auth`  | `127.0.0.1:17315`  | tinyproxy with user `alice`, password `s3cret`  |
+| `privoxy`         | `127.0.0.1:17316`  | Privoxy 3.0 as installed: any port              |
+| `privoxy-tor`     | `127.0.0.1:17317`  | Privoxy with `forward-socks5t / tor:9050 .`     |
+| `apache`          | `127.0.0.1:17319`  | Apache 2.4 `mod_proxy_connect`: only 443 and 563 |
+| `apache-open`     | `127.0.0.1:17320`  | Apache with `AllowCONNECT` for the IRC ports     |
+| `mitmproxy`       | `127.0.0.1:17321`  | mitmproxy 10, which reads TLS as some company proxies do |
 
 The ergos and soju are on an internal Docker network with no published port.
 honk can reach them only through a proxy: without one, `ergo` is a name your
@@ -78,9 +95,27 @@ The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
   a pin, and an STS upgrade;
 - a closed port, in plain text and with TLS, and an unknown host behind the proxy.
 
+The HTTP proxies (gost, `squid-open`, `tinyproxy`, `privoxy`, 3proxy,
+`apache-open`) get the same cases with `http://`, but the `socks5://` ones,
+since an HTTP proxy always gets the host name. Their "address" cases send the
+address in the CONNECT. Also for HTTP:
+
+- the password cases for gost, `squid-auth` and `tinyproxy-auth`;
+- `squid-ntlm`, with and without a login in the URL: honk says it can't do
+  an NTLM or Negotiate login and names cntlm and px (#538). `squid-ntlm-basic`
+  keeps the password messages, and `cntlm` gets through `squid-ntlm`;
+- Squid, tinyproxy with Debian's ports and Apache as installed refuse
+  CONNECT to 6697, and honk says that many proxies allow only port 443;
+- a proxy on `[::1]`, one that is down, and a server's own `http://` proxy
+  over the top-level one;
+- mitmproxy: TLS through it is a certificate error, and a pin does not match.
+  There is no plain-text case: mitmproxy reads a tunnel as HTTP or TLS, so
+  IRC in plain text stalls in it;
+- Privoxy in front of Tor, to the lab's onion, in plain text and with TLS.
+
 And once each:
 
-- right, wrong and missing proxy passwords (Dante and microsocks);
+- right, wrong and missing proxy passwords (Dante, microsocks and gost http);
 - a proxy on `[::1]`, a proxy that is down, and one that never answers;
 - a server's own `proxy` over the top-level one;
 - soju with TLS and SASL, with a wrong password, and with a password over plain
@@ -128,6 +163,16 @@ XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../.
 
 - microsocks gives each thread 8 KB of stack on musl and crashes (exit 139) on
   its first connection on arm64. The Dockerfile raises it to 64 KB.
+- What the HTTP proxies answer when they can't reach the server: Squid 503,
+  Apache 503 for a closed port and 502 for an unknown host, mitmproxy 502,
+  tinyproxy "500 Unable to connect", Privoxy "503 Connect failed" for a closed
+  port and "404 No such domain" for an unknown host.
+  3proxy says 200 for a closed port, then closes. tinyproxy answers a wrong
+  password with 401, not 407.
+- Squid's `ntlm_fake_auth` takes any NTLM user, but sends no "target info"
+  block, so cntlm's NTLMv2 fails against it ("No target info block. Cannot do
+  NTLMv2!"). The `cntlm` service uses NTLM (`Auth NT`). A Windows domain proxy
+  sends the block.
 - shadowsocks, Xray and 3proxy answer "connected" before they try the server. For a
   closed port or an unknown host they then close the connection, so honk can only say
   that the proxy closed it before the server said anything.

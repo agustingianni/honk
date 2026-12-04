@@ -188,6 +188,20 @@ export class Isupport {
     return this.get("BOT") ?? "";
   }
 
+  /**
+   * False when CLIENTTAGDENY blocks the client-only tag `tag` (without its "+"): the
+   * server drops it, so sending it is no use.
+   *
+   *   CLIENTTAGDENY=*                  allowsClientTag("typing") -> false
+   *   CLIENTTAGDENY=*,-typing          allowsClientTag("typing") -> true
+   *   CLIENTTAGDENY=draft/react,typing allowsClientTag("typing") -> false
+   */
+  allowsClientTag(tag: string): boolean {
+    const deny = (this.get("CLIENTTAGDENY") ?? "").split(",");
+    if (deny.includes(`-${tag}`)) return true;
+    return !deny.includes("*") && !deny.includes(tag);
+  }
+
   /** The mode letters of PREFIX: "(ov)@+" -> "ov". */
   get prefixModes(): string {
     return parsePrefix(this.prefix).modes;

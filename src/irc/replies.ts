@@ -14,7 +14,7 @@ import { isLoopbackHost } from "../net/addressScope.ts";
 import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
-import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
+import { isBuiltWrong, isCertErrorCode, isPinnable, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
 import { PASSWORD_READ_AGAIN } from "./protocol/session.ts";
 
@@ -333,6 +333,15 @@ export const CERT_REASONS: Readonly<Record<CertError, string>> = {
   UNABLE_TO_GET_ISSUER_CERT: UNTRUSTED_ISSUER,
   UNABLE_TO_GET_ISSUER_CERT_LOCALLY: UNTRUSTED_ISSUER,
   CERT_REVOKED: "it was revoked",
+  INVALID_PURPOSE: "it is not made for a server",
+  PATH_LENGTH_EXCEEDED: "its chain has more authorities than its root allows",
+  CERT_SIGNATURE_FAILURE: "its signature does not match its content",
+  INVALID_CA: "it is signed by a certificate that is not a certificate authority",
+  CERT_CHAIN_TOO_LONG: "its chain is too long",
+  UNABLE_TO_DECRYPT_CERT_SIGNATURE: "its signature can't be read",
+  UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY: "the key of the authority that signed it can't be read",
+  ERROR_IN_CERT_NOT_BEFORE_FIELD: "its start date is malformed",
+  ERROR_IN_CERT_NOT_AFTER_FIELD: "its end date is malformed",
   [PIN_MISMATCH]: 'it does not match "tlsFingerprint" in your config',
 };
 
@@ -349,7 +358,7 @@ interface CertErrorOptions {
  * The message for a rejected TLS certificate: what happened, then what to do, with each
  * command and config line on a line of its own. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
- * `proxied`: the connection went through a SOCKS5 proxy (#377).
+ * `proxied`: the connection went through a proxy (#377).
  * `serverName`: the server's "tlsServerName", the name honk checked instead of the host (#489).
  */
 function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false, serverName }: CertErrorOptions = {}): string {
@@ -387,6 +396,8 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
     return lines(rejected, check + command(`/trust ${fp}`), trustAtStart(fp));
   }
   if (stsUntil === undefined) {
+    // A trusted authority signed it: the host is right, but the certificate is not.
+    if (isBuiltWrong(code)) return lines(rejected, "The certificate is built wrong, and only whoever runs the server can fix it. " + TRY_AGAIN);
     // The check comes first: a loopback host can also be a typo. Then, for "ssh -L
     // 6697:irc.libera.chat:6697" and host 127.0.0.1, the far server's certificate: only
     // the name failed, so its chain passed, and it is the real one for the names it lists.
@@ -545,7 +556,7 @@ export function networkText(host: string, port: number, network: string): string
  * The message for an attempt that ended, or null when there is nothing to say (the server
  * closed the link with no reason: "Connection lost." says it). A fatal end says why
  * honk stopped reconnecting, and what to do, on lines of their own (messageLines.ts).
- * `proxyHost`: the host of the SOCKS5 proxy the connection went through, if any.
+ * `proxyHost`: the host of the proxy the connection went through, if any.
  * `serverName`: the server's "tlsServerName", if it has one (#489).
  *
  *   { why: "connect ECONNREFUSED", code: "ECONNREFUSED" }
@@ -622,6 +633,25 @@ export function describeEnd(
           );
         }
         return lines(held, `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + allow);
+      }
+      case "proxy-cert": {
+        // As for a server's certificate, but never /trust or a pin: only a CA vouches for a proxy.
+        const rejected = `Connection problem with ${hostPort(at.host, at.port)}: the certificate of the proxy ${hostPort(f.host, f.port)} was rejected`;
+        if (isPinnable(f.certCode)) {
+          // The system's CAs and NODE_EXTRA_CA_CERTS are read when honk starts. A hotel's
+          // login page may answer in the proxy's place: that one goes away by itself.
+          return lines(
+            `${rejected}: ${f.certCode}. honk trusts only proxy certificates your system trusts: add the proxy's CA to the system, or set NODE_EXTRA_CA_CERTS.`,
+            STOPPED,
+            `After you add the CA, ${RESTART}.`,
+            "If the network was in the way for a while, such as a hotel's login page, type:" + command("/connect"),
+          );
+        }
+        if (f.certCode === "ERR_TLS_CERT_ALTNAME_INVALID") {
+          const reason = f.names?.length ? `it is for ${listNames(f.names)}, not ${f.host}` : `it is not for ${f.host}`;
+          return lines(`${rejected}: ${reason}.`, STOPPED, `Write the name it is for in "proxy" in your config, then ${RESTART}.`);
+        }
+        return lines(`${rejected}: ${CERT_REASONS[f.certCode]}.`, STOPPED, "Whoever runs the proxy must give it a valid certificate. " + TRY_AGAIN);
       }
       case "no-tls":
         return lines(

@@ -8,6 +8,7 @@ import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { fakeHttpProxy } from "./protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
 import { PROXY_CLOSED_SILENTLY } from "./protocol/socks5.ts";
 
@@ -60,13 +61,45 @@ test("a proxy that refuses shows a clear error, and honk never connects straight
   expect(irc.clientList()).toEqual([]);
 });
 
+test("an http:// proxy carries the connection; one that refuses shows why in *status (#516)", async () => {
+  const irc = await FakeIrcd.start();
+  cleanup.push(() => irc.stop());
+  const open = await fakeHttpProxy();
+  const squid = await fakeHttpProxy({ reply: "HTTP/1.1 403 Forbidden" });
+  cleanup.push(() => open.stop(), () => squid.stop());
+  const m = manager({ proxy: `http://127.0.0.1:${open.port}` });
+  m.addServer({ id: "fake", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose" });
+  await until(() => irc.clientList().some((c) => c.registered));
+  expect(open.requests.map((r) => r.line)).toEqual([`CONNECT 127.0.0.1:${irc.port} HTTP/1.1`]);
+
+  const refused = manager({ proxy: `http://127.0.0.1:${squid.port}` });
+  refused.addServer({ id: "fake", host: "irc.example.org", port: 6697, tls: true, nick: "gander" });
+  await until(() => status(refused).some((t) => t.startsWith("Connection problem")));
+  expect(status(refused)).toContain(
+    "Connection problem with irc.example.org:6697: the proxy's rules do not allow this connection (HTTP 403). Many HTTP proxies, such as Squid, allow CONNECT only to port 443.",
+  );
+  expect(squid.requests.map((r) => r.line)).toEqual(["CONNECT irc.example.org:6697 HTTP/1.1"]);
+});
+
 /**
- * A proxy that answers the greeting, says "connected" to any CONNECT, and closes before a
- * byte from the server, as shadowsocks, xray and 3proxy do for a closed port. It goes by
- * the bytes so far, as a chunk may hold part of a request: the greeting (version 5, the
- * number of methods, the methods), then the CONNECT.
+ * A proxy that says "connected" to any CONNECT, and closes before a byte from the server,
+ * as shadowsocks, xray and 3proxy do for a closed port. The HTTP one answers the first
+ * bytes with a 200 (#516). The SOCKS5 one goes by the bytes so far, as a chunk may hold
+ * part of a request: the greeting (version 5, the number of methods, the methods), then
+ * the CONNECT.
  */
-function optimisticProxy() {
+function optimisticProxy(kind: "socks5h" | "http") {
+  if (kind === "http") {
+    const proxy = { url: "", connects: 0 };
+    const listener = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: { data: (s) => void (proxy.connects++, s.end("HTTP/1.1 200 Connection established\r\n\r\n")) },
+    });
+    cleanup.push(() => listener.stop(true));
+    proxy.url = `http://127.0.0.1:${listener.port}`;
+    return proxy;
+  }
   const proxy = { url: "", connects: 0 };
   const listener = Bun.listen<{ got: Buffer }>({
     hostname: "127.0.0.1",
@@ -93,10 +126,12 @@ function optimisticProxy() {
 }
 
 test.each([
-  { tls: false, port: 6668 },
-  { tls: true, port: 6698 },
-])("a proxy that says connected and then closes is named in the error, with no plain-text probe (tls: $tls, #490)", async ({ tls, port }) => {
-  const proxy = optimisticProxy();
+  { tls: false, port: 6668, kind: "socks5h" },
+  { tls: true, port: 6698, kind: "socks5h" },
+  { tls: false, port: 6668, kind: "http" },
+  { tls: true, port: 6698, kind: "http" },
+] as const)("a $kind proxy that says connected and then closes is named in the error, with no plain-text probe (tls: $tls, #490)", async ({ tls, port, kind }) => {
+  const proxy = optimisticProxy(kind);
   const m = manager({ proxy: proxy.url });
   m.addServer({ id: "fake", host: "irc.example.org", port, tls, nick: "goose" });
   await until(() => status(m).some((t) => t.startsWith("Connection problem") || t.includes("closed the connection")));
@@ -217,4 +252,42 @@ test("a user name in the proxy URL is used as written (#485)", async () => {
   m.addServer(server());
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.requests.map((r) => r.auth)).toEqual([{ user: "alice", password: "pw" }]);
+});
+
+test("an image preview goes through the server's proxy on a Tor circuit of its own, and is off for an onion server (#512)", () => {
+  // Nothing listens on these ports: the servers never connect anywhere.
+  const top = "socks5h://127.0.0.1:1";
+  const m = manager({ proxy: top });
+  const server = (id: string, host: string, extra: Partial<ServerConfig> = {}): ServerConfig => ({ id, host, port: 6667, tls: false, nick: "goose", ...extra });
+  m.addServer(server("own", "irc.test", { proxy: "socks5://127.0.0.1:2" }));
+  m.addServer(server("top", "irc.test"));
+  m.addServer(server("login", "irc.test", { proxy: "socks5h://alice:pw@127.0.0.1:3" }));
+  m.addServer(server("tor", "abcdefgh.onion"));
+
+  expect(m.previewRoute("own")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 2, resolve: "local", madeUpUser: "honk-own-images" } });
+  expect(m.previewRoute("top")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 1, resolve: "proxy", madeUpUser: "honk-top-images" } });
+  // A user name in the URL is the user's choice, kept as it is.
+  expect(m.previewRoute("login")).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 3, resolve: "proxy", username: "alice", password: "pw" } });
+  expect(m.previewRoute("tor")).toEqual({
+    kind: "off",
+    why: "Image previews are off on this server because it is a .onion address. A preview would download the image from a normal website, and that website would see when you opened it.",
+  });
+  // No server, such as /preview on the welcome screen: the top-level proxy.
+  expect(m.previewRoute(undefined)).toEqual({ kind: "on", proxy: { host: "127.0.0.1", port: 1, resolve: "proxy", madeUpUser: "honk-images" } });
+  expect(manager({}).previewRoute(undefined)).toEqual({ kind: "on" });
+});
+
+test('a server\'s own "images": {"preview": "off"} turns previews off there only, and "click" never turns on an onion (#545)', () => {
+  const m = manager({});
+  const server = (id: string, host: string, extra: Partial<ServerConfig> = {}): ServerConfig => ({ id, host, port: 6667, tls: false, nick: "goose", ...extra });
+  m.addServer(server("hidden", "bnc.home.example", { images: { preview: "off" } }));
+  m.addServer(server("libera", "irc.libera.chat", { images: { preview: "click" } }));
+  m.addServer(server("tor", "abcdefgh.onion", { images: { preview: "click" } }));
+
+  expect(m.previewRoute("hidden")).toEqual({
+    kind: "off",
+    why: 'Image previews are off on this server because its config says "images": {"preview": "off"}.',
+  });
+  expect(m.previewRoute("libera")).toEqual({ kind: "on" });
+  expect(m.previewRoute("tor")).toMatchObject({ kind: "off", why: expect.stringContaining(".onion") });
 });

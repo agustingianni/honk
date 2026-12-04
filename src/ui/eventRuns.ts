@@ -122,20 +122,20 @@ export function feedRows(
 }
 
 /**
- * The row that shows the Line `id` of `lines`: its own, or the folded run it is in. A
- * Line that has no row, because "joinPart" hides it, gets the next row shown.
+ * The index in `rows` of the row that shows the Line `id` of `lines`: its own, or the
+ * folded run it is in. A Line that has no row, because "joinPart" hides it, gets the
+ * next row shown. -1 if there is none.
  */
-export function rowWith(rows: readonly FeedRow[], lines: readonly ChatMessage[], id: string): FeedRow | undefined {
-  const at = rowIndexWith(rows, lines, id);
-  return at === -1 ? undefined : rows[at];
-}
-
-/** The index in `rows` of rowWith's row, or -1. */
 export function rowIndexWith(rows: readonly FeedRow[], lines: readonly ChatMessage[], id: string): number {
   const at = rows.findIndex((row) => row.line.id === id || row.run?.some((line) => line.id === id));
   if (at !== -1) return at;
   const line = lines.findIndex((line) => line.id === id);
-  return line === -1 ? -1 : rows.findIndex((row) => row.index > line);
+  return line === -1 ? -1 : firstRowAfter(rows, line);
+}
+
+/** The index in `rows` of the first row that shows a Line after index `line`, or -1. */
+export function firstRowAfter(rows: readonly FeedRow[], line: number): number {
+  return rows.findIndex((row) => row.index > line);
 }
 
 /** What a nick did over a whole run. */

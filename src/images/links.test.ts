@@ -22,7 +22,7 @@ test("the name of an image link is decoded, and control characters never come th
   expect(imageName("https://i.example.com/a/cat%20photo.jpg?w=200")).toBe("cat photo.jpg");
   // The issue's case: an ESC and BEL in the file name would set the window title.
   const name = imageName("https://i.example.com/cat%1B]0;evil%07.png");
-  expect(name).toBe("cat]0;evil.png");
+  expect(name).toBe("cat.png");
   expect(name).not.toContain("\x1b");
   // A right-to-left override would turn "gpj.exe" around.
   expect(imageName("https://i.example.com/photo%E2%80%AEgpj.exe.png")).toBe("photogpj.exe.png");

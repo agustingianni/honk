@@ -10,6 +10,7 @@ import { fakeClock } from "../../fakeClock.ts";
 import { parseMessage } from "./message.ts";
 import { Requests } from "./requests.ts";
 import { Stream } from "./stream.ts";
+import type { Link } from "./transport.ts";
 
 /** Parses each line and hands it to `stream`, as the session does. */
 export function feeder(stream: Stream): (...lines: string[]) => void {
@@ -39,4 +40,17 @@ export function requestRig(labels: boolean) {
   );
   stream.listen(req.onIncoming);
   return { clock, sent, stream, req, feed: feeder(stream) };
+}
+
+/** Reads from `link` until the text has `want`, or 3 s pass. */
+export async function readUntil(link: Link, want: string): Promise<string> {
+  let got = "";
+  const deadline = Bun.sleep(3000).then(() => "timeout" as const);
+  const it = link.chunks()[Symbol.asyncIterator]();
+  while (!got.includes(want)) {
+    const r = await Promise.race([it.next(), deadline]);
+    if (r === "timeout" || r.done) break;
+    got += Buffer.from(r.value).toString();
+  }
+  return got;
 }

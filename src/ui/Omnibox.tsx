@@ -161,6 +161,12 @@ export function resultRowsThatFit(screenHeight: number, top: number, headerLines
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
 /** How far back the active buffer is read to rank recent speakers first in "@" mode. */
 const RECENT_SPEAKER_SCAN = 300;
+/**
+ * How long typing must pause before search reads the Log. A search runs on the main
+ * thread, and a half-typed nick, such as "from:og" on the way to "from:ogra_", matches
+ * no Line: it reads every Chat line, about 250 ms in a Log of a million Lines.
+ */
+export const SEARCH_PAUSE_MS = 150;
 /** The omnibox row of search hit `id`. */
 const hitItemId = (id: number) => `hit-${id}`;
 /** Shown in search mode before anything is typed. */
@@ -440,9 +446,21 @@ export function Omnibox({
     setMode("theme");
     setQuery("");
   };
+  /**
+   * The query search reads: the typed one, once typing pauses for SEARCH_PAUSE_MS.
+   * Until then the last results stay on screen.
+   */
+  const [searchText, setSearchText] = useState(query);
+  useEffect(() => {
+    if (mode !== "search") return;
+    const timer = setTimeout(() => setSearchText(query), SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [mode, query]);
+  /** Search mode with `text`, searched at once: nothing is being typed. */
   const openSearch = (text: string) => {
     setMode("search");
     setQuery(text);
+    setSearchText(text);
   };
   const openChannels = (serverId: string, words: string) => {
     setMode("channels");
@@ -483,14 +501,16 @@ export function Omnibox({
    * The search results. Apart from the other lists, so the Log is read again only when
    * the query changes, not on every IRC update or resize.
    */
-  const searchResult = useMemo(() => {
+  const searchedResult = useMemo(() => {
     if (mode !== "search") return undefined;
     if ("off" in logSearch) return { error: `Search is off: ${logSearch.off}` };
-    if (!query.trim()) return { note: SEARCH_HELP };
-    const parsed = parseSearch(query);
+    if (!searchText.trim()) return { note: SEARCH_HELP };
+    const parsed = parseSearch(searchText);
     if ("error" in parsed) return parsed;
     return logSearch.search(parsed.query);
-  }, [mode, query, logSearch]);
+  }, [mode, searchText, logSearch]);
+  // An emptied query shows the help at once, and keeps the last results for a quick undo.
+  const searchResult = mode === "search" && !query.trim() ? { note: SEARCH_HELP } : searchedResult;
 
   /** The search results as rows, cut to the omnibox's width. */
   const searchList = useMemo<ListView | undefined>(() => {
@@ -503,13 +523,14 @@ export function Omnibox({
         id: hitItemId(hit.id),
         // One cell goes to the space before the label.
         ...hitRow(hit, now, rowWidth - 1),
-        onSelect: () => onOpenHit(hit.id, query),
+        // The query that found the hit, which Esc from its Context view searches again.
+        onSelect: () => onOpenHit(hit.id, searchText),
       })),
       more: 0,
       note: ["No lines match"],
       moreHits: searchResult.more,
     };
-  }, [searchResult, query, onOpenHit, rowWidth]);
+  }, [searchResult, searchText, onOpenHit, rowWidth]);
 
   // "updated 3 min ago" moves on while the Channel list stays open.
   const [minuteTick, setMinuteTick] = useState(0);
@@ -1045,7 +1066,23 @@ export function Omnibox({
     item?.onSelect();
     if (!item?.keepOpen) onClose();
   };
-  const executeSelected = () => select(items[selectedIndex]);
+  /** Enter came while search waited for typing to pause: it selects once the results are in. */
+  const [enterPending, setEnterPending] = useState(false);
+  const executeSelected = () => {
+    if (mode === "search" && query !== searchText) {
+      setSearchText(query);
+      setEnterPending(true);
+      return;
+    }
+    select(items[selectedIndex]);
+  };
+  // Runs in the render that set the flag, whose items are the typed query's results:
+  // `items` and `selectedIndex` are left out of the dependencies on purpose.
+  useEffect(() => {
+    if (!enterPending) return;
+    setEnterPending(false);
+    select(items[selectedIndex]);
+  }, [enterPending]);
 
   // A list longer than the room shows a window of rows that keeps the selection in view.
   // The "/" and ">" lists show every row that fits; the others at most MAX_RESULTS.

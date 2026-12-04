@@ -1,9 +1,9 @@
-import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
+import type { BoxRenderable, Renderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
 import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useKeys } from "./useKeys.ts";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   type Casemapping,
   casemappingOf,
@@ -18,16 +18,18 @@ import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
-import { linkOpener } from "../openUrl.ts";
 import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, wordAt } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
+import type { ChatInputRenderable } from "./ChatInput.ts";
+// Registers <chatInput>.
+import "./ChatInput.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
-import { type FeedRow, feedRows, quietEvents, rowIndexWith, rowWith, runGlyph, runText } from "./eventRuns.ts";
+import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
-import { windowRows, windowStart } from "./feedWindow.ts";
+import { type FeedWindow, feedWindow, growAbove, growBelow, windowRows } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
 import { namesIn } from "./nameAt.ts";
 import { glyphs } from "./glyphs.ts";
@@ -38,6 +40,7 @@ import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { hasText } from "./useSelectionCopy.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
+import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
@@ -51,6 +54,11 @@ interface ChatPaneProps {
   onSubmit: (value: string) => "refused" | void;
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
+  /**
+   * The input holds `text` now, after a change you typed: not one honk made, such as
+   * the input cleared by Enter. For your typing notices (#190).
+   */
+  onTyped?: (text: string) => void;
   /**
    * For a paste that asks first: the number of messages it goes out as. Undefined
    * sends it at once. App asks above the "pasteConfirmLines" config key.
@@ -70,7 +78,7 @@ interface ChatPaneProps {
    * channels, or a LIST that loads them, then come as `server.channelList`.
    */
   onCompleteChannel?: () => ChannelList | undefined;
-  /** A plain click on a link in a message or the topic. Opens it in the browser by default. */
+  /** A plain click on a link in a message or the topic. Left out, a click opens nothing. */
   onOpenLink?: (href: string) => void;
   /**
    * The view reached the top of the Buffer: load older Lines from the Log. Returns how
@@ -99,9 +107,6 @@ interface ChatPaneProps {
   scrollFrames?: Frames;
 }
 
-/** Undefined over SSH and on platforms honk cannot open a browser on. */
-const openLink = linkOpener();
-
 const NO_USERS: NickEntry[] = [];
 const NO_MESSAGES: ChatMessage[] = [];
 /** The renderable id of the box that shows a Line, to scroll to it. */
@@ -111,11 +116,28 @@ const GROUP_WINDOW_MS = 5 * 60_000;
 const SHIFT_SCROLL_LINES = 3;
 /** The columns left of the prompt in the input bar. */
 const INPUT_BAR_PADDING = 2;
+/** The columns right of the input in the input bar. */
+const INPUT_BAR_PADDING_RIGHT = 2;
 /** Between the prompt label ("libera/#honk") and the text you type. */
 const PROMPT_ARROW = ` ${glyphs.prompt} `;
 
+/**
+ * Who is typing, as the input row shows it (#190):
+ *
+ *   ["alice"]                 -> "alice is typing"
+ *   ["alice", "bob"]          -> "alice and bob are typing"
+ *   ["alice", "bob", "carol"] -> "alice, bob and carol are typing"
+ *   four or more              -> "4 people are typing"
+ */
+export function typingText(nicks: readonly string[]): string {
+  if (nicks.length === 1) return `${nicks[0]} is typing`;
+  return nicks.length > 3 ? `${nicks.length} people are typing` : `${andList(nicks)} are typing`;
+}
+
 /** The longest line the input holds. Tab leaves out a match that would make it longer. */
 const INPUT_MAX_LENGTH = 1000;
+/** The most rows a long line takes in the input. A longer one scrolls in it. */
+const INPUT_MAX_ROWS = 5;
 
 /** What Tab completes: the input as typed, and the cursor in it as a UTF-16 index. */
 type TypedText = { typed: string; cursor: number };
@@ -160,6 +182,16 @@ function completionShown(
   list: ChannelList | undefined,
 ): c is TabCompletion {
   return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(c, list));
+}
+
+/**
+ * The column of the input where the word Tab completes starts. The text before the word
+ * is the same in the match as in what you typed, so the word starts at the same place.
+ * Before the input is drawn, the width of the text before the word.
+ */
+function wordColumn(input: ChatInputRenderable | null, { typed, cursor }: TypedText): number {
+  const before = wordAt(typed, cursor).before;
+  return input ? input.columnOf(before.length) : cellWidth(before);
 }
 
 /** The line under the matches while the channel list loads: "loading channels... 1,834". */
@@ -571,13 +603,14 @@ export function ChatPane({
   paneWidth,
   onSubmit,
   onPasteLines,
+  onTyped,
   confirmPaste,
   onSelectUser,
   onNickMenu,
   onChannelMenu,
   onJoinChannel,
   onCompleteChannel,
-  onOpenLink = openLink,
+  onOpenLink,
   onLoadOlder,
   onOptionHint,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
@@ -588,15 +621,12 @@ export function ChatPane({
   scrollFrames,
 }: ChatPaneProps) {
   const bar = useBarRows();
-  const inputRef = useRef<InputRenderable>(null);
-  const scrollRef = useRef<ScrollBoxRenderable>(null);
+  const inputRef = useRef<ChatInputRenderable>(null);
+  const chatFeed = useRef<FeedHandle>(null);
   const [inputValue, setInputValue] = useState("");
   // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
   // the input held before it, which Esc gives back.
   const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
-  // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
-  const renderer = useRenderer();
-  const mouse = renderer.useMouse;
   const casemapping = casemappingOf(server);
 
   // Tab completion: the open list of matches. The ref is for the key handler, the state
@@ -757,21 +787,34 @@ export function ChatPane({
     }
 
     // Scrolling up at the top loads older Lines, also in a Buffer that fits on the
-    // screen, whose scroll position never moves.
+    // screen, whose scroll position never moves (see FeedHandle).
     if (key.name === "pageup" || key.name === "pagedown") {
-      slidePage(key.name === "pageup" ? -1 : 1);
-      if (key.name === "pageup") loadOlderAtTop();
+      chatFeed.current?.slidePage(key.name === "pageup" ? -1 : 1);
       return true;
     }
     if (key.shift && (key.name === "up" || key.name === "down")) {
-      slide(key.name === "up" ? -SHIFT_SCROLL_LINES : SHIFT_SCROLL_LINES);
-      if (key.name === "up") loadOlderAtTop();
+      chatFeed.current?.slide(key.name === "up" ? -SHIFT_SCROLL_LINES : SHIFT_SCROLL_LINES);
       return true;
     }
 
-    // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history.
+    // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history. In a line
+    // that wraps, they first move the cursor a row, as zsh does: Up goes to history from
+    // the first row, Down from the last. A line from history wraps too, but while the
+    // cursor is still at its end, where history put it, they go on walking history.
     const historyUp = (key.name === "up" && plain) || (key.ctrl && key.name === "p");
     const historyDown = (key.name === "down" && plain) || (key.ctrl && key.name === "n");
+    const input = inputRef.current;
+    const walking = historyIdxRef.current !== -1 && inputCursor(current) === current.length;
+    if ((historyUp || historyDown) && input && !walking) {
+      if (historyUp && !input.onFirstRow) {
+        input.moveCursorUp();
+        return true;
+      }
+      if (historyDown && !input.onLastRow) {
+        input.moveCursorDown();
+        return true;
+      }
+    }
 
     if (historyUp) {
       const hist = historyRef.current;
@@ -822,11 +865,9 @@ export function ChatPane({
     // With no buffer there is nowhere to show the question: the paste goes on.
     if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed });
     else if (lines.length > 0) onPasteLines(lines);
-    scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
+    chatFeed.current?.toEnd();
   });
 
-  // "New messages below": the id of the last line on screen when the view left the
-  // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
   // A paste that waits for its answer belongs to the buffer it was pasted in: Enter in
   // another buffer must not send it there.
@@ -836,71 +877,397 @@ export function ChatPane({
   useEffect(() => {
     refreshCompletion();
   }, [channelList?.channels, channelListLoading]);
+  const messages = buffer?.messages ?? NO_MESSAGES;
+  const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
+
+  const title = buffer ? buffer.name : STATUS_BUFFER;
+  // Cut at the end to fit beside the title and the user count (2 + 2 padding,
+  // the separator with a space on each side, and the count with its margin).
+  // FormattedText cuts it after it parses it, so a cut link still opens the
+  // whole URL.
+  const usersText = buffer?.kind === "channel" ? `${buffer.users.length} users` : "";
+  const separator = ` ${glyphs.topicSeparator} `;
+  const topicRoom =
+    paneWidth - 4 - cellWidth(title) - cellWidth(separator) - (usersText ? cellWidth(usersText) + 2 : 0);
+  const promptLabel = server
+    ? `${server.name}/${title}`
+    : title;
+  /** The title, then the topic, or the day of the top visible Line while scrolled up (#250). */
+  const header = (topDay: string | null) => {
+    // At least 3 cells of the topic, plus the ellipsis. Scrolled up to another day,
+    // the day takes the place of the topic.
+    const headerDetail = topicRoom >= 3 + cellWidth(glyphs.ellipsis) ? (topDay ?? buffer?.topic ?? "") : "";
+    return (
+      <box
+        {...bar}
+        paddingLeft={2}
+        paddingRight={2}
+        backgroundColor={theme.bgBase}
+        flexDirection="row"
+        justifyContent="space-between"
+      >
+        <text flexShrink={1} wrapMode="none">
+          <span fg={theme.accent}>
+            <strong>{title}</strong>
+          </span>
+          {headerDetail ? (
+            <>
+              <span fg={theme.fgMuted}>{separator}</span>
+              <FormattedText text={headerDetail} defaultFg={theme.fgMuted} maxWidth={topicRoom} />
+            </>
+          ) : null}
+        </text>
+        {buffer?.kind === "channel" && (
+          <text fg={theme.fgMuted} flexShrink={0} marginLeft={2}>
+            {usersText}
+          </text>
+        )}
+      </box>
+    );
+  };
+
+  // The prompt and its arrow, before the text you type.
+  const promptWidth = cellWidth(promptLabel) + cellWidth(PROMPT_ARROW);
+  // Who is typing, at the right end of the input row, while the text you type leaves
+  // room for it: one cell for the cursor between them.
+  const typingLabel = buffer?.typing?.length ? typingText(buffer.typing) : "";
+  const inputRoom = paneWidth - INPUT_BAR_PADDING - INPUT_BAR_PADDING_RIGHT - promptWidth;
+  const typingFits = (width: number) => typingLabel !== "" && width + 1 + cellWidth(typingLabel) <= inputRoom;
+  const typingShown = typingFits(cellWidth(inputValue));
+  // The empty input's hint. In a narrow pane, who is typing takes its place.
+  const placeholder = buffer?.kicked
+    ? kickedText(buffer.name, "...")
+    : buffer?.joinOnEnter
+      ? joinOnEnterText(buffer.name, undefined, "...")
+      : "Message or /help...";
+  const placeholderShown = inputValue !== "" || !typingShown || typingFits(cellWidth(placeholder));
+
+  const handleInput = (val: string) => {
+    setInputValue(val);
+    if (!programmaticRef.current) {
+      // Typing goes on from the match in the input, and the list closes.
+      if (completionRef.current) setCompletion(null);
+      historyIdxRef.current = -1;
+      onTyped?.(val);
+    }
+  };
+
+  const handleSubmit = (val: string) => {
+    const text = val || inputValue;
+    if (!text.trim()) {
+      // Enter alone joins a channel from a link (see BufferState.joinOnEnter).
+      if (buffer?.joinOnEnter) {
+        onSubmit("");
+        setInputText("");
+      }
+      return;
+    }
+    const hist = historyRef.current;
+    // Up must never bring back a password, such as the one of /oper.
+    const password = holdsPassword(text);
+    if (!password && hist[hist.length - 1] !== text) {
+      hist.push(text);
+      if (hist.length > 100) hist.shift();
+    }
+    historyIdxRef.current = -1;
+    draftRef.current = "";
+    // A refused line stays to fix, with the cursor at its end, but never a password.
+    if (onSubmit(text) !== "refused" || password) setInputText("");
+    else inputRef.current?.gotoLineEnd();
+    // Sending a line means you want to see it, even if you had scrolled up.
+    chatFeed.current?.toEnd();
+  };
+
+  return (
+    // Links anywhere in the pane open with a click: the topic and the messages.
+    <LinkArea
+      onOpenLink={onOpenLink}
+      flexDirection="column"
+      flexGrow={1}
+      height="100%"
+      backgroundColor={theme.bgBase}
+    >
+      {/* Keyed by buffer: each buffer gets its own scroll state and starts at the bottom,
+          also one that was scrolled up when you left it. */}
+      <ChatFeed
+        key={bufferKey}
+        ref={chatFeed}
+        header={header}
+        server={server}
+        buffer={buffer}
+        paneWidth={paneWidth}
+        nickWidth={nickWidth}
+        onSelectUser={onSelectUser}
+        onNickMenu={onNickMenu}
+        onChannelMenu={onChannelMenu}
+        onJoinChannel={onJoinChannel}
+        onLoadOlder={onLoadOlder}
+        joinPart={joinPart}
+        colorNamesInText={colorNamesInText}
+        jump={jump}
+        scrollFrames={scrollFrames}
+      />
+
+      {inputFocused && completionShown(completion, bufferKey, channelList) ? (
+        <CompletionList
+          matches={completion.matches}
+          selected={completion.index}
+          note={listComing(completion, channelList) ? loadingNote(channelList!) : undefined}
+          // Under the word being completed: after the prompt and the text before the word,
+          // on its row of a line that wraps.
+          left={INPUT_BAR_PADDING + promptWidth + wordColumn(inputRef.current, completion)}
+          // Right above the input's rows: over the input bar's empty top row, if it has one.
+          bottom={bar.paddingBottom + (inputRef.current?.rows ?? 1)}
+          maxWidth={paneWidth}
+          // The feed's rows and that empty row. Before the first layout, room for all.
+          maxHeight={(chatFeed.current?.height() ?? COMPLETION_ROWS + 2) + bar.paddingTop}
+        />
+      ) : null}
+
+      {/* Shaded prompt input bar: the input with a row of padding above and below, like the
+          header. It grows with the rows of a long line. */}
+      <box
+        paddingTop={bar.paddingTop}
+        paddingBottom={bar.paddingBottom}
+        minHeight={bar.height}
+        flexShrink={0}
+        paddingLeft={INPUT_BAR_PADDING}
+        paddingRight={INPUT_BAR_PADDING_RIGHT}
+        backgroundColor={theme.bgInput}
+        flexDirection="row"
+        alignItems="flex-start"
+      >
+        <text>
+          <span fg={theme.accent}>
+            <strong>{promptLabel}</strong>
+          </span>
+          <span fg={theme.cyan}>{PROMPT_ARROW}</span>
+        </text>
+        {inputFocused ? (
+          <InputHint
+            input={inputRef.current}
+            line={inputValue}
+            // The input row is under the bar's top padding, after the prompt.
+            top={bar.paddingTop}
+            left={INPUT_BAR_PADDING + promptWidth}
+          />
+        ) : null}
+        <chatInput
+          ref={inputRef}
+          flexGrow={1}
+          maxRows={INPUT_MAX_ROWS}
+          // While the paste dialog asks, keys go to it.
+          focused={inputFocused && !pendingPaste}
+          maxLength={INPUT_MAX_LENGTH}
+          value={inputValue}
+          placeholder={placeholderShown ? placeholder : ""}
+          {...inputColors()}
+          onInput={handleInput}
+          onSubmit={handleSubmit}
+        />
+        {typingShown ? <text fg={theme.fgMuted}>{typingLabel}</text> : null}
+      </box>
+      {/* Hidden while another window (the omnibox) has the keys. */}
+      {pendingPaste && buffer && inputFocused ? (
+        <PasteDialog
+          lines={pendingPaste.lines}
+          messages={pendingPaste.messages}
+          target={buffer.name}
+          kind={buffer.kind}
+          width={paneWidth}
+        />
+      ) : null}
+    </LinkArea>
+  );
+}
+
+/** What ChatPane's keys and input do to the feed of its Buffer. */
+interface FeedHandle {
+  /** Slides the view half a screen up (-1) or down (1). Up at the top loads older Lines. */
+  slidePage(direction: -1 | 1): void;
+  /** Slides the view `rows` rows, up when negative. Up at the top loads older Lines. */
+  slide(rows: number): void;
+  /** Shows the newest Line. */
+  toEnd(): void;
+  /** The height of the feed, or undefined before it is drawn. */
+  height(): number | undefined;
+}
+
+interface ChatFeedProps
+  extends Pick<
+    ChatPaneProps,
+    "server" | "buffer" | "paneWidth" | "onSelectUser" | "onNickMenu" | "onChannelMenu" | "onJoinChannel" | "onLoadOlder" | "jump" | "scrollFrames"
+  > {
+  ref: Ref<FeedHandle>;
+  /** The header above the Lines, given the day of the top visible Line while scrolled up. */
+  header: (topDay: string | null) => ReactNode;
+  nickWidth: number;
+  joinPart: JoinPartMode;
+  colorNamesInText: boolean;
+}
+
+/**
+ * The Lines of one Buffer, with the header above them and the "new messages below" bar.
+ * All its state is per Buffer: ChatPane keys it by Buffer.
+ */
+function ChatFeed({
+  ref,
+  header,
+  server,
+  buffer,
+  paneWidth,
+  nickWidth,
+  onSelectUser,
+  onNickMenu,
+  onChannelMenu,
+  onJoinChannel,
+  onLoadOlder,
+  joinPart,
+  colorNamesInText,
+  jump,
+  scrollFrames,
+}: ChatFeedProps) {
+  const renderer = useRenderer();
+  // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
+  const mouse = renderer.useMouse;
+  const casemapping = casemappingOf(server);
+  const scrollRef = useRef<ScrollBoxRenderable>(null);
+  // "New messages below": the id of the last line on screen when the view left the
+  // bottom, or null while the view is at the bottom.
   const [lastSeenId, setLastSeenId] = useState<string | null>(null);
   const messages = buffer?.messages ?? NO_MESSAGES;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
-  const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
-  // Reaching the top loads older Lines above. The Line that was at the top stays there,
-  // so the view does not jump: this holds its id until the next render scrolls to it.
-  // That render also draws the loaded rows above it (see windowStart).
-  const keepAtTopRef = useRef<string | null>(null);
-  // True from drawing more rows above the view until the layout that places them.
-  const drawingAboveRef = useRef(false);
+  /**
+   * From a load of older Lines until the render with them: the id of the Line that was
+   * at the top, so that render draws the rows above it (see feedWindow), and the rows
+   * the slide still had to go. `hold` is the row the anchor holds, with its place at the
+   * load. See loadOlderAtTop.
+   */
+  const loadRef = useRef<{
+    id: string;
+    rest: number;
+    hold?: { box: Renderable; y: number; release: () => void };
+  } | null>(null);
+  // True from drawing more rows above or below the view until the layout that places them.
+  const drawingRef = useRef(false);
   const loadOlderRef = useRef(onLoadOlder);
   loadOlderRef.current = onLoadOlder;
   /**
-   * Within a screen of the top of the drawn rows, draws more rows above, so a scroll up
-   * never stops at their top. True if it did. As opencode's revealOlderRows, but never
-   * during a slide: the anchor that keeps the view still would take that frame's step.
-   * The end of the slide calls this again (see useSmoothScroll).
+   * Draws the rows of `window` instead, as a scroll near the top or the bottom of the
+   * drawn rows asks: see drawMoreAbove and drawMoreBelow. Never during a slide: the anchor
+   * that keeps the view still while rows go in or out above it (see drawnRef) would take
+   * that frame's step. The end of the slide calls these again (see useSmoothScroll).
+   */
+  const redraw = ({ start, end }: FeedWindow) => {
+    const sb = scrollRef.current!;
+    const { feed } = windowRef.current;
+    // Until the layout that places the rows, the view still looks like it is near the edge.
+    drawingRef.current = true;
+    sb.afterLayout(() => (drawingRef.current = false));
+    setAnchor({ id: feed[start]!.line.id, end: feed[end - 1]!.line.id });
+  };
+  /**
+   * Within a screen of the top of the drawn rows, draws a window of rows more above, so a
+   * scroll up never stops at their top, and leaves out rows far below (see growAbove).
+   * True if it did. As opencode's revealOlderRows.
    */
   const drawMoreAbove = (): boolean => {
     const sb = scrollRef.current;
-    const { feed, start, rows } = windowRef.current;
+    const { start, rows } = windowRef.current;
     if (!sb || start === 0 || sb.scrollTop > sb.viewport.height || sliding()) return false;
-    if (keepAtTopRef.current !== null || drawingAboveRef.current) return false;
-    // The rows go in above without moving the view: see drawnRef. Until the layout that
-    // places them, the view still looks like it is near the top.
-    drawingAboveRef.current = true;
-    sb.afterLayout(() => (drawingAboveRef.current = false));
-    setAnchor({ key: bufferKey, id: feed[Math.max(0, start - rows)]!.line.id });
+    if (loadRef.current !== null || drawingRef.current) return false;
+    redraw(growAbove(windowRef.current, rows));
     return true;
+  };
+  /**
+   * Within two screens of the bottom of the drawn rows, while rows are left out below
+   * them, draws a window of rows more below, and leaves out rows far above (see
+   * growBelow). True if it did. As opencode's revealNewerRows.
+   */
+  const drawMoreBelow = (): boolean => {
+    const sb = scrollRef.current;
+    const { feed, end, rows } = windowRef.current;
+    if (!sb || end === feed.length || sliding() || drawingRef.current) return false;
+    if (sb.scrollTop + 2 * sb.viewport.height < sb.scrollHeight) return false;
+    redraw(growBelow(windowRef.current, feed.length, rows));
+    return true;
+  };
+  /**
+   * True when the view is all the way down and every row below it is drawn, where the
+   * scrollbox follows new rows. With rows left out below, they are still to read.
+   */
+  const followsEnd = (sb: ScrollBoxRenderable) => {
+    const { feed, end } = windowRef.current;
+    return end === feed.length && isAtEnd(sb);
   };
   /**
    * At the top of the view, when no load waits for its render: draws more of the rows
    * above it, or loads older Lines once every row is drawn.
+   *
+   * A load holds the view with the scrollbox's anchor, as opencode's pinAbove does, on
+   * the top row: it has its place from the last layout, and only rows above it go in.
+   * Not on a row below it, which a wider nick column for the older Lines could wrap
+   * again, and not on a run, whose row older Events can replace. A slide that reached
+   * the top stops, and goes the rows it still had to go after the layout that places
+   * the loaded rows (see the effect on the messages), so a PageUp at a load moves as far
+   * as any other (#525):
+   *
+   *   slide of 9 rows up, 4 rows from the top  ->  4 rows, load, 5 rows into the loaded rows
    */
   const loadOlderAtTop = () => {
     if (drawMoreAbove()) return;
     const sb = scrollRef.current;
-    if (!sb || sb.scrollTop > 0 || keepAtTopRef.current !== null || drawingAboveRef.current) return;
+    if (!sb || sb.scrollTop > 0 || loadRef.current !== null || drawingRef.current) return;
     if (windowRef.current.start > 0) return;
     const first = messagesRef.current[0]?.id;
-    if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
+    if (!first || (loadOlderRef.current?.() ?? 0) <= 0) return;
+    const row = feedRef.current.find((row) => !row.run);
+    const box = row && rowsRef.current?.getRenderable(rowId(row.line.id));
+    const hold = box ? { box, y: box.y, release: sb.anchor(box) } : undefined;
+    loadRef.current = { id: first, rest: stopSlide(), hold };
   };
   // The wheel and the scroll keys slide the view a few rows per frame.
-  // At the end of a slide near the top, more rows are drawn above: see drawMoreAbove.
-  const { scrollboxProps, slide, slidePage, sliding } = useSmoothScroll(scrollRef, scrollFrames, () => drawMoreAbove());
+  // At the end of a slide near the top or the bottom of the drawn rows, more rows are
+  // drawn there: see drawMoreAbove and drawMoreBelow.
+  const { scrollboxProps, slide, slidePage, sliding, stopSlide } = useSmoothScroll(scrollRef, scrollFrames, () => drawMoreAbove() || drawMoreBelow());
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
   const foldsRef = useRef(new Map<string, { line: ChatMessage; glyph: string }>());
   /** The rows of the feed that are drawn, one box each in rowsRef: windowRef's feed from its start. */
   const feedRef = useRef<readonly FeedRow[]>([]);
-  // Scrolled up, the Buffer and the Line whose row the drawn rows start at. Null at the
-  // bottom, where only the last rows are drawn. See windowStart. It names its Buffer, so
-  // the first render of another one doesn't look for this Line there.
-  const [anchor, setAnchor] = useState<{ key: string; id: string } | null>(null);
-  const anchorId = anchor?.key === bufferKey ? anchor.id : null;
-  /** The whole feed, the index of its first drawn row, and the window size, for callbacks. */
-  const windowRef = useRef({ feed: [] as readonly FeedRow[], start: 0, rows: 0 });
+  // Scrolled up, the Lines whose rows the drawn rows start and end at, so new Lines add
+  // no drawn rows below the view (#537). Null at the bottom, where only the last rows are
+  // drawn. See feedWindow.
+  const [anchor, setAnchor] = useState<{ id: string; end: string } | null>(null);
+  const anchorId = anchor?.id ?? null;
+  const endId = anchor?.end ?? null;
+  /**
+   * Shows the newest Line: draws the last rows, also over rows left out below the view.
+   * The scroll reaches the listener at once, before the render without the anchor, so
+   * windowRef already tells it every row is drawn, as that render will.
+   */
+  const toEnd = () => {
+    setAnchor(null);
+    windowRef.current = { ...windowRef.current, end: windowRef.current.feed.length };
+    scrollRef.current?.scrollTo(Infinity);
+  };
+  /** The whole feed, its drawn rows from `start` up to `end`, and the window size, for callbacks. */
+  const windowRef = useRef({ feed: [] as readonly FeedRow[], start: 0, end: 0, rows: 0 });
+  useImperativeHandle(ref, () => ({
+    slidePage: (direction) => {
+      slidePage(direction);
+      if (direction < 0) loadOlderAtTop();
+    },
+    slide: (rows) => {
+      slide(rows);
+      if (rows < 0) loadOlderAtTop();
+    },
+    toEnd,
+    height: () => scrollRef.current?.height,
+  }));
   useEffect(() => {
-    setLastSeenId(null);
-    setTopDay(null);
-    // The old scrollbox is gone, and with it the layout that would clear this.
-    drawingAboveRef.current = false;
-    drawnRef.current.anchored = false;
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
@@ -924,18 +1291,21 @@ export function ChatPane({
     const onChange = () => {
       const top = sb.scrollTop <= 0;
       if (top && !atTop) loadOlderAtTop();
-      else drawMoreAbove();
+      else if (!drawMoreAbove()) drawMoreBelow();
       atTop = top;
-      const atBottom = isAtBottom(sb);
+      // Rows left out below the drawn ones are still to read.
+      const { feed, end } = windowRef.current;
+      const atBottom = end === feed.length && isAtBottom(sb);
       noteTopDay(atBottom);
       // Leaving the end keeps the rows drawn now, so new Lines don't move the view. Only
       // at the very end, where the scrollbox follows new rows, do the drawn rows follow too.
-      const atEnd = isAtEnd(sb);
+      const atEnd = followsEnd(sb);
       setAnchor((prev) => {
         if (atEnd) return null;
-        const { feed, start } = windowRef.current;
+        const { feed, start, end } = windowRef.current;
         const id = feed[start]?.line.id;
-        return prev?.key === bufferKey || id === undefined ? prev : { key: bufferKey, id };
+        const last = feed[end - 1]?.line.id;
+        return prev !== null || id === undefined || last === undefined ? prev : { id, end: last };
       });
       setLastSeenId((prev) => {
         if (atBottom) return null;
@@ -954,30 +1324,43 @@ export function ChatPane({
       sb.content.off("resize", noteTopDayAfterLayout);
       sb.viewport.off("resize", noteTopDayAfterLayout);
     };
-  }, [bufferKey]);
+  }, []);
   useEffect(() => {
-    const id = keepAtTopRef.current;
-    if (id === null) return;
-    keepAtTopRef.current = null;
-    // Older Events can join the run it was in, which then starts earlier.
-    const row = rowWith(feedRef.current, messagesRef.current, id);
-    if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
+    const load = loadRef.current;
+    loadRef.current = null;
+    const { hold, rest } = load ?? {};
+    const sb = scrollRef.current;
+    if (!hold || !sb) return hold?.release();
+    sb.afterLayout(() => {
+      hold.release();
+      // Not after another scroll since the load: the anchored row moved, or a slide runs.
+      if (!rest || sliding() || hold.box.y !== hold.y) return;
+      // A scroll in this callback would go from the place before the anchor moved it.
+      const held = sb.scrollTop;
+      sb.afterLayout(() => {
+        if (!sliding() && sb.scrollTop === held) slide(rest);
+      });
+    });
   }, [buffer?.messages]);
-  // Scrolled up, the drawn rows only grow upward: a search hit, a load or a taller
-  // terminal that drew more rows above keeps them, so going back can't take rows from
-  // above the view. Once a full scrollback drops the anchor's Line, every row is drawn
-  // (see windowStart), and moving the anchor would only cost a render per new Line.
+  // Scrolled up, the drawn rows only grow: a search hit, a load or a taller terminal that
+  // drew more rows above or below keeps them, so going back can't take rows from around
+  // the view. Once a full scrollback drops the anchor's Line, the drawn rows start at the
+  // first row and only shrink as more Lines drop (see feedWindow), so the anchor stays:
+  // moving it would cost a render per new Line. Only the end still grows.
   useEffect(() => {
     const first = feed[start]?.line.id;
-    if (anchorId === null || first === undefined || first === anchorId) return;
-    if (rowIndexWith(feed, messages, anchorId) !== -1) setAnchor({ key: bufferKey, id: first });
+    const last = feed[end - 1]?.line.id;
+    if (anchorId === null || first === undefined || last === undefined) return;
+    if (first === anchorId && last === endId) return;
+    const id = rowIndexWith(feed, messages, anchorId) !== -1 ? first : anchorId;
+    if (id !== anchorId || last !== endId) setAnchor({ id, end: last });
   });
   // When the first drawn row changes away from the end, the scrollbox keeps the row that
   // was drawn last before at its place through the next layout, so the rows that go in
   // or out above don't move what you read. That row has its place from the last layout;
-  // a new one has none yet. After a load of older Lines, keepAtTopRef does this, and a
-  // search hit opened here scrolls to itself (see the effect on `jump`). At the end, the
-  // scrollbox follows new rows by itself.
+  // a new one has none yet. A load of older Lines holds its own row (see loadOlderAtTop),
+  // and a search hit opened here scrolls to itself (see the effect on `jump`). At the
+  // end, the scrollbox follows new rows by itself.
   // Two commits can come before one layout: the anchor of the first one holds through
   // both, since only rows above it change, and a second one would hold a row with no place.
   const drawnRef = useRef<{ first?: string; last?: string; jump?: string; anchored?: boolean }>({});
@@ -987,10 +1370,14 @@ export function ChatPane({
     const opened = jump !== undefined && jump.lineId !== before.jump;
     drawnRef.current = { ...before, first, last: feedRef.current.at(-1)?.line.id, jump: jump?.lineId };
     const sb = scrollRef.current;
-    if (!sb || first === before.first || opened || before.anchored || keepAtTopRef.current !== null) return;
-    if (isAtEnd(sb)) return;
-    // The rows are children of rowsRef: no need to look through the whole tree.
-    const box = before.last && rowsRef.current?.getRenderable(rowId(before.last));
+    if (!sb || first === before.first || opened || before.anchored || loadRef.current !== null) return;
+    if (followsEnd(sb)) return;
+    // The rows are children of rowsRef: no need to look through the whole tree. When rows
+    // went out below too (see drawMoreAbove), the last row now was drawn before as well.
+    const last = drawnRef.current.last;
+    const box =
+      (before.last && rowsRef.current?.getRenderable(rowId(before.last))) ||
+      (last && rowsRef.current?.getRenderable(rowId(last)));
     if (!box) return;
     const release = sb.anchor(box);
     drawnRef.current.anchored = true;
@@ -1052,60 +1439,6 @@ export function ChatPane({
     [findNick, onSelectUser, onNickMenu, onJoinChannel, onChannelMenu],
   );
 
-  const jumpToBottom = () => scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
-
-  const title = buffer ? buffer.name : STATUS_BUFFER;
-  // Cut at the end to fit beside the title and the user count (2 + 2 padding,
-  // the separator with a space on each side, and the count with its margin).
-  // FormattedText cuts it after it parses it, so a cut link still opens the
-  // whole URL.
-  const usersText = buffer?.kind === "channel" ? `${buffer.users.length} users` : "";
-  const separator = ` ${glyphs.topicSeparator} `;
-  const topicRoom =
-    paneWidth - 4 - cellWidth(title) - cellWidth(separator) - (usersText ? cellWidth(usersText) + 2 : 0);
-  // At least 3 cells of the topic, plus the ellipsis. Scrolled up to another day,
-  // the day takes the place of the topic.
-  const headerDetail =
-    topicRoom >= 3 + cellWidth(glyphs.ellipsis) ? (topDay ?? buffer?.topic ?? "") : "";
-  const promptLabel = server
-    ? `${server.name}/${title}`
-    : title;
-
-  const handleInput = (val: string) => {
-    setInputValue(val);
-    if (!programmaticRef.current) {
-      // Typing goes on from the match in the input, and the list closes.
-      if (completionRef.current) setCompletion(null);
-      historyIdxRef.current = -1;
-    }
-  };
-
-  const handleSubmit = (val: string) => {
-    const text = val || inputValue;
-    if (!text.trim()) {
-      // Enter alone joins a channel from a link (see BufferState.joinOnEnter).
-      if (buffer?.joinOnEnter) {
-        onSubmit("");
-        setInputText("");
-      }
-      return;
-    }
-    const hist = historyRef.current;
-    // Up must never bring back a password, such as the one of /oper.
-    const password = holdsPassword(text);
-    if (!password && hist[hist.length - 1] !== text) {
-      hist.push(text);
-      if (hist.length > 100) hist.shift();
-    }
-    historyIdxRef.current = -1;
-    draftRef.current = "";
-    // A refused line stays to fix, with the cursor at its end, but never a password.
-    if (onSubmit(text) !== "refused" || password) setInputText("");
-    else inputRef.current?.gotoLineEnd();
-    // Sending a line means you want to see it, even if you had scrolled up.
-    scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
-  };
-
   const now = new Date();
   const marks = buffer
     ? dividers(buffer.messages, {
@@ -1133,10 +1466,13 @@ export function ChatPane({
   // rows at the end, so this is decided here.
   const selection = renderer.getSelection();
   const heldTop = anchorId === null && selection !== null && hasText(selection) ? (drawnRef.current.first ?? null) : null;
-  const start = windowStart(feed, messages, rows, anchorId ?? heldTop, [jump?.lineId, keepAtTopRef.current]);
-  const shown = start === 0 ? feed : feed.slice(start);
+  const { start, end } = feedWindow(feed, messages, rows, { start: anchorId ?? heldTop, end: endId }, [
+    jump?.lineId,
+    loadRef.current?.id,
+  ]);
+  const shown = start === 0 && end === feed.length ? feed : feed.slice(start, end);
   feedRef.current = shown;
-  windowRef.current = { feed, start, rows };
+  windowRef.current = { feed, start, end, rows };
   const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
   // The folded Line of each run, kept from the last render while its run and width
   // stay the same, so its memoized row does not draw again for each new Line.
@@ -1156,50 +1492,17 @@ export function ChatPane({
   };
 
   return (
-    // Links anywhere in the pane open with a click: the topic and the messages.
-    <LinkArea
-      onOpenLink={onOpenLink}
-      flexDirection="column"
-      flexGrow={1}
-      height="100%"
-      backgroundColor={theme.bgBase}
-    >
-      {/* Top topic header */}
-      <box
-        {...bar}
-        paddingLeft={2}
-        paddingRight={2}
-        backgroundColor={theme.bgBase}
-        flexDirection="row"
-        justifyContent="space-between"
-      >
-        <text flexShrink={1} wrapMode="none">
-          <span fg={theme.accent}>
-            <strong>{title}</strong>
-          </span>
-          {headerDetail ? (
-            <>
-              <span fg={theme.fgMuted}>{separator}</span>
-              <FormattedText text={headerDetail} defaultFg={theme.fgMuted} maxWidth={topicRoom} />
-            </>
-          ) : null}
-        </text>
-        {buffer?.kind === "channel" && (
-          <text fg={theme.fgMuted} flexShrink={0} marginLeft={2}>
-            {usersText}
-          </text>
-        )}
-      </box>
+    <>
+      {header(topDay)}
 
       {/* Scrollable message feed */}
-      {/* Keyed by buffer: each buffer gets its own scroll position and starts at the
-          bottom, so scrolling one buffer never leaves another one scrolled up. */}
       <scrollbox
-        key={bufferKey}
         ref={scrollRef}
         flexGrow={1}
         {...scrollboxProps}
-        stickyScroll
+        // Rows left out below the drawn ones are still to read: the scrollbox must not
+        // follow the rows drawMoreBelow adds to the drawn bottom.
+        stickyScroll={endId === null}
         stickyStart="bottom"
         scrollX={false}
         onMouseScroll={(event: { scroll?: { direction?: string } }) => {
@@ -1264,7 +1567,7 @@ export function ChatPane({
           paddingLeft={2}
           backgroundColor={theme.bgActiveRow}
           hoverColor={theme.bgActiveRowHover}
-          onMouseDown={jumpToBottom}
+          onMouseDown={toEnd}
         >
           <text fg={theme.accent}>
             {newBelow} new {newBelow === 1 ? "message" : "messages"} below{" "}
@@ -1272,80 +1575,6 @@ export function ChatPane({
           </text>
         </Clickable>
       )}
-
-      {inputFocused && completionShown(completion, bufferKey, channelList) ? (
-        <CompletionList
-          matches={completion.matches}
-          selected={completion.index}
-          note={listComing(completion, channelList) ? loadingNote(channelList!) : undefined}
-          // Under the word being completed: after the prompt and the text before the word.
-          left={
-            INPUT_BAR_PADDING +
-            cellWidth(promptLabel) +
-            cellWidth(PROMPT_ARROW) +
-            cellWidth(wordAt(completion.typed, completion.cursor).before)
-          }
-          // Right above the input line: over the input bar's empty top row, if it has one.
-          bottom={bar.paddingBottom + 1}
-          maxWidth={paneWidth}
-          // The feed's rows and that empty row. Before the first layout, room for all.
-          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + bar.paddingTop}
-        />
-      ) : null}
-
-      {/* Shaded prompt input bar: the input line with a row of padding above and below, like the header */}
-      <box
-        {...bar}
-        paddingLeft={INPUT_BAR_PADDING}
-        paddingRight={2}
-        backgroundColor={theme.bgInput}
-        flexDirection="row"
-        alignItems="flex-start"
-      >
-        <text>
-          <span fg={theme.accent}>
-            <strong>{promptLabel}</strong>
-          </span>
-          <span fg={theme.cyan}>{PROMPT_ARROW}</span>
-        </text>
-        {inputFocused ? (
-          <InputHint
-            input={inputRef.current}
-            line={inputValue}
-            // The input row is under the bar's top padding, after the prompt.
-            top={bar.paddingTop}
-            left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
-          />
-        ) : null}
-        <input
-          ref={inputRef}
-          flexGrow={1}
-          // While the paste dialog asks, keys go to it.
-          focused={inputFocused && !pendingPaste}
-          maxLength={INPUT_MAX_LENGTH}
-          value={inputValue}
-          placeholder={
-            buffer?.kicked
-              ? kickedText(buffer.name, "...")
-              : buffer?.joinOnEnter
-                ? joinOnEnterText(buffer.name, undefined, "...")
-                : "Message or /help..."
-          }
-          {...inputColors()}
-          onInput={handleInput}
-          onSubmit={handleSubmit}
-        />
-      </box>
-      {/* Hidden while another window (the omnibox) has the keys. */}
-      {pendingPaste && buffer && inputFocused ? (
-        <PasteDialog
-          lines={pendingPaste.lines}
-          messages={pendingPaste.messages}
-          target={buffer.name}
-          kind={buffer.kind}
-          width={paneWidth}
-        />
-      ) : null}
-    </LinkArea>
+    </>
   );
 }

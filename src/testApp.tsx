@@ -6,6 +6,7 @@
  *   expect(await app.screen()).toContain("from:alice");
  */
 
+import { SEARCH_PAUSE_MS } from "./ui/Omnibox.tsx";
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
@@ -73,6 +74,12 @@ export async function renderApp(
       mockInput.pressEscape();
       await Bun.sleep(50);
     });
+  /** Types `text` in the omnibox's search, and waits as a person does for the results. */
+  const typeSearch = async (text: string) => {
+    await act(async () => mockInput.typeText(text));
+    // In its own act: React starts the pause's timer only when the typing's act ends.
+    await act(async () => Bun.sleep(SEARCH_PAUSE_MS + 20));
+  };
   /** Renders until `check` passes on the screen, while the IRC side catches up. */
   const screenUntil = async (check: (s: string) => boolean) => {
     let last = "";
@@ -91,8 +98,11 @@ export async function renderApp(
     mockInput,
     mockMouse,
     escape,
+    typeSearch,
     destroy,
     manager,
+    /** The test renderer: App's quit destroys it. */
+    renderer,
     /** Resizes the screen, as a terminal window does. */
     resize: (width: number, height: number) => act(() => resize(width, height)),
   };

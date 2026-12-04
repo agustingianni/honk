@@ -1,7 +1,8 @@
 import { measureEditText, type BorderSides, type BorderStyle, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
 import { createContext, useContext } from "react";
 import { theme } from "../theme.ts";
-import type { BufferState, ConnectionStatus, Density, ServerState } from "../types.ts";
+import type { BufferState, ConnectionStatus, Density, ServerState, StoreSnapshot } from "../types.ts";
+import { plainLine } from "../safeText.ts";
 import { isPersonal } from "../irc/names.ts";
 import { glyphs } from "./glyphs.ts";
 
@@ -187,6 +188,33 @@ export function statusIndicator(status: ConnectionStatus): { glyph: string; colo
 
 export function bufferDisplayName(buf: BufferState): string {
   return buf.kind === "dm" ? `@${buf.name}` : buf.name;
+}
+
+/**
+ * The names of the buffers with a mention or a DM you have not read (hasMention), on
+ * every server, as the sidebar shows them: "#honk", "@alice", and a server's *status
+ * by the server's name. A name that waits on two servers gets the server's name too.
+ * The buffer on screen counts. The terminal title counts them, and the program status
+ * lists them.
+ *
+ *   #honk on Libera, #honk on OFTC, @alice on OFTC -> ["#honk (Libera)", "#honk (OFTC)", "@alice"]
+ *
+ * Names come from the network, so they go through plainLine. One with nothing left
+ * shows as "?", so a channel named only with control characters still counts.
+ */
+export function waitingBuffers(snapshot: Pick<StoreSnapshot, "servers">): string[] {
+  const waiting: { name: string; server: string }[] = [];
+  for (const s of snapshot.servers) {
+    for (const key in s.buffers) {
+      const buf = s.buffers[key]!;
+      if (!buf.hasMention) continue;
+      const name = plainLine(buf.kind === "status" ? s.name : buf.name).trim() || "?";
+      waiting.push({ name: buf.kind === "dm" ? `@${name}` : name, server: s.name });
+    }
+  }
+  const servers = new Map<string, Set<string>>();
+  for (const w of waiting) servers.set(w.name, (servers.get(w.name) ?? new Set()).add(w.server));
+  return waiting.map((w) => (servers.get(w.name)!.size > 1 ? `${w.name} (${w.server})` : w.name));
 }
 
 /** The label of a notice in the nick column, such as "-NickServ-". */

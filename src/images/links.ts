@@ -7,7 +7,7 @@
  *   imageName("https://i.example.com/a/cat%20photo.jpg?w=200") -> "cat photo.jpg"
  */
 
-import { withoutControls } from "../safeText.ts";
+import { plainLine } from "../safeText.ts";
 
 const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp)$/i;
 
@@ -57,5 +57,5 @@ export function imageName(href: string): string {
   } catch {
     name = href;
   }
-  return withoutControls(name).replace(/[\t\n]/g, " ") || "image";
+  return plainLine(name) || "image";
 }

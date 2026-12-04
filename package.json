@@ -20,13 +20,14 @@
     "release": "bun scripts/release.ts",
     "fakeircd": "bun dev/fakeircd/cli.ts",
     "fetch-themes": "bun scripts/fetch-themes.ts",
+    "schema": "bun scripts/config-schema.ts",
     "fetch-case-folding": "bun scripts/fetch-case-folding.ts",
     "review-themes": "bun scripts/review-themes.tsx",
     "record-demo": "vhs scripts/demo.tape"
   },
   "dependencies": {
-    "@opentui/core": "0.9.8",
-    "@opentui/react": "0.9.8",
+    "@opentui/core": "0.9.13",
+    "@opentui/react": "0.9.13",
     "react": "19.3.1"
   },
   "devDependencies": {

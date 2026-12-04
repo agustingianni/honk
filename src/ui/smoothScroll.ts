@@ -67,11 +67,13 @@ export class SmoothScroll {
     return this.frame !== null || this.pending !== 0 || this.stepping;
   }
 
-  /** Drops the rows still to go. */
-  stop(): void {
+  /** Drops the rows still to go, and returns them (negative is up). */
+  stop(): number {
+    const rest = this.pending;
     this.pending = 0;
     if (this.frame !== null) this.frames.cancel(this.frame);
     this.frame = null;
+    return rest;
   }
 
   /**
@@ -93,12 +95,11 @@ export class SmoothScroll {
     if (this.movedElsewhere()) return this.end();
     this.frame = null;
     const target = this.target();
-    if (this.pending === 0 || !target) return this.stop();
+    if (this.pending === 0 || !target) return void this.stop();
     let rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
     // A step up ends at the top, and at the top there is none. A load of older Lines
-    // starts there, and keeps the top Line in place after the next layout. A step in
-    // between would undo that: scrollBy is applied again after the layout, and setting
-    // scrollTop replaces the jump that waits for it.
+    // starts there: ChatPane stops the slide, and slides the rows it still had to go
+    // once the loaded rows have their place (see loadOlderAtTop).
     if (rows < 0) rows = Math.max(rows, -target.scrollTop);
     if (rows === 0) return this.end();
     this.pending -= rows;

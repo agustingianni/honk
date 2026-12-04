@@ -4,9 +4,20 @@ import { linkOpener, safeLinkUrl } from "./openUrl.ts";
 const DESKTOP = { DISPLAY: ":0" };
 
 /** The opener for `platform` and `env`, and the commands it ran. */
-function opener(platform: NodeJS.Platform, env: Record<string, string> = DESKTOP) {
+function opener(
+  platform: NodeJS.Platform,
+  env: Record<string, string> = DESKTOP,
+  command?: string[] | false,
+) {
   const calls: string[][] = [];
-  const open = linkOpener(platform, env, (cmd) => void calls.push(cmd));
+  const open = linkOpener(command, {
+    platform,
+    env,
+    spawn: async (cmd) => {
+      calls.push(cmd);
+      return 0;
+    },
+  });
   return { calls, open };
 }
 
@@ -36,11 +47,63 @@ test("there is no opener over SSH, without a display, or on an unknown platform"
   expect(opener("win32").open).toBeUndefined();
 });
 
-test("a missing command is not an error", () => {
-  const open = linkOpener("linux", DESKTOP, () => {
-    throw new Error("ENOENT: xdg-open");
+test("a linkCommand runs with the safe URL as one more word, on any platform and over SSH", () => {
+  const safari = ["/usr/bin/open", "-a", "Safari"];
+  const mac = opener("darwin", {}, safari);
+  mac.open!("https://example.com/a b");
+  expect(mac.calls).toEqual([["/usr/bin/open", "-a", "Safari", "https://example.com/a%20b"]]);
+
+  // You chose the command, so honk does not second-guess where it runs.
+  for (const [platform, env] of [
+    ["linux", { SSH_TTY: "/dev/pts/1" }],
+    ["linux", {}],
+    ["win32", {}],
+  ] as const) {
+    const { calls, open } = opener(platform, env, ["torsocks", "lynx"]);
+    open!("http://example.com");
+    open!("file:///etc/passwd");
+    expect(calls).toEqual([["torsocks", "lynx", "http://example.com/"]]);
+  }
+});
+
+test("linkCommand false opens nothing, like a platform without a browser", () => {
+  expect(opener("darwin", {}, false).open).toBeUndefined();
+  expect(opener("linux", DESKTOP, false).open).toBeUndefined();
+});
+
+test("a missing xdg-open is not an error, and says nothing", () => {
+  const failed: string[] = [];
+  const open = linkOpener(undefined, {
+    platform: "linux",
+    env: DESKTOP,
+    spawn: () => {
+      throw new Error("ENOENT: xdg-open");
+    },
+    onFail: (text) => failed.push(text),
   });
   expect(() => open!("https://example.com")).not.toThrow();
+  expect(failed).toEqual([]);
+});
+
+test("a linkCommand that can't start or exits with an error says so", async () => {
+  const failed: string[] = [];
+  const missing = linkOpener(["opn", "-a", "Safari"], {
+    spawn: () => {
+      throw new Error("Executable not found in $PATH: \"opn\"");
+    },
+    onFail: (text) => failed.push(text),
+  });
+  missing!("https://example.com");
+  const typo = linkOpener(["/usr/bin/open", "-a", "Safarii"], {
+    spawn: async () => 1,
+    onFail: (text) => failed.push(text),
+  });
+  typo!("https://example.com");
+  await Bun.sleep(0);
+  expect(failed).toEqual([
+    'could not open the link: "linkCommand" ["opn","-a","Safari"] did not start: Executable not found in $PATH: "opn"',
+    'could not open the link: "linkCommand" ["/usr/bin/open","-a","Safarii"] exited with code 1',
+  ]);
 });
 
 describe("safeLinkUrl", () => {
