@@ -1,3 +1,16 @@
+/** The longest body of an escape sequence: a sequence with no end within it keeps its body. */
+const MAX_SEQUENCE = 512;
+
+/** CSI: ESC [ or U+009B, parameter bytes, intermediate bytes, one final byte. */
+const CSI = String.raw`(?:\x1b\[|\x9b)[\x30-\x3f]{0,${MAX_SEQUENCE}}[\x20-\x2f]{0,${MAX_SEQUENCE}}[\x40-\x7e]`;
+/** OSC: ESC ] or U+009D, up to BEL, ESC \ or U+009C. */
+const OSC = String.raw`(?:\x1b\]|\x9d)[^]{0,${MAX_SEQUENCE}}?(?:\x07|\x1b\\|\x9c)`;
+/** DCS, SOS, PM and APC: ESC P, X, ^ or _, or U+0090, U+0098, U+009E or U+009F, up to ESC \ or U+009C. */
+const STRING = String.raw`(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^]{0,${MAX_SEQUENCE}}?(?:\x1b\\|\x9c)`;
+/** Any other ESC and the one byte after it, but the bytes that open a sequence above. */
+const ESCAPE = String.raw`\x1b(?![\[\]PX^_])[\x20-\x7e]`;
+const SEQUENCES = new RegExp([CSI, OSC, STRING, ESCAPE].join("|"), "g");
+
 /**
  * Text as it may leave honk: printed to the terminal outside OpenTUI, sent as a
  * notification, or copied. Nicks, channel names, messages and links come from other
@@ -14,12 +27,14 @@
 const CONTROLS = /(?![\t\n])[\p{Cc}\p{Bidi_Control}]/gu;
 
 /**
- * `text` without control characters (but tabs and newlines) and bidi controls:
+ * `text` without terminal escape sequences, then without the control characters left
+ * (but tabs and newlines) and bidi controls:
  *
- *   withoutControls("Invalid port: \x1b]52;c;aGk=\x07") -> "Invalid port: ]52;c;aGk="
+ *   withoutControls("Invalid port: \x1b]52;c;aGk=\x07") -> "Invalid port: "
+ *   withoutControls("\x1b]52;c;aGk= never ended") -> "]52;c;aGk= never ended"
  */
 export function withoutControls(text: string): string {
-  return text.replace(CONTROLS, "");
+  return text.replace(SEQUENCES, "").replace(CONTROLS, "");
 }
 
 /**
