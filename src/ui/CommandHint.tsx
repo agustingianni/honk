@@ -1,4 +1,4 @@
-import type { InputRenderable } from "@opentui/core";
+import type { ChatInputRenderable } from "./ChatInput.ts";
 import { memo, useEffect, useReducer } from "react";
 import { type CommandHint, commandHint } from "../irc/commands.ts";
 import { theme } from "../theme.ts";
@@ -34,10 +34,10 @@ export function fitCommandHint(hint: CommandHint, room: number): { args: string;
  *
  *   ❯ /join   <#channel>[,#more] [key]  - Join channels  e.g. /join #rust
  *
- * It sits at the end of the text, one cell further when a word is being typed. Nothing
- * when the cursor is not at the end, or the text has filled the input: it scrolls early
- * to keep a margin, so the end of the text is wherever the cursor is on screen. It
- * follows the cursor itself, so moving it re-renders only the hint, not the pane.
+ * It sits at the end of the text, one cell further when a word is being typed, on the
+ * last row of a line that wraps. Nothing when the cursor is not at the end, or the row
+ * has no room left. It follows the cursor itself, so moving it re-renders only the hint,
+ * not the pane.
  */
 export const InputHint = memo(function InputHint({
   input,
@@ -45,7 +45,7 @@ export const InputHint = memo(function InputHint({
   left,
   top,
 }: {
-  input: InputRenderable | null;
+  input: ChatInputRenderable | null;
   line: string;
   left: number;
   top: number;
@@ -72,7 +72,7 @@ export const InputHint = memo(function InputHint({
   if (room < MIN_ROOM) return null;
   const { args, extras } = fitCommandHint(hint, room);
   return (
-    <box position="absolute" top={top} left={left + start} height={1} zIndex={10}>
+    <box position="absolute" top={top + input.cursorRow} left={left + start} height={1} zIndex={10}>
       <text>
         <span fg={theme.fgDim}>{args}</span>
         {extras.map((part, i) => (

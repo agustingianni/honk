@@ -1,4 +1,4 @@
-import type { BoxRenderable, InputRenderable, Renderable, ScrollBoxRenderable } from "@opentui/core";
+import type { BoxRenderable, Renderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
 import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
@@ -22,6 +22,9 @@ import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActi
 import { type Completion, getCompletions, wordAt } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
+import type { ChatInputRenderable } from "./ChatInput.ts";
+// Registers <chatInput>.
+import "./ChatInput.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
@@ -133,6 +136,8 @@ export function typingText(nicks: readonly string[]): string {
 
 /** The longest line the input holds. Tab leaves out a match that would make it longer. */
 const INPUT_MAX_LENGTH = 1000;
+/** The most rows a long line takes in the input. A longer one scrolls in it. */
+const INPUT_MAX_ROWS = 5;
 
 /** What Tab completes: the input as typed, and the cursor in it as a UTF-16 index. */
 type TypedText = { typed: string; cursor: number };
@@ -177,6 +182,16 @@ function completionShown(
   list: ChannelList | undefined,
 ): c is TabCompletion {
   return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(c, list));
+}
+
+/**
+ * The column of the input where the word Tab completes starts. The text before the word
+ * is the same in the match as in what you typed, so the word starts at the same place.
+ * Before the input is drawn, the width of the text before the word.
+ */
+function wordColumn(input: ChatInputRenderable | null, { typed, cursor }: TypedText): number {
+  const before = wordAt(typed, cursor).before;
+  return input ? input.columnOf(before.length) : cellWidth(before);
 }
 
 /** The line under the matches while the channel list loads: "loading channels... 1,834". */
@@ -606,7 +621,7 @@ export function ChatPane({
   scrollFrames,
 }: ChatPaneProps) {
   const bar = useBarRows();
-  const inputRef = useRef<InputRenderable>(null);
+  const inputRef = useRef<ChatInputRenderable>(null);
   const chatFeed = useRef<FeedHandle>(null);
   const [inputValue, setInputValue] = useState("");
   // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
@@ -782,9 +797,23 @@ export function ChatPane({
       return true;
     }
 
-    // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history.
+    // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history. In a line
+    // you are typing that wraps, they first move the cursor a row, as zsh does: Up goes
+    // to history from the first row, Down from the last. A line from history wraps too,
+    // but they go on walking history until you change it.
     const historyUp = (key.name === "up" && plain) || (key.ctrl && key.name === "p");
     const historyDown = (key.name === "down" && plain) || (key.ctrl && key.name === "n");
+    const input = inputRef.current;
+    if ((historyUp || historyDown) && input && historyIdxRef.current === -1) {
+      if (historyUp && !input.onFirstRow) {
+        input.moveCursorUp();
+        return true;
+      }
+      if (historyDown && !input.onLastRow) {
+        input.moveCursorDown();
+        return true;
+      }
+    }
 
     if (historyUp) {
       const hist = historyRef.current;
@@ -983,23 +1012,24 @@ export function ChatPane({
           matches={completion.matches}
           selected={completion.index}
           note={listComing(completion, channelList) ? loadingNote(channelList!) : undefined}
-          // Under the word being completed: after the prompt and the text before the word.
-          left={
-            INPUT_BAR_PADDING +
-            promptWidth +
-            cellWidth(wordAt(completion.typed, completion.cursor).before)
-          }
-          // Right above the input line: over the input bar's empty top row, if it has one.
-          bottom={bar.paddingBottom + 1}
+          // Under the word being completed: after the prompt and the text before the word,
+          // on its row of a line that wraps.
+          left={INPUT_BAR_PADDING + promptWidth + wordColumn(inputRef.current, completion)}
+          // Right above the input's rows: over the input bar's empty top row, if it has one.
+          bottom={bar.paddingBottom + (inputRef.current?.rows ?? 1)}
           maxWidth={paneWidth}
           // The feed's rows and that empty row. Before the first layout, room for all.
           maxHeight={(chatFeed.current?.height() ?? COMPLETION_ROWS + 2) + bar.paddingTop}
         />
       ) : null}
 
-      {/* Shaded prompt input bar: the input line with a row of padding above and below, like the header */}
+      {/* Shaded prompt input bar: the input with a row of padding above and below, like the
+          header. It grows with the rows of a long line. */}
       <box
-        {...bar}
+        paddingTop={bar.paddingTop}
+        paddingBottom={bar.paddingBottom}
+        minHeight={bar.height}
+        flexShrink={0}
         paddingLeft={INPUT_BAR_PADDING}
         paddingRight={INPUT_BAR_PADDING_RIGHT}
         backgroundColor={theme.bgInput}
@@ -1021,9 +1051,12 @@ export function ChatPane({
             left={INPUT_BAR_PADDING + promptWidth}
           />
         ) : null}
-        <input
+        <chatInput
           ref={inputRef}
           flexGrow={1}
+          // Wraps at the room it is given, not at the width of its text.
+          flexBasis={0}
+          maxRows={INPUT_MAX_ROWS}
           // While the paste dialog asks, keys go to it.
           focused={inputFocused && !pendingPaste}
           maxLength={INPUT_MAX_LENGTH}

@@ -2330,3 +2330,142 @@ describe("who is typing (#190)", () => {
     }
   });
 });
+
+describe("a long line in the input", () => {
+  // At width 40, "test/#honk ❯ " and the bar's padding leave 23 cells for the text.
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `w${i}`).join(" ");
+
+  /** A focused #honk 40 cells wide. `rows` is the input's rows: the prompt row and the ones under it. */
+  async function inputPane(props: Partial<PaneProps> = {}) {
+    const pane = await renderPane({ users: nicks("me", "alice", "alan") }, 40, { inputFocused: true, ...props });
+    const type = async (text: string) => {
+      await act(async () => pane.mockInput.typeText(text));
+      await pane.renderOnce();
+    };
+    const press = async (key: KeyInput) => {
+      await act(async () => pane.mockInput.pressKey(key));
+      await pane.renderOnce();
+    };
+    const rows = () => {
+      const screen = pane.captureCharFrame().split("\n");
+      const first = screen.findIndex((row) => row.includes(`test/#honk ${glyphs.prompt}`));
+      const after = screen.slice(first + 1);
+      // The rows of the text under the prompt start at its column; the bar's padding row is empty.
+      const under = after.slice(0, Math.max(0, after.findIndex((row) => row.trim() === "")));
+      return [screen[first]!.split(glyphs.prompt).at(-1)!.trim(), ...under.map((row) => row.trim())];
+    };
+    return { ...pane, type, press, rows, screenRows: () => pane.captureCharFrame().split("\n") };
+  }
+
+  test("it wraps onto more rows under the text, and Enter sends it as one line", async () => {
+    const sent: string[] = [];
+    const pane = await inputPane({ onSubmit: (text) => void sent.push(text) });
+    try {
+      await pane.type(words(12));
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 w9 w10 w11"]);
+      // The second row starts under the first letter of the text, not under the prompt.
+      const screen = pane.screenRows();
+      const first = screen.findIndex((row) => row.includes("w0"));
+      expect(screen[first + 1]!.indexOf("w8")).toBe(screen[first]!.indexOf("w0"));
+      await pane.press("RETURN");
+      expect(sent).toEqual([words(12)]);
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("it grows up to 5 rows, then scrolls to keep the cursor in view", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(60));
+      const rows = pane.rows();
+      expect(rows).toHaveLength(5);
+      expect(rows.at(-1)).toEndWith("w59");
+      expect(rows[0]).not.toStartWith("w0 ");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Up moves to the row above, and from the first row brings back the last line sent", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type(words(12));
+      await pane.press("ARROW_UP");
+      await pane.type("X");
+      // The cursor went up a row, from after "w11" to the same column on the first row.
+      expect(pane.rows().join(" ")).toContain("X");
+      expect(pane.rows()[0]).toContain("X");
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+      // Down from the line in history gives back what you were typing.
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows().join(" ").replace("X", "")).toBe(words(12));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Down moves to the row below before it does anything else", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(12));
+      await pane.press("ARROW_UP");
+      await pane.press("ARROW_DOWN");
+      await pane.type("X");
+      expect(pane.rows()[1]).toEndWith("w11X");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a long line from history wraps, and Up goes on to the line before it", async () => {
+    const pane = await inputPane();
+    try {
+      for (const line of ["short", words(12)]) {
+        await pane.type(line);
+        await pane.press("RETURN");
+      }
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 w9 w10 w11"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["short"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the Tab list sits above all the rows of the input, under the word on its row", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(`${words(9)} al`);
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 al"]);
+      await pane.press("TAB");
+      const screen = pane.screenRows();
+      const first = screen.findIndex((row) => row.includes("w0"));
+      const top = screen.findIndex((row) => row.includes("╭"));
+      const bottom = screen.findIndex((row) => row.includes("╰"));
+      // Right above the first row of text, over the bar's empty top row.
+      expect(bottom).toBe(first - 1);
+      expect(screen[top + 1]).toContain(`${glyphs.selectedRow} alan`);
+      // Its left edge is under the word, which is on the second row.
+      expect(screen[top]!.indexOf("╭")).toBe(screen[first + 1]!.indexOf("alan"));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the command hint follows a line that wraps, on the cursor's row", async () => {
+    const pane = await inputPane();
+    try {
+      // "alexanderthegreat" does not fit on the first row, so it and the hint go to the second.
+      await pane.type("/invite alexanderthegreat ");
+      expect(pane.rows()).toEqual(["/invite", "alexanderthegreat [#ch…"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+});
