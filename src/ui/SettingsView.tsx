@@ -8,6 +8,7 @@ import { glyphs } from "./glyphs.ts";
 import { highlightRuns, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
 import {
   choiceList,
+  isCheckbox,
   settingTitle,
   isTyped,
   parseTyped,
@@ -221,7 +222,17 @@ export function SettingsView({ manager, context, height, width, focused, onClose
     editing !== undefined && current
       ? { label: `${settingTitle(current)} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
-  const enterDoes = !current ? "edit" : current === "theme" ? "pick" : choiceList(current, context) ? "choose" : isTyped(current) ? "edit" : "change";
+  const enterDoes = !current
+    ? "edit"
+    : current === "theme"
+      ? "pick"
+      : isCheckbox(current)
+        ? "toggle"
+        : choiceList(current, context)
+          ? "choose"
+          : isTyped(current)
+            ? "edit"
+            : "change";
   const keysHint =
     editing !== undefined
       ? "Enter: save  Esc: cancel"
@@ -310,6 +321,8 @@ export function SettingsView({ manager, context, height, width, focused, onClose
             const isSel = key === current;
             const value = loaded.file![key];
             const set = value !== undefined;
+            // A plain on/off setting shows a box, as in VS Code: [x] or [ ].
+            const checkbox = isCheckbox(key);
             return (
               <Clickable
                 key={key}
@@ -320,18 +333,34 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                 onMouseDown={() => select(key)}
               >
                 {(hovered) => (
-                  <text wrapMode="none">
-                    <span fg={theme.accent}>{isSel ? glyphs.selectedRow : " "}</span>
-                    <span fg={theme.accent}>{set ? "*" : " "}</span>
-                    <span> </span>
-                    {/* The letters the query matched in orange, as in the omnibox. */}
-                    {highlightRuns(settingTitle(key).padEnd(TITLE_COLUMN), false, line.positions).map((run, i) => (
-                      <span key={i} fg={run.hit ? theme.orange : rowLabelColor(theme, rowLook(isSel, hovered))}>
-                        {run.hit ? <strong>{run.text}</strong> : run.text}
-                      </span>
-                    ))}
-                    <span fg={set ? theme.fgBright : theme.fgMuted}>{truncate(shownValue(key, value, context), valueWidth)}</span>
-                  </text>
+                  <>
+                    <text wrapMode="none">
+                      <span fg={theme.accent}>{isSel ? glyphs.selectedRow : " "}</span>
+                      <span fg={theme.accent}>{set ? "*" : " "}</span>
+                      <span> </span>
+                      {/* The letters the query matched in orange, as in the omnibox. */}
+                      {highlightRuns(settingTitle(key).padEnd(TITLE_COLUMN), false, line.positions).map((run, i) => (
+                        <span key={i} fg={run.hit ? theme.orange : rowLabelColor(theme, rowLook(isSel, hovered))}>
+                          {run.hit ? <strong>{run.text}</strong> : run.text}
+                        </span>
+                      ))}
+                      {checkbox ? null : (
+                        <span fg={set ? theme.fgBright : theme.fgMuted}>{truncate(shownValue(key, value, context), valueWidth)}</span>
+                      )}
+                    </text>
+                    {checkbox ? (
+                      // A click on the box toggles it; a click on the rest of the row only selects it.
+                      <Clickable
+                        onMouseDown={(event) => {
+                          event.stopPropagation();
+                          select(key);
+                          save(key, !valueInEffect(key, value) as never);
+                        }}
+                      >
+                        <text fg={set ? theme.fgBright : theme.fgMuted}>{valueInEffect(key, value) ? "[x]" : "[ ]"}</text>
+                      </Clickable>
+                    ) : null}
+                  </>
                 )}
               </Clickable>
             );

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SETTINGS, type SettingKey } from "../settings.ts";
-import { choiceList, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+import { choiceList, isCheckbox, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
 
 const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
 
@@ -103,4 +103,12 @@ test("a row shows a title made from the key, as VS Code does", () => {
   // Two settings with one title could not be told apart.
   const titles = (Object.keys(SETTINGS) as SettingKey[]).map(settingTitle);
   expect(new Set(titles).size).toBe(titles.length);
+});
+
+test("a plain on/off setting shows a checkbox; ascii, with auto, keeps its list", () => {
+  expect(isCheckbox("bell")).toBe(true);
+  expect(isCheckbox("mouse")).toBe(true);
+  expect(isCheckbox("ascii")).toBe(false);
+  expect(isCheckbox("notifications")).toBe(false);
+  expect(isCheckbox("joinPart")).toBe(false);
 });

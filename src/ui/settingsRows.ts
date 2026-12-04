@@ -71,6 +71,16 @@ export function choiceList(key: SettingKey, ctx: SettingsContext): { value: unkn
   return list.map((value) => ({ value, label: shownValue(key, value, ctx), help: help.get(value) ?? "" }));
 }
 
+/**
+ * True for a plain on/off setting: its row shows a checkbox, as in VS Code. "ascii" is
+ * not one: it has a third value, auto.
+ *
+ *   isCheckbox("bell") -> true     isCheckbox("ascii") -> false
+ */
+export function isCheckbox(key: SettingKey): boolean {
+  return Bun.deepEquals(choicesOf(key), [false, true]);
+}
+
 /** True for a setting you change by typing: Enter opens a field for it. */
 export function isTyped(key: SettingKey): boolean {
   return key === "highlights" || key === "linkCommand" || key === "proxy" || rangeOf(key) !== undefined;

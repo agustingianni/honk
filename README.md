@@ -1092,24 +1092,25 @@ renaming the server would start a new log for it.
 ### Settings
 
 `/settings`, Ctrl+X `,`, or "Preferences: Settings" in the omnibox opens the
-settings in the chat pane's place. Each setting shows its value and what it
-does, as in VS Code. The selected one shows all of its help, and under the list,
-its key as the config file writes it:
+settings in the chat pane's place. Each setting shows its value. Under the list
+are the selected setting's help and its key as the config file writes it:
 
 ```
 Chat
 >* Join part            smart
-     Which join, part and quit lines a channel shows: "all" (the default),
-     "smart" (only of people who talked in the last 10 minutes) or "none".
    Highlights           none
-     Words that make a channel line a mention on every server, like your ni...
+   Count bot unread     [x]
 ----------------------------------------------------------------------------
+Which join, part and quit lines a channel shows: "all" (the default),
+"smart" (only of people who talked in the last 10 minutes) or "none".
 "joinPart" is set in your config file (the *).
 ```
 
 - Type to find a setting by its title, its key or its help, such as `join`.
 - Left and Right change the value: on and off, the next choice, or a number one up or down.
   On `theme`, they and Enter open the theme picker, which shows each theme as you move to it.
+- An on/off setting shows a checkbox, `[x]` or `[ ]`. Enter, Left, Right or a click
+  on the box toggles it.
 - Enter on a setting with a few values, such as `joinPart`, lists them under it with
   what each one does. Up and Down move, Enter chooses, Esc goes back.
 - Enter on `highlights`, `linkCommand`, `proxy` or a number opens a field to type the value.
