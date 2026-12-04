@@ -414,6 +414,24 @@ third word is the server password, and `/connect` would send it as your nick.
 
 They hide a password as `/msg NickServ` does.
 
+For channel operators, honk has the usual commands. Each works on the channel
+you are in, and `/help kick` explains one:
+
+```
+/kick troll spam            remove troll from this channel, with a reason
+/ban troll                  ban troll; /unban takes the ban away
+/kickban troll              ban troll, then kick them
+/op alice bob               make alice and bob operators; /deop undoes it
+/voice alice                let alice talk in a moderated channel; /devoice undoes it
+/halfop alice               give alice halfop; /dehalfop undoes it
+/mode +m                    set a channel mode
+/banlist                    show the ban, exception, invite and quiet lists
+/invite alice               invite alice to this channel
+```
+
+To look people up, use `/whois`, `/whowas` (for someone who left), `/who` and
+`/names`.
+
 ### Open irc:// links with honk
 
 To open `irc://` and `ircs://` links from your browser in honk, make honk the
@@ -712,10 +730,7 @@ also searches channels: `/msg alis LIST *rust*`.
 
 - Run on Windows without Docker: there is no Windows binary yet. See
   [Run with Docker](#run-with-docker).
-- Ignore a user.
-- Moderation commands such as `/kick`, `/ban` and `/mode`. Send them with
-  `/raw` for now, such as `/raw KICK #channel nick`.
-- Send files over DCC (honk can receive them: see [DCC](#dcc)), scripts and plugins.
+- Scripts and plugins.
 
 Of the CTCP requests, honk answers only VERSION, CLIENTINFO, PING and TIME (see
 [CTCP replies](#ctcp-replies)). It does not answer USERINFO, FINGER and the
@@ -771,7 +786,15 @@ Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsServerName`
 (see [Over SSH](#over-ssh)), `tlsCert`, `tlsKey`, `proxy` (see [Proxy and Tor](#proxy-and-tor)) and
-`images` (see [Image previews](#image-previews)).
+`images` (see [Image previews](#image-previews)), and `via`.
+
+The sidebar shows, next to a server's name, the bouncer you reach it through.
+honk finds it by itself when the bouncer says what it is, or when `username`
+has a `/` in it, as in soju's `goose/libera`. Otherwise, `via` names it:
+
+```json
+{ "id": "libera", "host": "bouncer.lan", "nick": "goose", "via": "znc" }
+```
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the

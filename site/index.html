@@ -245,7 +245,8 @@
   </figure>
 
   <h2>Start</h2>
-  <p>Connect to a server and join a channel:</p>
+  <p>Run <code>honk</code>. The first time, a welcome screen asks for your nick and a network, such as Libera.Chat or OFTC.</p>
+  <p>Or connect to a server and join a channel from the command line:</p>
   <div class="install">
     <pre>honk --server irc.libera.chat --nick your_nick --channel '#libera'</pre>
   </div>
@@ -265,9 +266,16 @@
     <li><strong>Scroll back further.</strong> honk keeps a log of your chats, so each channel and DM opens with its last messages, even after a restart. DMs sent while honk was closed open with a badge. Scroll up for older ones.</li>
     <li><strong>One conversation, every device.</strong> What you send from your phone or another client shows up here too.</li>
     <li><strong>Easy to follow.</strong> A color for each nick, mIRC colors, highlighted mentions, and a marker at your first unread line.</li>
-    <li><strong>Know when someone wants you.</strong> A desktop notification for mentions and DMs, even over SSH.</li>
+    <li><strong>Know when someone wants you.</strong> A desktop notification for mentions and DMs, even over SSH. The terminal tab and title show what waits unread, and the bell can ring.</li>
+    <li><strong>Keep your channels close.</strong> Pin the ones you use most and reach them with <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>9</kbd>. <kbd>Alt</kbd>+<kbd>H</kbd> shows only the pinned and unread ones.</li>
+    <li><strong>Mouse too.</strong> Click to switch, right-click a nick or a channel for its actions, select text to copy it. On Linux, <code>irc://</code> links in your browser can open in honk.</li>
     <li><strong>Survive a dropped connection.</strong> honk reconnects as soon as the network is back, loads the DMs you missed, marks the mentions you missed, and shows which of your lines never reached the server.</li>
     <li><strong>Your colors.</strong> More than 60 color themes. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> and type <code>theme</code> to try each one on the whole screen.</li>
+    <li><strong>Through Tor or a proxy.</strong> Connect through Tor, a SOCKS5 or HTTP proxy, or <code>ssh -D</code>, for every server or only one.</li>
+    <li><strong>Quiet when you want it.</strong> An ignore list for nicks and host masks, and join and part lines you can hide.</li>
+    <li><strong>Run your channels.</strong> <code>/kick</code>, <code>/ban</code>, <code>/op</code>, <code>/voice</code>, <code>/topic</code> and the other channel commands, with Tab to complete them.</li>
+    <li><strong>Pictures and files, when you ask.</strong> Click an image link to see it in the terminal; nothing downloads before that. Send and receive files over DCC, off by default.</li>
+    <li><strong>A config your editor checks.</strong> A JSON schema for the config file, so your editor catches a wrong key as you type.</li>
   </ul>
 
   <h2>Keys</h2>
@@ -276,6 +284,7 @@
     <tr><td><kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd></td><td>Previous or next channel or DM</td></tr>
     <tr><td><kbd>Tab</kbd></td><td>Complete a nick, channel or command</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search your chat logs</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>9</kbd></td><td>Go to a pinned channel or DM</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Show or hide the channel list</td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>U</kbd></td><td>Show or hide the user list</td></tr>
     <tr><td><code>/help</code></td><td>List every command</td></tr>
@@ -284,11 +293,8 @@
   <h2>Not yet</h2>
   <p>honk is young. Things it does not do today:</p>
   <ul class="not-yet">
-    <li>Windows.</li>
-    <li>An ignore list.</li>
-    <li>Moderation commands such as <code>/kick</code>, <code>/ban</code> and <code>/mode</code>. <span class="why">Send them with <code>/raw</code> for now.</span></li>
-    <li>Connecting to IRC through a proxy. <span class="why"><code>honk upgrade</code> does use <code>HTTPS_PROXY</code>.</span></li>
-    <li>DCC file transfers, scripts and plugins.</li>
+    <li>Windows, except through Docker. <span class="why">See <a href="https://github.com/agustingianni/honk#run-with-docker">Run with Docker</a>.</span></li>
+    <li>Scripts and plugins.</li>
   </ul>
   <p class="note">
     Missing something you need?
