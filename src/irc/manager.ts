@@ -4337,6 +4337,8 @@ export class IrcManager {
     }
     const entries = reloaded.servers;
     const wanted = new Set(entries.map((e) => e.id));
+    // First, so a server that connects below already goes through the new top-level proxy.
+    const core = this.applyCoreSettings(settingsOf(reloaded));
     // The names of the servers, by what /reload did to them, in the order it says them.
     const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
 
@@ -4365,7 +4367,7 @@ export class IrcManager {
       if (!adopted && Bun.deepEquals(config, server.config)) continue;
       this.ownedByFile(entry.id);
       const trying = this.isTrying(entry.id);
-      const reconnect = trying && (needsReconnect(server.config, config) || this.proxyMoved(entry.id, config, reloaded.proxy));
+      const reconnect = trying && (needsReconnect(server.config, config) || this.proxyMoved(entry.id, config));
       setConfig(server, config);
       const conn = this.conns.get(entry.id);
       if (conn && config.regainNick === false) this.stopRegain(entry.id, conn);
@@ -4381,9 +4383,10 @@ export class IrcManager {
       // A channel new in the file is joined now, not at the next login.
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
-    const core = this.applyCoreSettings(settingsOf(reloaded));
-    done.reconnected.push(...core.moved);
-    const applied = SETTING_KEYS.filter((key) => core.applied.includes(key) || client.applied.includes(key));
+    // A new top-level proxy moves each server that uses it, also one the file does not
+    // have (added with /connect).
+    if (core.includes("proxy")) done.reconnected.push(...this.followProxy());
+    const applied = SETTING_KEYS.filter((key) => core.includes(key) || client.applied.includes(key));
     const { later, notes } = client;
 
     const quoted = (keys: SettingKey[]) => andList(keys.map((key) => `"${key}"`));
@@ -4417,7 +4420,8 @@ export class IrcManager {
     if (!path) return "honk has no config file to save to.";
     try {
       saveSettingInFile(path, key, value);
-      this.applyCoreSettings({ ...readSettingsFile(path), ...flagValues(this.startArgs) });
+      const applied = this.applyCoreSettings({ ...readSettingsFile(path), ...flagValues(this.startArgs) });
+      if (applied.includes("proxy")) this.followProxy();
     } catch (err) {
       if (!isFileProblem(err)) throw err;
       return (err as Error).message;
@@ -4432,12 +4436,12 @@ export class IrcManager {
 
   /**
    * Applies the settings in `values` whose scope is "core" and that changed, such as
-   * "highlights" or "proxy". A new "proxy" connects again each server that uses it.
-   * Returns the changed keys and the servers that connect again:
+   * "highlights" or "proxy", and returns their keys. A server keeps its connection: with
+   * a new "proxy", the caller runs followProxy.
    *
-   *   applyCoreSettings({ ...settings, ctcpTime: "local" }) -> { applied: ["ctcpTime"], moved: [] }
+   *   applyCoreSettings({ ...settings, ctcpTime: "local" }) -> ["ctcpTime"]
    */
-  private applyCoreSettings(values: SettingValues): { applied: SettingKey[]; moved: string[] } {
+  private applyCoreSettings(values: SettingValues): SettingKey[] {
     const applied = changedSettings(this.settings, values).filter((key) => SETTINGS[key].scope === "core");
     const inEffect = settingsInEffect(values);
     // While it is still on: the channels you type in must not see you typing on.
@@ -4445,11 +4449,8 @@ export class IrcManager {
     this.settings = { ...values };
     this.inEffect = inEffect;
     this.ctcpReplies.time = inEffect.ctcpTime;
-    // A new top-level proxy moves each server that uses it, also one the file does not
-    // have (added with /connect).
-    const moved = applied.includes("proxy") ? this.followProxy() : [];
     this.emit();
-    return { applied, moved };
+    return applied;
   }
 
   /**
@@ -4477,13 +4478,10 @@ export class IrcManager {
     return previewRoute(config?.host, config?.proxy ?? this.inEffect.proxy, config && serverId, config?.images?.preview);
   }
 
-  /**
-   * True if the server's Session goes through another proxy than `config` and the
-   * top-level `proxy` name. /reload passes the file's new top-level proxy before it applies it.
-   */
-  private proxyMoved(serverId: string, config: ServerConfig, proxy = this.inEffect.proxy): boolean {
+  /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
+  private proxyMoved(serverId: string, config: ServerConfig): boolean {
     const conn = this.conns.get(serverId);
-    return conn !== undefined && conn.proxy !== (config.proxy ?? proxy);
+    return conn !== undefined && conn.proxy !== (config.proxy ?? this.inEffect.proxy);
   }
 
   /** The config file owns this server now, after /save or /reload: honk no longer remembers it in state.json. */
