@@ -20,7 +20,9 @@ test("a setting in effect is undefined only where its default is", () => {
   const inEffect = settingsInEffect({});
   // These compile only because the type has no undefined left in it.
   const mouse: boolean = inEffect.mouse;
-  const highlights: string[] = inEffect.highlights;
+  const highlights: readonly string[] = inEffect.highlights;
+  // @ts-expect-error The default list is shared, so it is read-only.
+  inEffect.highlights.push;
   const nickColumnMax: number = inEffect.nickColumnMax;
   // @ts-expect-error "ascii" left out means honk decides from TERM.
   const ascii: boolean = inEffect.ascii;
@@ -29,6 +31,7 @@ test("a setting in effect is undefined only where its default is", () => {
   expect([mouse, highlights, nickColumnMax]).toEqual([true, [], 16]);
   expect(ascii).toBeUndefined();
   expect(proxy).toBeUndefined();
+  expect(Object.isFrozen(inEffect.highlights)).toBe(true);
 });
 
 test("changedSettings counts a key left out as its default", () => {

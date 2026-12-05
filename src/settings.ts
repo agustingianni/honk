@@ -296,7 +296,8 @@ export const SETTINGS = {
     {
       control: { kind: "text", of: "words", example: "honk, deploy failed" },
       schema: () => words('Words that make a channel line a mention on every server, like your nick does, such as ["honk", "deploy failed"].', nonBlank),
-      default: [] as string[],
+      // Frozen: settingsInEffect gives this one array to every config without "highlights".
+      default: Object.freeze([]) as unknown as string[],
       read: (path: string, _key: string, value: unknown) => readHighlights(path, value),
     },
     { scope: "core", group: "Chat" },
@@ -427,7 +428,10 @@ export function valueInEffect(key: SettingKey, value: unknown): unknown {
  * Each setting's value as honk uses it: the value set, else the default. A setting is
  * undefined only when its default is, as "ascii" is when honk decides from TERM.
  */
-export type SettingsInEffect = { [K in SettingKey]: NonNullable<SettingValues[K]> | (typeof SETTINGS)[K]["default"] };
+export type SettingsInEffect = { [K in SettingKey]: ReadonlyList<NonNullable<SettingValues[K]> | (typeof SETTINGS)[K]["default"]> };
+
+/** An array as read-only, so no caller changes a default that every config shares. */
+type ReadonlyList<T> = T extends readonly (infer U)[] ? readonly U[] : T;
 
 /**
  * The settings of `values` with each default filled in:
