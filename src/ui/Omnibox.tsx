@@ -858,6 +858,7 @@ export function Omnibox({
       add(
         { id: "cmd-connect", label: "Server: Connect to a New Server...", ...fill("/connect ") },
         { id: "cmd-slash", label: "IRC: Slash Commands...", hint: "/", ...fill("/") },
+        { id: "cmd-update", label: "App: Check for Updates", onSelect: () => onRunCommand("/update") },
         { id: "cmd-quit", label: "App: Quit", onSelect: () => onRunCommand("/quit") },
       );
 

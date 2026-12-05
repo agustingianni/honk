@@ -38,7 +38,7 @@ import {
   withServerEntries,
 } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
-import { startUpdateCheck } from "./updateCheck.ts";
+import { askForUpdate, startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
@@ -191,6 +191,7 @@ if (!g.__ircHot) {
     startArgs: args,
     settings: settingsOf(config),
     onReload: (reloaded, changed) => applyReload(g.__ircHot!, reloaded, changed),
+    askForUpdate: (proxied) => askForUpdate(args, proxied),
     ...(demo
       ? {}
       : {

@@ -140,6 +140,8 @@ export interface CommandHost {
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
   /** /reload: makes the servers match the config file again. The lines to show. See IrcManager.reloadConfig. */
   reloadConfig(): { text: string; kind: MessageKind }[];
+  /** /update: asks GitHub for the latest release. The lines to show. See IrcManager.checkForUpdate. */
+  checkForUpdate(): Promise<{ text: string; kind: MessageKind }[]>;
   /** /ignore and /unignore: the server's new ignore list, saved if honk can. The lines to show. See IrcManager.setIgnoreList. */
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[];
   /** The key honk knows for a channel it is not in: from a kick, or an irc:// link. See IrcManager.useKeys. */
@@ -499,6 +501,14 @@ export class Commands {
 
       case "reload": {
         for (const line of this.host.reloadConfig()) reply(line.text, line.kind);
+        return;
+      }
+
+      case "update": {
+        // The answer comes after GitHub's, within a few seconds, in the buffer on screen then.
+        void this.host.checkForUpdate().then((lines) => {
+          for (const line of lines) reply(line.text, line.kind);
+        });
         return;
       }
 

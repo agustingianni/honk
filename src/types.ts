@@ -523,6 +523,12 @@ export interface UpdateNotice {
   upgradeable: boolean;
 }
 
+/** The answer of a check for updates you asked for (/update). See checkForUpdateNow. */
+export type UpdateAnswer =
+  | { kind: "newer"; update: UpdateNotice; lines: string[] }
+  | { kind: "current"; text: string }
+  | { kind: "failed"; text: string };
+
 export interface StoreSnapshot {
   servers: ServerState[];
   active: ActiveBuffer | null;

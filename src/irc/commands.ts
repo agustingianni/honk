@@ -257,6 +257,11 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     key: "listChannels",
     example: "/list rust",
   },
+  {
+    name: "update",
+    summary: "Check for a newer release of honk",
+    more: "It asks GitHub now, and says how to upgrade. It downloads nothing: honk upgrade on the command line does",
+  },
   { name: "demo", summary: "Open the offline demo" },
   { name: "help", args: [arg("[command]")], summary: "List the commands, or explain one", example: "/help connect" },
   { name: "quit", aliases: ["exit"], summary: "Quit the app" },

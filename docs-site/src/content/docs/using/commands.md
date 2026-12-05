@@ -20,6 +20,7 @@ need first. `/help` lists them all, and `/help join` explains one.
 | `/register you@example.org pw` | Register your nick (see [Register your nick](/honk/docs/config/nicks-and-login/#register-your-nick)) |
 | `/settings` | Change settings (see [Settings screen](/honk/docs/config/settings/)) |
 | `/close` | Close this channel or DM. In `*status`, close the server |
+| `/update` | Check for a newer release of honk now (see [Install](/honk/docs/start/install/)) |
 | `/quit` | Quit honk. Ctrl+C does the same |
 
 A word in this page: a buffer is one channel, one DM, or a server's `*status`,

@@ -15,6 +15,7 @@ import type {
   ServerConfig,
   ServerState,
   StoreSnapshot,
+  UpdateAnswer,
   UpdateNotice,
 } from "../types.ts";
 import {
@@ -777,6 +778,8 @@ export class IrcManager {
   /** The config file /save writes (see saveServer). */
   private readonly configPath: string | undefined;
   private readonly onReload: OnReload | undefined;
+  /** Asks GitHub for the latest release, for /update. See askForUpdate in updateCheck.ts. */
+  private readonly askForUpdate: ((proxied: boolean) => Promise<UpdateAnswer>) | undefined;
   private readonly startArgs: readonly string[];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
@@ -849,11 +852,17 @@ export class IrcManager {
        * config here for the rest, with the changed settings left to apply. See OnReload.
        */
       onReload?: OnReload;
+      /**
+       * /update asks GitHub for the latest release with it. `proxied`: a proxy is set,
+       * and the check would not go through it. Left out, /update says honk cannot check.
+       */
+      askForUpdate?: (proxied: boolean) => Promise<UpdateAnswer>;
     } = {},
   ) {
     this.configPath = options.configPath;
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
+    this.askForUpdate = options.askForUpdate;
     this.settings = { ...options.settings };
     this.typing = new Typing(
       {
@@ -1321,6 +1330,22 @@ export class IrcManager {
     this.update = { ...update };
     for (const line of lines) this.addAppNotice(line);
     this.emit();
+  }
+
+  /**
+   * /update: asks GitHub for the latest release now, and returns the lines to show
+   * where you typed it. A newer release shows in the status bar too, as at the start.
+   * It never asks with a proxy set, like the check at the start (#377).
+   */
+  async checkForUpdate(): Promise<{ text: string; kind: MessageKind }[]> {
+    if (!this.askForUpdate) return [{ text: "This honk cannot check for updates.", kind: "error" }];
+    const proxied = this.proxy !== undefined || [...this.servers.values()].some((s) => s.config.proxy !== undefined);
+    const answer = await this.askForUpdate(proxied);
+    if (answer.kind === "failed") return [{ text: answer.text, kind: "error" }];
+    if (answer.kind === "current") return [{ text: answer.text, kind: "system" }];
+    this.update = { ...answer.update };
+    this.emit();
+    return answer.lines.map((text) => ({ text, kind: "system" }));
   }
 
   /**
@@ -4716,6 +4741,7 @@ export class IrcManager {
     closeServer: (serverId) => this.closeServer(serverId, true),
     saveServer: (serverId) => this.saveServer(serverId),
     reloadConfig: () => this.reloadConfig(),
+    checkForUpdate: () => this.checkForUpdate(),
     setIgnoreList: (serverId, list) => this.setIgnoreList(serverId, list),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),

@@ -176,6 +176,22 @@ test("a pinned buffer offers Move Pin Up and Down", async () => {
   expect(await actions([lab(false), beta()], ">move pin", [pins[0]!])).not.toContain("Move Pin");
 });
 
+test("App: Check for Updates runs /update", async () => {
+  const ran: string[] = [];
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox {...omniboxProps([lab(false)], [], [])} onRunCommand={(c) => void ran.push(c)} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText(">check for upd"));
+  await act(async () => {
+    await renderOnce();
+  });
+  expect(captureCharFrame()).toContain("App: Check for Updates");
+  await act(async () => mockInput.pressEnter());
+  expect(ran).toEqual(["/update"]);
+});
+
 test("an alias such as /exit offers its command, not an unknown one", async () => {
   const s = await actions(lab(false), "/exit");
   expect(s).toContain("/quit");
