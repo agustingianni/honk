@@ -68,6 +68,18 @@ export class Chat {
     return !self && (tags.bot || this.host.isBot(serverId, nick)) ? { bot: true } : {};
   }
 
+  /**
+   * Someone else wrote `text` in `target`: a DM opened as "/msg dave" takes the sender's
+   * real casing ("Dave"), the sender is back, so their next "is away" shows again, even
+   * with the same text. True if the line is a Mention.
+   */
+  private otherWrote(serverId: string, from: string, target: string, text: string): boolean {
+    const server = this.host.server(serverId);
+    if (!isChannelName(target, chantypesOf(server))) this.host.renameBuffer(serverId, target, target);
+    this.host.spoke(serverId, from);
+    return this.host.isMentionIn(serverId, target, text);
+  }
+
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
   privmsg(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("privmsg", v.ctcp)) return;
@@ -91,14 +103,10 @@ export class Chat {
     // The echo of a /notice you sent here takes over the line already shown (echo.ts).
     if (self && this.host.takeEcho(serverId, to, { kind: "notice", text }, tags)) return;
     const logTarget = noticeLogTarget(server, to, from, self);
-    const inDm = !isChannelName(to, chantypes) && showsInSenderDm(server, logTarget, from);
-    const target = isChannelName(to, chantypes) ? to : inDm ? from : STATUS_BUFFER;
-    // In the DM, a notice counts as a line there, as in Chat.line: it can be a Mention,
-    // the DM takes the sender's casing, and the sender is back.
-    if (inDm) {
-      this.host.renameBuffer(serverId, from, from);
-      this.host.spoke(serverId, from);
-    }
+    const inDm = showsInSenderDm(server, logTarget, from);
+    const target = inDm ? from : isChannelName(to, chantypes) ? to : STATUS_BUFFER;
+    // In the DM, a notice counts as a line someone wrote there, as a message does.
+    const isMention = inDm && this.otherWrote(serverId, from, from, text);
     this.host.show(
       serverId,
       target,
@@ -106,7 +114,7 @@ export class Chat {
         from,
         tags,
         isHistory: false,
-        ...(inDm && this.host.isMentionIn(serverId, from, text) ? { isMention: true } : {}),
+        isMention,
         ...this.botFlag(serverId, from, tags, self),
       }),
     );
@@ -133,11 +141,7 @@ export class Chat {
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
     const chantypes = server.chantypes;
     const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
-    // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
-    if (!isSelf && !isChannelName(target, chantypes)) this.host.renameBuffer(serverId, target, target);
-    // Someone who writes is back, so their next "is away" shows again, even with the same text.
-    if (!isSelf) this.host.spoke(serverId, from);
-    const isMention = !isSelf && this.host.isMentionIn(serverId, target, text);
+    const isMention = !isSelf && this.otherWrote(serverId, from, target, text);
 
     // The echo of a line you sent here takes over the line already shown, so it
     // shows once, with the server's text and msgid. Only the first part of a split
