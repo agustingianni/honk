@@ -11,7 +11,7 @@
  *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
-import { makeMessage } from "./buffers.ts";
+import { bufferKey, makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
@@ -68,6 +68,18 @@ export class Chat {
     return !self && (tags.bot || this.host.isBot(serverId, nick)) ? { bot: true } : {};
   }
 
+  /**
+   * Someone else wrote `text` in `target`: a DM opened as "/msg dave" takes the sender's
+   * real casing ("Dave"), the sender is back, so their next "is away" shows again, even
+   * with the same text. True if the line is a Mention.
+   */
+  private otherWrote(serverId: string, from: string, target: string, text: string): boolean {
+    const server = this.host.server(serverId);
+    if (!isChannelName(target, chantypesOf(server))) this.host.renameBuffer(serverId, target, target);
+    this.host.spoke(serverId, from);
+    return this.host.isMentionIn(serverId, target, text);
+  }
+
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
   privmsg(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("privmsg", v.ctcp)) return;
@@ -76,8 +88,9 @@ export class Chat {
   }
 
   /**
-   * A NOTICE. One to a channel shows there; one to you shows in *status, and the Log
-   * keeps it in the DM with the sender. A CTCP reply is not shown here (ctcpQueries.ts). The echo of your
+   * A NOTICE. One to a channel shows there. One to you from a user or service shows
+   * in the DM with the sender when that DM is open, and in *status otherwise; the Log
+   * keeps it in that DM either way (#599). A CTCP reply is not shown here (ctcpQueries.ts). The echo of your
    * own /notice is not shown again: the line /notice showed takes it.
    */
   notice(serverId: string, v: ChatView, tags: LineTags): void {
@@ -89,12 +102,21 @@ export class Chat {
     const { target: to, text } = statusLine(v.target, v.text, self, this.host.statusmsg(serverId), chantypes);
     // The echo of a /notice you sent here takes over the line already shown (echo.ts).
     if (self && this.host.takeEcho(serverId, to, { kind: "notice", text }, tags)) return;
-    const target = isChannelName(to, chantypes) ? to : STATUS_BUFFER;
     const logTarget = noticeLogTarget(server, to, from, self);
+    const inDm = showsInSenderDm(server, logTarget, from);
+    const target = inDm ? from : isChannelName(to, chantypes) ? to : STATUS_BUFFER;
+    // In the DM, a notice counts as a line someone wrote there, as a message does.
+    const isMention = inDm && this.otherWrote(serverId, from, from, text);
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", text, { from, tags, isHistory: false, ...this.botFlag(serverId, from, tags, self) }),
+      makeMessage("notice", text, {
+        from,
+        tags,
+        isHistory: false,
+        isMention,
+        ...this.botFlag(serverId, from, tags, self),
+      }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
     if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text, tags, self });
@@ -119,11 +141,7 @@ export class Chat {
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
     const chantypes = server.chantypes;
     const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
-    // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
-    if (!isSelf && !isChannelName(target, chantypes)) this.host.renameBuffer(serverId, target, target);
-    // Someone who writes is back, so their next "is away" shows again, even with the same text.
-    if (!isSelf) this.host.spoke(serverId, from);
-    const isMention = !isSelf && this.host.isMentionIn(serverId, target, text);
+    const isMention = !isSelf && this.otherWrote(serverId, from, target, text);
 
     // The echo of a line you sent here takes over the line already shown, so it
     // shows once, with the server's text and msgid. Only the first part of a split
@@ -184,9 +202,18 @@ export function isMentionIn(
 }
 
 /**
- * Where the Log files a notice: its channel, or the DM with the other person. The
- * screen shows a notice to you in *status; the Log keeps it in the DM with the
- * sender. A notice from the server itself ("irc.libera.chat") stays out.
+ * True when the notice goes in the DM with its sender (as the Log files it), and that
+ * DM is open. A Buffer of another kind with the sender's name, such as *status for
+ * ZNC's "*status" module, is not that DM.
+ */
+function showsInSenderDm(server: ServerState | undefined, logTarget: string | undefined, from: string): boolean {
+  return logTarget === from && server !== undefined && server.buffers[bufferKey(server, from)]?.kind === "dm";
+}
+
+/**
+ * Where the Log files a notice: its channel, or the DM with the other person. A
+ * notice to you goes in the DM with the sender, even when the screen shows it in
+ * *status. A notice from the server itself ("irc.libera.chat") stays out.
  */
 function noticeLogTarget(server: ServerState | undefined, target: string, from: string, self: boolean): string | undefined {
   if (isChannelName(target, chantypesOf(server)) || self) return target;
