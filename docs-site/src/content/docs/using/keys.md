@@ -37,6 +37,11 @@ description: honk's keys, how to change them, and the Option key on macOS.
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc or Ctrl+C closes the omnibox. A click outside the omnibox closes it too, and does nothing else.
 
+Each buffer keeps the message you are typing in it. Go to another buffer with half
+a message in #rust, and the input there starts empty; back in #rust, your message and
+the cursor are where you left them. The lines you sent, which Up brings back, are one
+list for all buffers. Messages you never sent are kept only while honk runs.
+
 ## The leader key
 
 Ctrl+X is the leader key: press it, let go, then press the second key. Ctrl+X W

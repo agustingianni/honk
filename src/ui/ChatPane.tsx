@@ -13,6 +13,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "../irc/names.ts";
+import { hasBuffer } from "../irc/buffers.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
 import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
@@ -26,6 +27,7 @@ import type { ChatInputRenderable } from "./ChatInput.ts";
 // Registers <chatInput>.
 import "./ChatInput.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
+import { type Draft, Drafts } from "./drafts.ts";
 import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
@@ -95,6 +97,8 @@ interface ChatPaneProps {
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
   nickColumnMemory?: WidthMemory;
+  /** The unsent text of each buffer, kept while the pane is unmounted. Its own store when left out. */
+  drafts?: Drafts;
   /** Which join, part and quit lines show, from the "joinPart" config key. "all" when left out. */
   joinPart?: JoinPartMode;
   /** Whether the nicks and channel names in a message get their colors, from the "colorNamesInText" config key. */
@@ -622,6 +626,7 @@ export function ChatPane({
   onOptionHint,
   nickColumnMax = SETTINGS.nickColumnMax.default,
   nickColumnMemory,
+  drafts,
   joinPart = SETTINGS.joinPart.default,
   colorNamesInText = SETTINGS.colorNamesInText.default,
   jump,
@@ -680,6 +685,17 @@ export function ChatPane({
     putInInput(next, cursor);
   };
   /**
+   * The text you are writing, and its cursor: what the input holds. On a line from the
+   * history that you did not edit, the text you had before Up. While a big paste waits,
+   * the text you had before it.
+   */
+  const unsent = (): Draft => {
+    if (pendingPaste) return { text: pendingPaste.typed, cursor: pendingPaste.typed.length };
+    if (historyIdxRef.current !== -1) return { text: draftRef.current, cursor: draftRef.current.length };
+    const text = inputRef.current?.value ?? inputValue;
+    return { text, cursor: inputCursor(text) };
+  };
+  /**
    * Clears the input and puts what you were typing into the Up/Down history, so Up
    * brings it back. A password never goes in the history. On a line from the history,
    * not edited, the line stays where it is, and the text you had before Up goes in.
@@ -693,9 +709,8 @@ export function ChatPane({
       setPendingPaste(null);
       return true;
     }
-    const current = inputRef.current?.value ?? inputValue;
-    if (current === "") return false;
-    const draft = historyIdxRef.current === -1 ? current : draftRef.current;
+    if ((inputRef.current?.value ?? inputValue) === "") return false;
+    const draft = unsent().text;
     if (draft.trim() && !holdsPassword(draft)) remember(draft);
     historyIdxRef.current = -1;
     draftRef.current = "";
@@ -914,10 +929,44 @@ export function ChatPane({
     chatFeed.current?.toEnd();
   });
 
-  const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
-  // A paste that waits for its answer belongs to the buffer it was pasted in: Enter in
-  // another buffer must not send it there.
-  useEffect(() => setPendingPaste(null), [bufferKey]);
+  const serverId = server?.id ?? "";
+  const bufferName = buffer?.name ?? "";
+  const bufferKey = `${serverId}:${bufferName}`;
+  // The newest unsent(), for the cleanup below: its own closure would read old state.
+  const unsentNow = useRef(unsent);
+  unsentNow.current = unsent;
+  const [ownDrafts] = useState(() => new Drafts());
+  const store = drafts ?? ownDrafts;
+  // Drafts are kept under the folded name, so "bob" becoming "Bob" is the same buffer.
+  const draftName = nameKey(bufferName, casemapping);
+  /** The buffer the input showed last, to tell a rename from a switch. */
+  const shownRef = useRef<{ serverId: string; draftName: string } | null>(null);
+  // Each buffer has its own input text: a switch puts the old buffer's text away and brings
+  // back the new one's, so Enter never sends a line to a buffer you didn't write it for. The
+  // pane unmounting (the settings, the Context view) puts it away too.
+  useLayoutEffect(() => {
+    // The buffer you were in is gone, and you are not in the server's own buffer: it was
+    // renamed or merged, as a DM is when its nick changes. Its text stays in the input. A
+    // closed buffer sends you to the server's buffer, and its text goes with it.
+    const shown = shownRef.current;
+    const renamed =
+      shown?.serverId === serverId &&
+      server !== undefined &&
+      bufferName !== "" &&
+      bufferName !== STATUS_BUFFER &&
+      !hasBuffer(server, shown.draftName);
+    const draft = store.take(serverId, renamed ? shown.draftName : draftName);
+    shownRef.current = { serverId, draftName };
+    historyIdxRef.current = -1;
+    draftRef.current = "";
+    setInputText(draft?.text ?? "", draft?.cursor);
+    return () => {
+      store.put(serverId, draftName, unsentNow.current());
+      // A paste that waits for its answer belongs to the buffer it was pasted in: Enter in
+      // another buffer must not send it there.
+      setPendingPaste(null);
+    };
+  }, [store, serverId, draftName]);
   // The channel list came, or stopped loading, while the list is open: filter again with
   // it. The selected match stays selected.
   useEffect(() => {

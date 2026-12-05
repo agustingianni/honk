@@ -14,6 +14,7 @@ import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
 import { ChatPane, type ChatPaneHandle } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
+import { Drafts } from "./ui/drafts.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { SettingsView } from "./ui/SettingsView.tsx";
 import type { SettingsAccess } from "./clientSettings.ts";
@@ -207,6 +208,11 @@ export function App({
   const jump = hit?.kind === "jump" ? hit : null;
   // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
   const nickColumnMemory = useRef<WidthSeen | null>(null);
+  // The unsent text of each buffer. The settings and the Context view unmount the chat
+  // pane; this keeps the text for when it comes back.
+  const [drafts] = useState(() => new Drafts());
+  // A buffer or server that goes away takes its draft with it.
+  useEffect(() => drafts.prune(snapshot.servers), [drafts, snapshot.servers]);
   /** Ctrl+F and /search: the search mode of the omnibox, over whatever is on screen. */
   const openSearch = useCallback(
     (text: string) => {
@@ -334,6 +340,10 @@ export function App({
     for (const line of settings.reload()) manager.addNoticeHere(line.text, line.kind);
   }, [manager, settings]);
   // Stable handlers, so memoized children (Nicklist, the Omnibox item list) skip work.
+  // The buffer the chat pane shows. The manager switches at once, and the pane only when
+  // React draws the switch, so a key right after a switch can reach the old buffer's input.
+  const shownActive = useRef(snapshot.active);
+  shownActive.current = snapshot.active;
   const submit = useCallback(
     (value: string): "refused" | void => {
       const words = searchCommand(value);
@@ -348,7 +358,9 @@ export function App({
       setHit(null);
       setSettingsOpen(false);
       if (isReloadCommand(value)) return reload();
-      const result = manager.handleInput(value);
+      // Enter on the text of a buffer you just left is refused: the text stays that
+      // buffer's draft and never goes to the buffer you went to.
+      const result = manager.handleInput(value, shownActive.current);
       if (result === "quit") return quit();
       return result;
     },
@@ -752,6 +764,7 @@ export function App({
                 onOptionHint={optionHint}
                 nickColumnMax={nickColumnMax}
                 nickColumnMemory={nickColumnMemory}
+                drafts={drafts}
                 joinPart={joinPart}
                 colorNamesInText={colorNamesInText}
                 jump={jumpShown}
