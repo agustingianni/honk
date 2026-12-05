@@ -674,8 +674,6 @@ export class IrcManager {
   });
   /** Who is typing in each Buffer, and your own typing notices. See typing.ts. */
   private readonly typing: Typing;
-  /** The "sendTyping" of the config: honk sends typing notices only when true. */
-  private sendTyping: boolean = SETTINGS.sendTyping.default;
   /** Your client-only tags, such as typing notices, and the server's answers. See clientTags.ts. */
   private readonly clientTags = new ClientTagSender(
     (serverId, target, tags) => this.liveSession(serverId)?.send("TAGMSG", [target], { tags, lane: "background" }) ?? false,
@@ -725,28 +723,28 @@ export class IrcManager {
    */
   private hidingLine = false;
 
-  /** The top-level "highlights" of the config: words that are a Mention on every server (#362). */
-  private highlights: readonly string[] = [];
-  /** The "countBotUnread" of the config. See countsInUnread. */
-  private countBotUnread: boolean = SETTINGS.countBotUnread.default;
   /**
    * The settings of the config file, as the Core last read them. Only those whose scope
    * is "core" count here: the Client keeps the others (see clientSettings.ts).
    */
   private settings: SettingValues;
+  /**
+   * The same settings with each default filled in, as honk uses them, such as
+   * `inEffect.highlights` (words that are a Mention on every server, #362) or
+   * `inEffect.proxy` (the top-level proxy, for each server without its own, #377).
+   */
+  private inEffect: SettingsInEffect;
 
   /**
    * False for a bot's line with countBotUnread false: it adds nothing to the unread
    * count, though a Mention in it still marks the row (#378).
    */
   private countsInUnread(message: ChatMessage): boolean {
-    return this.countBotUnread || !message.bot;
+    return this.inEffect.countBotUnread || !message.bot;
   }
 
   /** Answers CTCP VERSION, CLIENTINFO, PING and TIME. See ctcpReplies.ts. */
   private readonly ctcpReplies: CtcpReplies;
-  /** "ctcpReplies": false answers none. /reload changes it, and keeps the replies' rate limit. */
-  private answersCtcp: boolean = SETTINGS.ctcpReplies.default;
   /** The CTCP queries of /ctcp and /ping, and the replies to show. See ctcpQueries.ts. */
   private readonly ctcpQueries = new CtcpQueries({
     show: (serverId, text, asked) =>
@@ -821,9 +819,6 @@ export class IrcManager {
   /** The Log that Buffers load their scrollback from. See src/log/scrollback.ts. */
   private readonly log: Log | undefined;
 
-  /** The top-level "proxy" URL of the config, for each server without its own (#377). /reload changes it. */
-  private proxy: string | undefined;
-
   /** Session options that tests set, such as an extra CA, or `rate: false`. */
   private readonly protocol: Partial<SessionOptions>;
 
@@ -875,10 +870,11 @@ export class IrcManager {
     this.startArgs = options.startArgs ?? [];
     this.askForUpdate = options.askForUpdate;
     this.settings = { ...options.settings };
+    this.inEffect = settingsInEffect(this.settings);
     this.typing = new Typing(
       {
         server: (serverId) => this.servers.get(serverId),
-        canSend: (serverId) => this.sendTyping && this.tagGoesThrough(serverId, "typing"),
+        canSend: (serverId) => this.inEffect.sendTyping && this.tagGoesThrough(serverId, "typing"),
         send: (serverId, target, state) =>
           this.clientTags.send(serverId, target, { "+typing": state }, () => this.typing.refused(serverId, target)),
         emit: () => this.emit(),
@@ -895,10 +891,10 @@ export class IrcManager {
       undefined,
       options.channelListStore,
     );
-    this.ctcpReplies = new CtcpReplies({ notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) });
-    // The Core's settings take effect as /reload applies them.
-    const inEffect = settingsInEffect(this.settings);
-    for (const key of SETTING_KEYS) if (SETTINGS[key].scope === "core") this.applySetting(key, inEffect);
+    this.ctcpReplies = new CtcpReplies({
+      notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text),
+      time: () => this.inEffect.ctcpTime,
+    });
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>
@@ -1025,7 +1021,7 @@ export class IrcManager {
   /** Your highlight words on a server: the top-level ones, then the server's own (#362). */
   private highlightsOf(serverId: string): readonly string[] {
     const own = this.servers.get(serverId)?.config.highlights;
-    return own ? [...this.highlights, ...own] : this.highlights;
+    return own ? [...this.inEffect.highlights, ...own] : this.inEffect.highlights;
   }
 
   /**
@@ -1368,7 +1364,7 @@ export class IrcManager {
    * never asks GitHub for the latest release, since that request would go around it (#377).
    */
   proxied(): boolean {
-    if (this.proxy !== undefined) return true;
+    if (this.inEffect.proxy !== undefined) return true;
     return [...this.servers.values(), ...this.closedServers.values()].some((s) => s.config.proxy !== undefined);
   }
 
@@ -1505,7 +1501,7 @@ export class IrcManager {
   private openConnection(serverId: string, server: ServerState): Connection {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
-    const proxy = cfg.proxy ?? this.proxy;
+    const proxy = cfg.proxy ?? this.inEffect.proxy;
     const socks = proxy !== undefined ? socksProxy(proxy, serverId) : undefined;
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
@@ -2212,7 +2208,7 @@ export class IrcManager {
       case "privmsg":
         // A query a bouncer plays back is old: its asker is not waiting any more. One
         // from someone you ignore gets no answer.
-        if (fresh && !this.hidingLine && this.answersCtcp) this.ctcpReplies.privmsg(serverId, v, ev.ctx);
+        if (fresh && !this.hidingLine && this.inEffect.ctcpReplies) this.ctcpReplies.privmsg(serverId, v, ev.ctx);
         // A DCC offer is a CTCP: one a bouncer plays back is old and never one you can
         // accept, and one from someone you ignore for "ctcp" shows nothing.
         if (v.ctcp?.command === "DCC") {
@@ -2365,7 +2361,7 @@ export class IrcManager {
    * your typing notices there with "sendTyping": true. See Typing.typed.
    */
   typed(text: string): void {
-    if (!this.sendTyping || !this.active) return;
+    if (!this.inEffect.sendTyping || !this.active) return;
     const { serverId, buffer } = this.active;
     const kind = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind;
     if ((kind !== "channel" && kind !== "dm") || this.demo.has(serverId) || this.whyNotTalk(serverId, buffer)) return;
@@ -4343,7 +4339,8 @@ export class IrcManager {
     }
     const entries = reloaded.servers;
     const wanted = new Set(entries.map((e) => e.id));
-    this.proxy = reloaded.proxy;
+    // First, so a server that connects below already goes through the new top-level proxy.
+    const core = this.applyCoreSettings(settingsOf(reloaded));
     // The names of the servers, by what /reload did to them, in the order it says them.
     const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
 
@@ -4388,9 +4385,10 @@ export class IrcManager {
       // A channel new in the file is joined now, not at the next login.
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
-    const core = this.applyCoreSettings(settingsOf(reloaded));
-    done.reconnected.push(...core.moved);
-    const applied = SETTING_KEYS.filter((key) => core.applied.includes(key) || client.applied.includes(key));
+    // A new top-level proxy moves each server that uses it, also one the file does not
+    // have (added with /connect).
+    if (core.includes("proxy")) done.reconnected.push(...this.followProxy());
+    const applied = SETTING_KEYS.filter((key) => core.includes(key) || client.applied.includes(key));
     const { later, notes } = client;
 
     const quoted = (keys: SettingKey[]) => andList(keys.map((key) => `"${key}"`));
@@ -4405,36 +4403,8 @@ export class IrcManager {
       lines.push({ text: `${quoted(later)} ${later.length === 1 ? "changes" : "change"} when honk starts again.`, kind: "system" });
     }
     if (lines.length === 0) lines.push({ text: `Nothing changed in ${path}.`, kind: "system" });
+    this.emit();
     return { ok: true, lines };
-  }
-
-  /** Applies a setting whose scope is "core", at the start and at /reload. */
-  private applySetting(key: SettingKey, settings: SettingsInEffect): void {
-    switch (key) {
-      case "highlights":
-        this.highlights = settings.highlights;
-        break;
-      case "countBotUnread":
-        this.countBotUnread = settings.countBotUnread;
-        break;
-      case "sendTyping": {
-        const on = settings.sendTyping;
-        // While it is still on: the channels you type in must not see you typing on.
-        if (!on) this.typing.stopSending();
-        this.sendTyping = on;
-        break;
-      }
-      case "ctcpReplies":
-        this.answersCtcp = settings.ctcpReplies;
-        break;
-      case "ctcpTime":
-        this.ctcpReplies.time = settings.ctcpTime;
-        break;
-      case "proxy":
-        // /reload set it already, before it moved the servers to the new proxy.
-        this.proxy = settings.proxy;
-        break;
-    }
   }
 
   /**
@@ -4453,7 +4423,9 @@ export class IrcManager {
     if (!path) return "honk has no config file to save to.";
     try {
       saveSettingInFile(path, key, value);
-      this.applyCoreSettings({ ...readSettingsFile(path), ...flagValues(this.startArgs) });
+      const applied = this.applyCoreSettings({ ...readSettingsFile(path), ...flagValues(this.startArgs) });
+      if (applied.includes("proxy")) this.followProxy();
+      this.emit();
     } catch (err) {
       if (!isFileProblem(err)) throw err;
       return (err as Error).message;
@@ -4468,21 +4440,19 @@ export class IrcManager {
 
   /**
    * Applies the settings in `values` whose scope is "core" and that changed, such as
-   * "highlights" or "proxy". A new "proxy" connects again each server that uses it.
-   * Returns the changed keys and the servers that connect again:
+   * "highlights" or "proxy", and returns their keys. A server keeps its connection: with
+   * a new "proxy", the caller runs followProxy.
    *
-   *   applyCoreSettings({ ...settings, ctcpTime: "local" }) -> { applied: ["ctcpTime"], moved: [] }
+   *   applyCoreSettings({ ...settings, ctcpTime: "local" }) -> ["ctcpTime"]
    */
-  private applyCoreSettings(values: SettingValues): { applied: SettingKey[]; moved: string[] } {
+  private applyCoreSettings(values: SettingValues): SettingKey[] {
     const applied = changedSettings(this.settings, values).filter((key) => SETTINGS[key].scope === "core");
     const inEffect = settingsInEffect(values);
-    for (const key of applied) this.applySetting(key, inEffect);
+    // While it is still on: the channels you type in must not see you typing on.
+    if (applied.includes("sendTyping") && !inEffect.sendTyping) this.typing.stopSending();
     this.settings = { ...values };
-    // A new top-level proxy moves each server that uses it, also one the file does not
-    // have (added with /connect).
-    const moved = applied.includes("proxy") ? this.followProxy() : [];
-    this.emit();
-    return { applied, moved };
+    this.inEffect = inEffect;
+    return applied;
   }
 
   /**
@@ -4507,13 +4477,13 @@ export class IrcManager {
    */
   previewRoute(serverId: string | undefined): PreviewRoute {
     const config = serverId === undefined ? undefined : this.servers.get(serverId)?.config;
-    return previewRoute(config?.host, config?.proxy ?? this.proxy, config && serverId, config?.images?.preview);
+    return previewRoute(config?.host, config?.proxy ?? this.inEffect.proxy, config && serverId, config?.images?.preview);
   }
 
   /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
   private proxyMoved(serverId: string, config: ServerConfig): boolean {
     const conn = this.conns.get(serverId);
-    return conn !== undefined && conn.proxy !== (config.proxy ?? this.proxy);
+    return conn !== undefined && conn.proxy !== (config.proxy ?? this.inEffect.proxy);
   }
 
   /** The config file owns this server now, after /save or /reload: honk no longer remembers it in state.json. */
