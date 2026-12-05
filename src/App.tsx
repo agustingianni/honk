@@ -8,6 +8,7 @@ import { isSettingsCommand, listCommand, previewCommand, searchCommand } from ".
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
+import { releaseNotesUrl } from "./updateCheck.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
@@ -140,6 +141,15 @@ export function App({
   // The settings screen, in the chat pane's place: /settings, Ctrl+X , or the omnibox.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
+  // The omnibox's "App: What's New in v0.3.0". With no way to open a link (over ssh,
+  // with no "linkCommand"), the link goes in the buffer on screen, to click or copy.
+  const newRelease = snapshot.update?.latest;
+  const openReleaseNotes = useCallback(() => {
+    if (!newRelease) return;
+    const url = releaseNotesUrl(newRelease);
+    if (openLink) openLink(url);
+    else manager.addNoticeHere(`What's new in ${newRelease}: ${url}`);
+  }, [newRelease, openLink, manager]);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const omniboxOpen = omnibox !== null;
   const omniboxCount = useRef(0);
@@ -777,6 +787,8 @@ export function App({
             onOpenSettings={openSettings}
             recentActions={recentActions}
             onActionUsed={actionUsed}
+            newRelease={newRelease}
+            onOpenReleaseNotes={openReleaseNotes}
           />
         )}
 
