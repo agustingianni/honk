@@ -7,7 +7,7 @@
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
 
 import type { Choice } from "../schemaParts.ts";
-import { type Control, SETTING_GROUPS, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { type Control, SETTING_GROUPS, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
 /** The screen's sections, in order, each with its settings in the order of SETTINGS. A section with none is left out. */
@@ -68,11 +68,6 @@ export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1): { value
   return next === value ? undefined : { value: next };
 }
 
-/** `value`, or the default when it is left out. */
-export function valueInEffect(key: SettingKey, value: unknown): unknown {
-  return value ?? SETTINGS[key].default;
-}
-
 /**
  * A value as a row shows it. `value` undefined shows what honk does without the key.
  * The setting's own `show` decides when it has one, else its control:
@@ -82,7 +77,8 @@ export function valueInEffect(key: SettingKey, value: unknown): unknown {
  *   shownValue("nickColumnMax", undefined) -> "16 cells"     (its own show)
  */
 export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext): string {
-  const v = valueInEffect(key, value);
+  // The value is from the config, which readConfig checked, or one of the control's own values.
+  const v: unknown = valueInEffect(key, value as SettingValues[SettingKey]);
   const { show, control } = settingOf(key);
   const own = show?.(v);
   if (own !== undefined) return own;
@@ -94,7 +90,7 @@ export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext
 
 /** The text a field opens with, for a setting you type: the value in effect, as you would type it. */
 export function typedText(key: SettingKey, value: unknown): string {
-  value = valueInEffect(key, value);
+  value = valueInEffect(key, value as SettingValues[SettingKey]);
   if (value === undefined) return "";
   if (value === false) return "false";
   const control = controlOf(key);

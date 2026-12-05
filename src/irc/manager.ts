@@ -2,7 +2,7 @@ import { defaultNick, flaggedSettings, type LoadedConfig, readReloadable, sameHo
 import { existsSync } from "node:fs";
 import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { ConfigError } from "../configValues.ts";
-import { changedSettings, SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { changedSettings, SETTING_KEYS, SETTINGS, settingsInEffect, type SettingsInEffect, type SettingKey, type SettingValues } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
@@ -890,7 +890,8 @@ export class IrcManager {
     );
     this.ctcpReplies = new CtcpReplies({ notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) });
     // The Core's settings take effect as /reload applies them.
-    for (const key of SETTING_KEYS) if (SETTINGS[key].scope === "core") this.applySetting(key, this.settings);
+    const inEffect = settingsInEffect(this.settings);
+    for (const key of SETTING_KEYS) if (SETTINGS[key].scope === "core") this.applySetting(key, inEffect);
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>
@@ -4372,26 +4373,26 @@ export class IrcManager {
   }
 
   /** Applies a setting whose scope is "core", at the start and at /reload. */
-  private applySetting(key: SettingKey, settings: SettingValues): void {
+  private applySetting(key: SettingKey, settings: SettingsInEffect): void {
     switch (key) {
       case "highlights":
-        this.highlights = settings.highlights ?? [];
+        this.highlights = settings.highlights;
         break;
       case "countBotUnread":
-        this.countBotUnread = settings.countBotUnread ?? SETTINGS.countBotUnread.default;
+        this.countBotUnread = settings.countBotUnread;
         break;
       case "sendTyping": {
-        const on = settings.sendTyping ?? SETTINGS.sendTyping.default;
+        const on = settings.sendTyping;
         // While it is still on: the channels you type in must not see you typing on.
         if (!on) this.typing.stopSending();
         this.sendTyping = on;
         break;
       }
       case "ctcpReplies":
-        this.answersCtcp = settings.ctcpReplies ?? SETTINGS.ctcpReplies.default;
+        this.answersCtcp = settings.ctcpReplies;
         break;
       case "ctcpTime":
-        this.ctcpReplies.time = settings.ctcpTime ?? SETTINGS.ctcpTime.default;
+        this.ctcpReplies.time = settings.ctcpTime;
         break;
       case "proxy":
         // /reload set it already, before it moved the servers to the new proxy.
@@ -4409,7 +4410,8 @@ export class IrcManager {
     const next = settingsOf(reloaded);
     const changed = changedSettings(this.settings, next);
     const scoped = (scope: string) => changed.filter((key) => SETTINGS[key].scope === scope);
-    for (const key of scoped("core")) this.applySetting(key, next);
+    const inEffect = settingsInEffect(next);
+    for (const key of scoped("core")) this.applySetting(key, inEffect);
     // A new top-level proxy moves each server that uses it, also one the file does not
     // have (added with /connect).
     const moved = changed.includes("proxy") ? this.followProxy() : [];

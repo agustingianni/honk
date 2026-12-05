@@ -6,7 +6,7 @@ import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { configNotice, defaultConfigPath, loadConfig, settingsOf, type LoadedConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
-import { appDisplay, SETTINGS, type SettingKey } from "./settings.ts";
+import { appDisplay, settingsInEffect, type SettingKey } from "./settings.ts";
 import { liveSettings, type LiveSettings, reloadLiveSettings } from "./clientSettings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
@@ -149,6 +149,7 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
 
 if (!g.__ircHot) {
   const config = loadConfigOrExit();
+  const inEffect = settingsInEffect(config);
   const demo = args.includes("--demo");
   // The Log of your chats on disk. Not for the demo. See src/log/log.ts.
   const opened: ReturnType<typeof openLog> = demo
@@ -281,7 +282,7 @@ if (!g.__ircHot) {
   const tmuxInfo = () => (tmuxAnswer === undefined ? (tmuxAnswer = readTmuxInfo()) : tmuxAnswer);
   // Inside tmux and zellij, OpenTUI can't see the terminal and would send no
   // notifications, so honk picks the sequence. See src/notifyProtocol.ts.
-  const notifications = parseNotificationSetting(config.notifications ?? SETTINGS.notifications.default);
+  const notifications = parseNotificationSetting(inEffect.notifications);
   if (notifications.warning) warnings.push(notifications.warning);
   const protocol = notifications.enabled
     ? chooseNotificationProtocol(process.env, notifications.protocol, tmuxInfo)
@@ -324,13 +325,13 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  startBell(renderer, manager, () => g.__ircHot?.live.bell ?? false);
+  startBell(renderer, manager, () => g.__ircHot?.live.bell ?? inEffect.bell);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
-  startTerminalTitle(renderer, manager, config.title ?? SETTINGS.title.default);
+  startTerminalTitle(renderer, manager, inEffect.title);
   // The same mentions as a program status, which Rex shows on the tab. See src/programStatus.ts.
-  if (config.programStatus ?? SETTINGS.programStatus.default) startProgramStatus(renderer, manager);
+  if (inEffect.programStatus) startProgramStatus(renderer, manager);
 
   // Every quit ends here: /quit and Ctrl+C destroy the renderer, and on SIGTERM or
   // SIGHUP (kill, a closed terminal, a dropped SSH session) OpenTUI catches the

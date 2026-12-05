@@ -4,7 +4,7 @@
 //   "joinPart": "smart" in the file, then /reload -> the channel hides old joins at once
 
 import type { LoadedConfig } from "./config.ts";
-import { DISPLAY_KEYS, SETTINGS, type SettingKey } from "./settings.ts";
+import { DISPLAY_KEYS, settingsInEffect, type SettingKey } from "./settings.ts";
 import type { AppDisplay } from "./types.ts";
 import { wantsAscii } from "./ui/glyphs.ts";
 import { selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
@@ -37,13 +37,14 @@ export const LIVE_FIELD: Partial<Record<SettingKey, keyof LiveSettings>> = {
 
 /** The settings of `config`, as the client uses them. `env` decides "ascii" when the config leaves it out. */
 export function liveSettings(config: LoadedConfig, env: Record<string, string | undefined>): LiveSettings {
+  const inEffect = settingsInEffect(config);
   return {
     display: config.display,
     timeFormat: selectTimeFormat(config.timestamps).format,
     ascii: wantsAscii(config.ascii, env),
     linkCommand: config.linkCommand,
-    mouse: config.mouse ?? SETTINGS.mouse.default,
-    bell: config.bell ?? SETTINGS.bell.default,
+    mouse: inEffect.mouse,
+    bell: inEffect.bell,
     theme: config.theme,
   };
 }
