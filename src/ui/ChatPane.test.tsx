@@ -10,9 +10,11 @@ import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLin
 import { nickColor, theme } from "../theme.ts";
 import { ChatPane, type ChatPaneHandle, rowId } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
+import { Drafts } from "./drafts.ts";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
 import { describeEnd } from "../irc/replies.ts";
+import { STATUS_BUFFER } from "../irc/names.ts";
 import { storedMessages } from "../log/scrollback.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
@@ -1588,6 +1590,23 @@ describe("asking before a big paste", () => {
     }
   });
 
+  test("a paste that waits is dropped on a switch, and the text typed before it stays with its buffer", async () => {
+    const pane = await pastePane();
+    try {
+      await act(async () => pane.mockInput.typeText("before "));
+      await pane.paste(lines(20).join("\n"));
+      expect((await pane.dialog())[0]).toBe("Paste 20 lines to #honk?");
+      await pane.update({ buffer: { name: "#go" } });
+      expect(await pane.dialog()).toEqual([]);
+      await pane.press("RETURN");
+      expect(pane.sent).toEqual([]);
+      await pane.update({ buffer: { name: "#honk" } });
+      expect(await pane.bar()).toContain(`${glyphs.prompt} before`);
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("Esc gives back the text you had typed before the paste", async () => {
     const pane = await pastePane();
     try {
@@ -2650,6 +2669,126 @@ describe("a long line in the input", () => {
       // "alexanderthegreat" does not fit on the first row, so it and the hint go to the second.
       await pane.type("/invite alexanderthegreat ");
       expect(pane.rows()).toEqual(["/invite", "alexanderthegreat [#ch…"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+});
+
+describe("each buffer keeps its own unsent text", () => {
+  /** A focused pane in `name`, with `type`, `press`, `show`, and `input` for what a buffer's input shows. */
+  async function draftPane(props: Partial<PaneProps> = {}, name = "#honk") {
+    const pane = await statefulPane({ name }, { inputFocused: true, ...props }, 24);
+    const type = async (text: string) => {
+      await act(async () => pane.mockInput.typeText(text));
+      await pane.screen();
+    };
+    const press = async (key: KeyInput) => {
+      await act(async () => pane.mockInput.pressKey(key));
+      await pane.screen();
+    };
+    /** Switches the pane to the buffer `name`, as App does, with `server` as the new snapshot has it. */
+    const show = async (name: string, server?: ServerState) => {
+      await pane.update(server ? { buffer: { name }, server } : { buffer: { name } });
+      await pane.screen();
+    };
+    /** What the input of `name` shows after its prompt: the text, or the empty input's hint. */
+    const input = async (name: string) => {
+      const row = (await pane.screen()).find((r) => r.includes(`${name} ${glyphs.prompt}`))!;
+      return row.split(glyphs.prompt).at(-1)!.trim();
+    };
+    return { ...pane, type, press, show, input };
+  }
+
+  test("a line typed in #honk stays there: #go starts empty, Enter in #go sends nothing, and #honk gets it back", async () => {
+    const sent: string[] = [];
+    const typed: string[] = [];
+    const pane = await draftPane({ onSubmit: (text) => void sent.push(text), onTyped: (text) => void typed.push(text) });
+    try {
+      await pane.type("half a thought");
+      await pane.show("#go");
+      expect(await pane.input("#go")).toBe("Message or /help...");
+      await pane.press("RETURN");
+      expect(sent).toEqual([]);
+      await pane.type("for go");
+      typed.length = 0;
+      await pane.show("#honk");
+      expect(await pane.input("#honk")).toBe("half a thought");
+      // Text that comes back is not typing: no typing notice goes out for it.
+      expect(typed).toEqual([]);
+      await pane.press("RETURN");
+      expect(sent).toEqual(["half a thought"]);
+      await pane.show("#go");
+      expect(await pane.input("#go")).toBe("for go");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the cursor comes back where it was", async () => {
+    const pane = await draftPane();
+    try {
+      await pane.type("abcd");
+      await pane.press("ARROW_LEFT");
+      await pane.press("ARROW_LEFT");
+      await pane.show("#go");
+      await pane.show("#honk");
+      await pane.type("X");
+      expect(await pane.input("#honk")).toBe("abXcd");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("on a line from the history, the buffer keeps the text you had before Up", async () => {
+    const pane = await draftPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("my draft");
+      await pane.press("ARROW_UP");
+      expect(await pane.input("#honk")).toBe("earlier");
+      await pane.show("#go");
+      await pane.show("#honk");
+      expect(await pane.input("#honk")).toBe("my draft");
+      await pane.press("ARROW_UP");
+      expect(await pane.input("#honk")).toBe("earlier");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the text comes back after the pane unmounts and mounts again, as around the settings", async () => {
+    const pane = await draftPane({ drafts: new Drafts() });
+    try {
+      await pane.type("still here");
+      await pane.update({ shown: false });
+      await pane.update({ shown: true });
+      expect(await pane.input("#honk")).toBe("still here");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a buffer renamed while you type keeps the text: a DM whose nick changes, or only its case", async () => {
+    const pane = await draftPane({ server: testServer("test", [buffer("bob")]) }, "bob");
+    try {
+      await pane.type("hey, about the deploy");
+      await pane.show("Bob", testServer("test", [buffer("Bob")]));
+      expect(await pane.input("Bob")).toBe("hey, about the deploy");
+      await pane.show("bobby", testServer("test", [buffer("bobby")]));
+      expect(await pane.input("bobby")).toBe("hey, about the deploy");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a buffer closed while you type does not hand its text to the server's buffer", async () => {
+    const pane = await draftPane({ server: testServer("test", [buffer("#honk"), buffer(STATUS_BUFFER)]) });
+    try {
+      await pane.type("unsent");
+      await pane.show(STATUS_BUFFER, testServer("test", [buffer(STATUS_BUFFER)]));
+      expect(await pane.input(STATUS_BUFFER)).toBe("Message or /help...");
     } finally {
       pane.destroy();
     }

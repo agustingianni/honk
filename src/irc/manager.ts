@@ -4853,8 +4853,14 @@ export class IrcManager {
    * Runs a line typed in the input: a slash command, or text for the active buffer.
    * "refused": honk sent nothing and said why at once, so the input keeps the line (#420).
    * Text in *status counts too: its note says to join a channel first.
+   *
+   * `typedIn`: the buffer the input showed. When the active buffer is another one, a switch
+   * the screen has not drawn yet, honk runs nothing: the line was written for `typedIn`.
    */
-  handleInput(raw: string): "quit" | "refused" | void {
+  handleInput(raw: string, typedIn?: ActiveBuffer | null): "quit" | "refused" | void {
+    if (typedIn !== undefined && (typedIn?.serverId !== this.active?.serverId || typedIn?.buffer !== this.active?.buffer)) {
+      return "refused";
+    }
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 

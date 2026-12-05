@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { STATUS_BUFFER } from "./names.ts";
 
 /**
  * A line honk refuses at once, with an error and nothing sent, comes back from
@@ -64,4 +65,20 @@ test("/me in a channel you were kicked from is refused, as text there is", async
   await until(() => server().buffers["#rust"]?.kicked === true);
   expect(m.handleInput("hello")).toBe("refused");
   expect(m.handleInput("/me waves")).toBe("refused");
+});
+
+test("a line typed in a buffer that is no longer the active one is refused, and nothing is sent or run", async () => {
+  await inRust();
+  // A key switched to *status, and the screen still shows #rust and its text.
+  m.setActive("alpha", STATUS_BUFFER);
+  const rust = { serverId: "alpha", buffer: "#rust" };
+  expect(m.handleInput("for rust", rust)).toBe("refused");
+  expect(m.handleInput("/part", rust)).toBe("refused");
+  // Back in #rust, the same line goes to #rust.
+  m.setActive("alpha", "#rust");
+  const sent = irc.waitFor((l) => l.command === "PRIVMSG" && l.params[1] === "for rust");
+  expect(m.handleInput("for rust", rust)).toBeUndefined();
+  expect((await sent).params[0]).toBe("#rust");
+  expect(irc.received.some((l) => l.command === "PART")).toBe(false);
+  expect(server().buffers["#rust"]).toBeDefined();
 });

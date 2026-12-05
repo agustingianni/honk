@@ -101,6 +101,8 @@ test("Enter on a channel you are in goes to its Buffer, with no second JOIN", as
   manager.handleInput("/join #python");
   await until(() => manager.getSnapshot().active?.buffer === "#python");
   manager.setActive("alpha", "*status");
+  // Each buffer has its own input: type once the screen shows *status.
+  await p.screenUntil((x) => x.includes("alpha/*status"));
   const joins = () => irc.received.filter((l) => l.command === "JOIN").length;
   expect(joins()).toBe(1);
   await act(async () => p.mockInput.typeText("/list python"));
