@@ -315,6 +315,10 @@ export function App({
     const timer = setTimeout(() => setQuitPending(false), QUIT_PRESS_MS);
     return () => clearTimeout(timer);
   }, [quitPending]);
+  // A copy shows its own notice, and a Ctrl+C after it asks again.
+  useEffect(() => {
+    if (copied) setQuitPending(false);
+  }, [copied]);
 
   // index.tsx disconnects and exits once the renderer has closed: see its "destroy" listener.
   const quit = useCallback(() => renderer.destroy(), [renderer]);
@@ -463,17 +467,22 @@ export function App({
 
   useKeys((key) => {
     if (key.ctrl && key.name === "c") {
+      // Right after the leader, Ctrl+C does its own job, and the leader stops waiting.
+      if (cameAfterLeader(key)) stopLeader();
       // With the omnibox open, Ctrl+C closes it, as in fzf: people press it to cancel,
       // and quitting would drop every server. The image preview closes on any key itself.
       if (previewOpen) return false;
       if (omniboxOpen) setOmnibox(null);
       // With text in the input, Ctrl+C clears it, and Up brings the text back. With
-      // none, it asks for a second press: one stray Ctrl+C must not drop every server.
-      else if (chatPane.current?.putAway()) return true;
-      else if (quitPending) quit();
+      // none, it asks for a second press in a row: one stray Ctrl+C must not drop
+      // every server. With no servers there is nothing to drop, and no status bar.
+      else if (chatPane.current?.putAway()) setQuitPending(false);
+      else if (quitPending || snapshot.servers.length === 0) quit();
       else setQuitPending(true);
       return true;
     }
+    // Any other key in between: the next Ctrl+C asks again.
+    if (quitPending) setQuitPending(false);
     // The image preview takes every other key: any key closes it.
     if (previewOpen) return false;
     const afterLeader = cameAfterLeader(key);
