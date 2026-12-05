@@ -11,7 +11,7 @@
  *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
-import { makeMessage } from "./buffers.ts";
+import { hasBuffer, makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
@@ -76,8 +76,9 @@ export class Chat {
   }
 
   /**
-   * A NOTICE. One to a channel shows there; one to you shows in *status, and the Log
-   * keeps it in the DM with the sender. A CTCP reply is not shown here (ctcpQueries.ts). The echo of your
+   * A NOTICE. One to a channel shows there. One to you from a user or service shows
+   * in the DM with the sender when that DM is open, and in *status otherwise; the Log
+   * keeps it in that DM either way (#599). A CTCP reply is not shown here (ctcpQueries.ts). The echo of your
    * own /notice is not shown again: the line /notice showed takes it.
    */
   notice(serverId: string, v: ChatView, tags: LineTags): void {
@@ -89,8 +90,8 @@ export class Chat {
     const { target: to, text } = statusLine(v.target, v.text, self, this.host.statusmsg(serverId), chantypes);
     // The echo of a /notice you sent here takes over the line already shown (echo.ts).
     if (self && this.host.takeEcho(serverId, to, { kind: "notice", text }, tags)) return;
-    const target = isChannelName(to, chantypes) ? to : STATUS_BUFFER;
     const logTarget = noticeLogTarget(server, to, from, self);
+    const target = isChannelName(to, chantypes) ? to : showsInSenderDm(server, logTarget, from) ? from : STATUS_BUFFER;
     this.host.show(
       serverId,
       target,
@@ -183,10 +184,15 @@ export function isMentionIn(
   );
 }
 
+/** True when the notice goes in the DM with its sender (as the Log files it), and that DM is open. */
+function showsInSenderDm(server: ServerState | undefined, logTarget: string | undefined, from: string): boolean {
+  return logTarget === from && server !== undefined && hasBuffer(server, from);
+}
+
 /**
- * Where the Log files a notice: its channel, or the DM with the other person. The
- * screen shows a notice to you in *status; the Log keeps it in the DM with the
- * sender. A notice from the server itself ("irc.libera.chat") stays out.
+ * Where the Log files a notice: its channel, or the DM with the other person. A
+ * notice to you goes in the DM with the sender, even when the screen shows it in
+ * *status. A notice from the server itself ("irc.libera.chat") stays out.
  */
 function noticeLogTarget(server: ServerState | undefined, target: string, from: string, self: boolean): string | undefined {
   if (isChannelName(target, chantypesOf(server)) || self) return target;
