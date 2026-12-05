@@ -4,7 +4,7 @@
  * lets the tag through (CLIENTTAGDENY).
  */
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
@@ -70,15 +70,20 @@ test('with "sendTyping": true, typing sends an active notice', async () => {
 });
 
 test('turning "sendTyping" off sends done for the message you are typing', async () => {
-  const configPath = join(mkdtempSync(join(tmpdir(), "honk-typing-")), "config.json");
-  writeFileSync(configPath, JSON.stringify({ servers: [], sendTyping: true }));
-  await start(undefined, { configPath, settings: { sendTyping: true } });
-  m.setActive("fake", "#honk");
-  m.typed("hel");
-  await irc.waitFor((l) => l.command === "TAGMSG");
-  expect(m.saveCoreSetting("sendTyping", false)).toBeUndefined();
-  await until(() => tagmsgs().length === 2);
-  expect(tagmsgs()).toEqual(["@+typing=active TAGMSG #honk", "@+typing=done TAGMSG #honk"]);
+  const dir = mkdtempSync(join(tmpdir(), "honk-typing-"));
+  try {
+    const configPath = join(dir, "config.json");
+    writeFileSync(configPath, JSON.stringify({ servers: [], sendTyping: true }));
+    await start(undefined, { configPath, settings: { sendTyping: true } });
+    m.setActive("fake", "#honk");
+    m.typed("hel");
+    await irc.waitFor((l) => l.command === "TAGMSG");
+    expect(m.saveCoreSetting("sendTyping", false)).toBeUndefined();
+    await until(() => tagmsgs().length === 2);
+    expect(tagmsgs()).toEqual(["@+typing=active TAGMSG #honk", "@+typing=done TAGMSG #honk"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("without the key, honk sends no typing notices", async () => {

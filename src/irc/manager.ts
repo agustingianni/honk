@@ -4401,6 +4401,7 @@ export class IrcManager {
       lines.push({ text: `${quoted(later)} ${later.length === 1 ? "changes" : "change"} when honk starts again.`, kind: "system" });
     }
     if (lines.length === 0) lines.push({ text: `Nothing changed in ${path}.`, kind: "system" });
+    this.emit();
     return { ok: true, lines };
   }
 
