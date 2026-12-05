@@ -6,7 +6,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { UpdateNotice } from "./types.ts";
+import type { UpdateAnswer, UpdateNotice } from "./types.ts";
 import {
   compareVersions,
   defaultReceiptPath,
@@ -29,7 +29,7 @@ interface UpdateCache {
   latest: string;
 }
 
-export interface UpdateCheckOptions {
+export interface CheckOptions {
   /** The running version, such as "v0.2.0". */
   version: string;
   cachePath: string;
@@ -41,6 +41,9 @@ export interface UpdateCheckOptions {
   upgradeable: () => boolean;
   /** The command to suggest when upgradeable is false, from HONK_UPGRADE_HINT. */
   upgradeHint: string | undefined;
+}
+
+export interface UpdateCheckOptions extends CheckOptions {
   /** Gets the notice for the status bar, and the lines for *status. */
   notify: (update: UpdateNotice, lines: string[]) => void;
 }
@@ -51,16 +54,20 @@ export function defaultCachePath(env: NodeJS.ProcessEnv = process.env): string {
   return join(cacheHome, "honk", "update-check.json");
 }
 
-/** The reason not to check, or undefined to check. */
+/**
+ * The reason not to check, or undefined to check. `proxied`: the config sets a proxy.
+ * `asked` is for the check you ask for with /update: HONK_NO_UPDATE_CHECK and CI turn
+ * off only the check honk starts by itself.
+ */
 export function updateCheckDisabled(
   env: NodeJS.ProcessEnv,
   version: string,
   args: string[],
-  proxied = false,
+  { proxied = false, asked = false }: { proxied?: boolean; asked?: boolean } = {},
 ): string | undefined {
   if (version === "dev") return "not a release build";
-  if (env.HONK_NO_UPDATE_CHECK) return "HONK_NO_UPDATE_CHECK is set";
-  if (env.CI) return "CI is set";
+  if (!asked && env.HONK_NO_UPDATE_CHECK) return "HONK_NO_UPDATE_CHECK is set";
+  if (!asked && env.CI) return "CI is set";
   if (args.includes("--demo")) return "the offline demo sends nothing over the network";
   if (proxied) return "a proxy is set, and the check would not go through it";
   return undefined;
@@ -128,19 +135,57 @@ export async function checkForUpdate(o: UpdateCheckOptions): Promise<void> {
 
   if (latest === undefined) {
     try {
-      latest = await latestRelease(o.githubUrl, AbortSignal.timeout(o.timeoutMs));
-      writeCache(o.cachePath, { checkedAt: o.now(), latest });
+      latest = await askGitHub(o);
     } catch {
       latest = cache?.latest;
     }
   }
+  if (latest === undefined) return;
+  const answer = answerFor(o, latest);
+  if (answer.kind === "newer") o.notify(answer.update, answer.lines);
+}
 
+/**
+ * The check you ask for with /update: it asks GitHub even when the cache is fresh,
+ * and always answers, also when there is nothing new or GitHub did not answer.
+ *
+ *   newer   -> the notice lines, as the check at the start shows them
+ *   current -> "honk v0.3.0 is the latest release."
+ *   failed  -> "Could not check for updates: could not find the latest release (...)"
+ */
+export async function checkForUpdateNow(o: CheckOptions): Promise<UpdateAnswer> {
+  let latest: string;
+  try {
+    latest = await askGitHub(o);
+  } catch (err) {
+    return { kind: "failed", text: `Could not check for updates: ${(err as Error).message}` };
+  }
+  return answerFor(o, latest);
+}
+
+/** The latest release tag from GitHub, saved in the cache. Throws when GitHub does not answer. */
+async function askGitHub(o: CheckOptions): Promise<string> {
+  const latest = await latestRelease(o.githubUrl, AbortSignal.timeout(o.timeoutMs));
+  writeCache(o.cachePath, { checkedAt: o.now(), latest });
+  return latest;
+}
+
+function answerFor(o: CheckOptions, latest: string): UpdateAnswer {
   // compareVersions gives NaN for a tag it cannot read, and NaN > 0 is false,
   // so an odd tag never shows a notice.
-  if (latest !== undefined && compareVersions(latest, o.version) > 0) {
+  if (compareVersions(latest, o.version) > 0) {
     const upgradeable = o.upgradeable();
-    o.notify({ latest, upgradeable }, noticeLines(o.version, latest, upgradeable, o.upgradeHint));
+    return {
+      kind: "newer",
+      update: { latest, upgradeable },
+      lines: noticeLines(o.version, latest, upgradeable, o.upgradeHint),
+    };
   }
+  const text =
+    latest === o.version
+      ? `honk ${o.version} is the latest release.`
+      : `You have honk ${o.version}. The latest release is ${latest}.`;
+  return { kind: "current", text };
 }
 
 /** True when the install receipt names this binary, the same test `honk upgrade` makes. */
@@ -152,15 +197,10 @@ function installedByScript(): boolean {
   }
 }
 
-/**
- * Starts the check in the background for this binary. It never blocks or throws. `args`
- * is the command line the client reads (runArgs in cli.ts), not process.argv.
- * `proxied`: the config sets a proxy, so honk asks GitHub nothing (#377).
- */
-export function startUpdateCheck(args: string[], notify: UpdateCheckOptions["notify"], proxied: boolean): void {
-  if (updateCheckDisabled(process.env, VERSION, args, proxied)) return;
+/** The options of the real check, for this binary. */
+function checkOptions(): CheckOptions {
   const hint = upgradeHint();
-  void checkForUpdate({
+  return {
     version: VERSION,
     cachePath: defaultCachePath(),
     githubUrl: "https://github.com",
@@ -169,6 +209,22 @@ export function startUpdateCheck(args: string[], notify: UpdateCheckOptions["not
     // With a hint, honk upgrade refuses, so the notice must not suggest it.
     upgradeable: () => hint === undefined && installedByScript(),
     upgradeHint: hint,
-    notify,
-  });
+  };
+}
+
+/**
+ * Starts the check in the background for this binary. It never blocks or throws. `args`
+ * is the command line the client reads (runArgs in cli.ts), not process.argv.
+ * `proxied`: the config sets a proxy, so honk asks GitHub nothing (#377).
+ */
+export function startUpdateCheck(args: string[], notify: UpdateCheckOptions["notify"], proxied: boolean): void {
+  if (updateCheckDisabled(process.env, VERSION, args, { proxied })) return;
+  void checkForUpdate({ ...checkOptions(), notify });
+}
+
+/** /update for this binary: checkForUpdateNow, or why this honk does not check. It never throws. */
+export async function askForUpdate(args: string[], proxied: boolean): Promise<UpdateAnswer> {
+  const reason = updateCheckDisabled(process.env, VERSION, args, { proxied, asked: true });
+  if (reason) return { kind: "failed", text: `honk does not check for updates here: ${reason}.` };
+  return checkForUpdateNow(checkOptions());
 }

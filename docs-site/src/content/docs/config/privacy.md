@@ -105,6 +105,6 @@ name, and the daily update check.
 | User name  | `username` from your config, or your nick; some servers show it as `nick!username@host` | `username` on each server |
 | Address    | the server sees your IP address, and so does everyone in your channels unless the network hides it | a proxy or Tor (see [Proxy and Tor](/honk/docs/guides/proxy-and-tor/)), or a cloak or `+x` mode from the network, set in `onConnect` (see [Nicks and login](/honk/docs/config/nicks-and-login/#commands-after-connecting)) |
 | Quitting   | the quit reason `Leaving`, when you quit or close a server | `/disconnect <reason>` sends your own text |
-| Updates    | GitHub sees your IP address and that you run honk, at most once a day; never with a `proxy` set | `HONK_NO_UPDATE_CHECK=1` in the environment |
+| Updates    | GitHub sees your IP address and that you run honk, at most once a day and when you type `/update`; never with a `proxy` set | `HONK_NO_UPDATE_CHECK=1` in the environment |
 | Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address, or the proxy's with a `proxy` set | `"images": { "preview": "off" }`, at the top level or on one server |
 | Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `linkCommand`: another command, or `false` |

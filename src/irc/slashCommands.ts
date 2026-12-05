@@ -140,6 +140,8 @@ export interface CommandHost {
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
   /** /reload: makes the servers match the config file again. The lines to show. See IrcManager.reloadConfig. */
   reloadConfig(): { text: string; kind: MessageKind }[];
+  /** /update: asks GitHub for the latest release. The lines to show. See IrcManager.checkForUpdate. */
+  checkForUpdate(): Promise<{ text: string; kind: MessageKind }[]>;
   /** /ignore and /unignore: the server's new ignore list, saved if honk can. The lines to show. See IrcManager.setIgnoreList. */
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[];
   /** The key honk knows for a channel it is not in: from a kick, or an irc:// link. See IrcManager.useKeys. */
@@ -499,6 +501,21 @@ export class Commands {
 
       case "reload": {
         for (const line of this.host.reloadConfig()) reply(line.text, line.kind);
+        return;
+      }
+
+      case "update": {
+        // It asks GitHub even with HONK_NO_UPDATE_CHECK set, so only a line you type may run it.
+        if (unattended) return refuse("/update runs only when you type it, not from onConnect.");
+        // GitHub answers within a few seconds. The buffer you typed it in may be closed
+        // by then, so the answer goes to the buffer on screen then.
+        const late = (text: string, kind: MessageKind) => this.replyTo(undefined, text, kind, false);
+        this.host.checkForUpdate().then(
+          (lines) => {
+            for (const line of lines) late(line.text, line.kind);
+          },
+          (err: unknown) => late(`Could not check for updates: ${(err as Error).message}`, "error"),
+        );
         return;
       }
 

@@ -38,7 +38,7 @@ import {
   withServerEntries,
 } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
-import { startUpdateCheck } from "./updateCheck.ts";
+import { askForUpdate, startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
@@ -191,6 +191,7 @@ if (!g.__ircHot) {
     startArgs: args,
     settings: settingsOf(config),
     onReload: (reloaded, changed) => applyReload(g.__ircHot!, reloaded, changed),
+    askForUpdate: (proxied) => askForUpdate(args, proxied),
     ...(demo
       ? {}
       : {
@@ -285,8 +286,7 @@ if (!g.__ircHot) {
   for (const warning of warnings) manager.addAppNotice(warning);
 
   // In the background, at most once a day, and never with a proxy. See src/updateCheck.ts.
-  const proxied = config.proxy !== undefined || config.servers.some((s) => s.proxy !== undefined);
-  startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines), proxied);
+  startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines), manager.proxied());
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,

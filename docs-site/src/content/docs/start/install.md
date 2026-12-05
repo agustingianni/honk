@@ -104,6 +104,17 @@ reads the tag: nothing is downloaded until you run `honk upgrade`. To turn the
 check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set, in
 `--demo`, and when the config sets a [proxy](/honk/docs/guides/proxy-and-tor/).
 
+To check now, type `/update`, or pick `App: Check for Updates` in the omnibox
+(Ctrl+K, then `>`). It asks GitHub at once, and answers in the buffer on screen,
+also when you have the latest release:
+
+```
+honk v0.3.0 is the latest release.
+```
+
+`HONK_NO_UPDATE_CHECK` and `CI` do not stop a check you ask for. A proxy in the
+config and `--demo` still do.
+
 `HONK_UPGRADE_HINT` names the command that upgrades a copy that `honk upgrade`
 must not replace. Then `honk upgrade` refuses and names that command, and so
 does the notice. The Docker image sets it, and has the update check off, so
