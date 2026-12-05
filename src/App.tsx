@@ -315,7 +315,8 @@ export function App({
     const timer = setTimeout(() => setQuitPending(false), QUIT_PRESS_MS);
     return () => clearTimeout(timer);
   }, [quitPending]);
-  // A copy shows its own notice, and a Ctrl+C after it asks again.
+  // A copy shows its own notice, and a Ctrl+C after it asks again. StatusBar puts
+  // the quit notice first, so without this the copy notice would not show.
   useEffect(() => {
     if (copied) setQuitPending(false);
   }, [copied]);
@@ -466,9 +467,10 @@ export function App({
   useEffect(() => stopLeader, []);
 
   useKeys((key) => {
+    // The key right after the leader ends the wait, whatever the key does.
+    const afterLeader = cameAfterLeader(key);
+    if (afterLeader) stopLeader();
     if (key.ctrl && key.name === "c") {
-      // Right after the leader, Ctrl+C does its own job, and the leader stops waiting.
-      if (cameAfterLeader(key)) stopLeader();
       // With the omnibox open, Ctrl+C closes it, as in fzf: people press it to cancel,
       // and quitting would drop every server. The image preview closes on any key itself.
       if (previewOpen) return false;
@@ -476,6 +478,7 @@ export function App({
       // With text in the input, Ctrl+C clears it, and Up brings the text back. With
       // none, it asks for a second press in a row: one stray Ctrl+C must not drop
       // every server. With no servers there is nothing to drop, and no status bar.
+      // A paste puts text in with no key press, so the hint ends here too.
       else if (chatPane.current?.putAway()) setQuitPending(false);
       else if (quitPending || snapshot.servers.length === 0) quit();
       else setQuitPending(true);
@@ -485,8 +488,6 @@ export function App({
     if (quitPending) setQuitPending(false);
     // The image preview takes every other key: any key closes it.
     if (previewOpen) return false;
-    const afterLeader = cameAfterLeader(key);
-    if (afterLeader) stopLeader();
     // Right after the leader, only the keys after it count, such as "<leader>w".
     const is = (action: Action) => matches(key, action, afterLeader);
     if (is("omnibox")) {
