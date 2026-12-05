@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/agustingianni/honk/compare/v0.3.0...v0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* the bot gear no longer covers the first letter of the nick ([#600](https://github.com/agustingianni/honk/issues/600)) ([f857254](https://github.com/agustingianni/honk/commit/f857254241b2a2370e3f855b0410c3589f2cf0cf))
+
 ## [0.3.0](https://github.com/agustingianni/honk/compare/v0.2.0...v0.3.0) (2026-12-04)
 
 
