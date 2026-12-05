@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { IrcManager } from "../irc/manager.ts";
-import { SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "../settings.ts";
 import { theme } from "../theme.ts";
 import { Clickable } from "./Clickable.tsx";
 import { cellWidth, inputColors, truncate, useBarRows } from "./display.ts";
@@ -19,7 +19,6 @@ import {
   stepValue,
   typedHint,
   typedText,
-  valueInEffect,
   type SettingsContext,
   type SettingsLine,
 } from "./settingsRows.ts";

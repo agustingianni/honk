@@ -7,7 +7,7 @@
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
 
 import type { Choice } from "../schemaParts.ts";
-import { type Control, SETTING_GROUPS, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { type Control, SETTING_GROUPS, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
 /** The screen's sections, in order, each with its settings in the order of SETTINGS. A section with none is left out. */
@@ -66,11 +66,6 @@ export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1): { value
   const n = typeof value === "number" ? (dir === 1 ? Math.floor(value) : Math.ceil(value)) : control.min;
   const next = Math.max(control.min, Math.min(control.max ?? Infinity, n + dir));
   return next === value ? undefined : { value: next };
-}
-
-/** `value`, or the default when it is left out. */
-export function valueInEffect(key: SettingKey, value: unknown): unknown {
-  return value ?? SETTINGS[key].default;
 }
 
 /**

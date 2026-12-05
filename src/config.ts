@@ -27,7 +27,7 @@ import { stsHost } from "./irc/protocol/sts.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "./settings.ts";
+import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, settingsInEffect, type SettingKey, type SettingValues } from "./settings.ts";
 import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
@@ -587,7 +587,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
 
   // --theme nord, --no-mouse, --ascii (or --no-ascii to undo "ascii": true), --timestamps.
   for (const key of flaggedSettings(argv)) config = { ...config, [key]: flags[key] };
-  config = { ...config, mouse: config.mouse ?? SETTINGS.mouse.default };
+  config = { ...config, mouse: settingsInEffect(config).mouse };
 
   // 2. Allow quick CLI --server override/addition, or a URL: honk ircs://irc.libera.chat/#libera
   const url = argv.find(isIrcUrl);

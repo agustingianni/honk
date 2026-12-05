@@ -418,6 +418,26 @@ export const settingOf = (key: SettingKey): Setting<unknown> => SETTINGS[key];
 /** The keys of SETTINGS, in their order. */
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
 
+/** `value`, or the default of `key` when it is left out. */
+export function valueInEffect(key: SettingKey, value: unknown): unknown {
+  return value ?? SETTINGS[key].default;
+}
+
+/**
+ * Each setting's value as honk uses it: the value set, else the default. A setting is
+ * undefined only when its default is, as "ascii" is when honk decides from TERM.
+ */
+export type SettingsInEffect = { [K in SettingKey]: NonNullable<SettingValues[K]> | (typeof SETTINGS)[K]["default"] };
+
+/**
+ * The settings of `values` with each default filled in:
+ *
+ *   settingsInEffect({ bell: true }) -> { bell: true, mouse: true, joinPart: "all", ascii: undefined, ... }
+ */
+export function settingsInEffect(values: Partial<SettingValues>): SettingsInEffect {
+  return Object.fromEntries(SETTING_KEYS.map((key) => [key, valueInEffect(key, values[key])])) as SettingsInEffect;
+}
+
 /**
  * The settings whose value differs between `before` and `after`. A key left out counts
  * as its default, so leaving out "joinPart" and writing "all" are the same:
@@ -425,10 +445,9 @@ export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
  *   changedSettings({ bell: false }, { bell: true, joinPart: "all" }) -> ["bell"]
  */
 export function changedSettings(before: Partial<SettingValues>, after: Partial<SettingValues>): SettingKey[] {
-  return SETTING_KEYS.filter((key) => {
-    const fallback = SETTINGS[key].default;
-    return !Bun.deepEquals(before[key] ?? fallback, after[key] ?? fallback);
-  });
+  const was = settingsInEffect(before);
+  const now = settingsInEffect(after);
+  return SETTING_KEYS.filter((key) => !Bun.deepEquals(was[key], now[key]));
 }
 
 /** The keys of AppDisplay, the settings App takes as one prop. */
@@ -439,7 +458,8 @@ export const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "densi
  * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
  */
 export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
-  return Object.fromEntries(DISPLAY_KEYS.map((key) => [key, from[key] ?? SETTINGS[key].default])) as AppDisplay;
+  const inEffect = settingsInEffect(from);
+  return Object.fromEntries(DISPLAY_KEYS.map((key) => [key, inEffect[key]])) as AppDisplay;
 }
 
 /** The AppDisplay of a config that sets none of its keys. */
