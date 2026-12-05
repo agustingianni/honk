@@ -34,6 +34,16 @@ test("a real terminal (xterm.js) finds a clipboard write, a title and a reply ho
   expect(await emulatorLeaks(["\x1b]0;(1) #rust - honk\x07"])).toEqual([]);
 }, 30_000);
 
+test("honk's own cursor position questions are no leak on any row, but one more is", async () => {
+  // What OpenTUI writes as it starts: one question at the cursor, then two on row 2.
+  const start = "\x1b[?2031h\x1b[>0q\x1b[6n\x1b[?1049h\x1b[2H\x1b]66;w=1; \x1b\\\x1b[6n\x1b[2H\x1b]66;s=2; \x1b\\\x1b[6n";
+  // A line printed before the TUI moves the first answer to row 2.
+  expect(await emulatorLeaks(["a warning\r\n" + start])).toEqual([]);
+  expect(await emulatorLeaks(["a warning\r\n" + start + "\x1b[5;5H\x1b[6n"])).toEqual([
+    { what: "a reply the terminal would type into honk", sequence: "\x1b[5;5R" },
+  ]);
+}, 30_000);
+
 test("hostile text from a server, in every field honk shows, never reaches the terminal as control", async () => {
   const r = await fuzzOnce(7, "osc99", 80);
   expect(r.leaks).toEqual([]);

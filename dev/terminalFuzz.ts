@@ -256,6 +256,14 @@ async function emulate(out: string): Promise<Effects> {
   return effects;
 }
 
+/** The first thing OpenTUI writes as it sets up the terminal. */
+const OPENTUI_START = "\x1b[?2031h";
+
+/** A cursor position reply (ESC [ row ; col R) without its position; any other reply as it is. */
+function replyKind(reply: string): string {
+  return /^\x1b\[\d+;\d+R$/.test(reply) ? "cursor position" : reply;
+}
+
 let cleanStart: Promise<Effects> | undefined;
 
 /** What the terminal does when honk starts with no hostile text: OpenTUI asks it things. */
@@ -281,15 +289,20 @@ function clean(): Promise<Effects> {
  * does not: a reply honk did not ask for (a hostile DSR or DECRQSS makes the terminal
  * type into honk's input), a window title, a clipboard write. It does not depend on
  * scan() reading the bytes right, or on a marker.
+ *
+ * Only an output where OpenTUI started gets the replies of a clean start. A cursor
+ * position reply counts by number, not by row: a line printed before the TUI (seen
+ * on slow CI machines) moves the answers to OpenTUI's own questions, and one more
+ * question is still one reply too many.
  */
 export async function emulatorLeaks(outputs: readonly string[]): Promise<Leak[]> {
-  const base = await clean();
+  const base = (await clean()).replies.map(replyKind);
   const found: Leak[] = [];
   for (const out of outputs) {
     const e = await emulate(out);
-    const expected = [...base.replies];
+    const expected = out.includes(OPENTUI_START) ? [...base] : [];
     for (const r of e.replies) {
-      const i = expected.indexOf(r);
+      const i = expected.indexOf(replyKind(r));
       if (i === -1) found.push({ what: "a reply the terminal would type into honk", sequence: r });
       else expected.splice(i, 1);
     }
