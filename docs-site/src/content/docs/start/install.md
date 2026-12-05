@@ -115,6 +115,11 @@ honk v0.3.0 is the latest release.
 `HONK_NO_UPDATE_CHECK` and `CI` do not stop a check you ask for. A proxy in the
 config and `--demo` still do.
 
+While a newer release is known, the omnibox also has `App: What's New in
+v0.3.0`. It opens the release notes the way a clicked link opens (see
+[Clicked links](/honk/docs/using/mouse/#clicked-links)). When honk has no way to open a link, such as over ssh, it shows
+the link in the buffer on screen instead.
+
 `HONK_UPGRADE_HINT` names the command that upgrades a copy that `honk upgrade`
 must not replace. Then `honk upgrade` refuses and names that command, and so
 does the notice. The Docker image sets it, and has the update check off, so

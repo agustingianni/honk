@@ -110,6 +110,10 @@ interface OmniboxProps {
   initialMenu?: ContextMenu;
   /** DCC is on: the nick actions offer to send a file. */
   dcc?: boolean;
+  /** The newer release the update check found, such as "v0.3.0": a row opens its release notes. */
+  newRelease?: string;
+  /** Opens the release notes of a release, by its tag. */
+  onOpenReleaseNotes?: (tag: string) => void;
 }
 
 /** Which Server's Channel list to show, with these words typed in the search field. */
@@ -425,6 +429,8 @@ export function Omnibox({
   initialChannels,
   initialMenu,
   dcc = false,
+  newRelease,
+  onOpenReleaseNotes,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
     initialMenu ? "menu" : initialChannels ? "channels" : initialThemes ? "theme" : initialSearch === undefined ? "main" : "search",
@@ -859,8 +865,12 @@ export function Omnibox({
         { id: "cmd-connect", label: "Server: Connect to a New Server...", ...fill("/connect ") },
         { id: "cmd-slash", label: "IRC: Slash Commands...", hint: "/", ...fill("/") },
         { id: "cmd-update", label: "App: Check for Updates", onSelect: () => onRunCommand("/update") },
-        { id: "cmd-quit", label: "App: Quit", onSelect: () => onRunCommand("/quit") },
       );
+      if (newRelease && onOpenReleaseNotes) {
+        // One id for every release, so the row keeps its place among the actions you used last.
+        add({ id: "cmd-whats-new", label: `App: What's New in ${newRelease}`, onSelect: () => onOpenReleaseNotes(newRelease) });
+      }
+      add({ id: "cmd-quit", label: "App: Quit", onSelect: () => onRunCommand("/quit") });
 
       // A channel someone just invited you to comes before every other action, so
       // Ctrl+K, ">" and Enter joins it.
@@ -1006,6 +1016,8 @@ export function Omnibox({
     menuCtx,
     joinServerId,
     fillTarget,
+    newRelease,
+    onOpenReleaseNotes,
   ]);
   const { items, more, note, moreHits, header } = searchList ?? channelView ?? menuView ?? mainList ?? { items: [], more: 0 };
 
