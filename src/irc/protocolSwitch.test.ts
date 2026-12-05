@@ -178,7 +178,7 @@ test("#474: through a proxy, a certificate for another name on 127.0.0.1 gets no
   irc = await FakeIrcd.start({ network: "alpha", tls: true, certName: "irc.fake.test" });
   const proxy = await fakeSocks5();
   try {
-    m = new IrcManager({ proxy: `socks5h://127.0.0.1:${proxy.port}`, protocol: { ca: readFileSync(irc.certPath!, "utf-8") } });
+    m = new IrcManager({ settings: { proxy: `socks5h://127.0.0.1:${proxy.port}` }, protocol: { ca: readFileSync(irc.certPath!, "utf-8") } });
     m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false });
     await m.connectServer("alpha");
     await until(() => rejected() !== "");

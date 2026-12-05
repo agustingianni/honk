@@ -61,7 +61,7 @@ async function typeAndSend(): Promise<void> {
 }
 
 test('with "sendTyping": true, typing sends an active notice', async () => {
-  await start(undefined, { sendTyping: true });
+  await start(undefined, { settings: { sendTyping: true } });
   await typeAndSend();
   expect(tagmsgs()).toEqual(["@+typing=active TAGMSG #honk"]);
 });
@@ -75,7 +75,7 @@ test("without the key, honk sends no typing notices", async () => {
 test("CLIENTTAGDENY=* stops the notices, and *,-typing lets them through", async () => {
   irc = await FakeIrcd.start();
   irc.clientTagDeny = "*";
-  await start(irc, { sendTyping: true });
+  await start(irc, { settings: { sendTyping: true } });
   await typeAndSend();
   expect(tagmsgs()).toEqual([]);
   m.disconnectAll();
@@ -83,7 +83,7 @@ test("CLIENTTAGDENY=* stops the notices, and *,-typing lets them through", async
 
   irc = await FakeIrcd.start();
   irc.clientTagDeny = "*,-typing";
-  await start(irc, { sendTyping: true });
+  await start(irc, { settings: { sendTyping: true } });
   await typeAndSend();
   expect(tagmsgs()).toEqual(["@+typing=active TAGMSG #honk"]);
 });
@@ -133,7 +133,7 @@ async function sync(): Promise<void> {
 test("a typing notice the server refuses shows no error: a nick that left, or a +m channel", async () => {
   irc = await FakeIrcd.start();
   irc.join("bob", "#quiet");
-  await start(irc, { sendTyping: true });
+  await start(irc, { settings: { sendTyping: true } });
   m.openDm("fake", "zed");
   m.setActive("fake", "zed");
   m.typed("are you there");
@@ -151,7 +151,7 @@ test("a typing notice the server refuses shows no error: a nick that left, or a 
 test("without labeled-response, honk sends no typing notices", async () => {
   irc = await FakeIrcd.start();
   irc.labeledResponse = false;
-  await start(irc, { sendTyping: true });
+  await start(irc, { settings: { sendTyping: true } });
   await typeAndSend();
   expect(tagmsgs()).toEqual([]);
 });

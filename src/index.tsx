@@ -186,13 +186,7 @@ if (!g.__ircHot) {
   const configPath = config.path ?? defaultConfigPath();
   const manager = new IrcManager({
     log,
-    ctcpReplies: config.ctcpReplies,
-    ctcpTime: config.ctcpTime,
-    highlights: config.highlights,
-    countBotUnread: config.countBotUnread,
-    sendTyping: config.sendTyping,
     dcc: config.dcc,
-    proxy: config.proxy,
     configPath,
     startArgs: args,
     settings: settingsOf(config),

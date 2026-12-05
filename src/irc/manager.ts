@@ -10,7 +10,6 @@ import type {
   BufferKind,
   BufferState,
   ChatMessage,
-  CtcpTime,
   DccSettings,
   MessageKind,
   ServerConfig,
@@ -832,20 +831,10 @@ export class IrcManager {
       channelListStore?: ChannelListStore;
       motds?: MotdStore;
       protocol?: Partial<SessionOptions>;
-      ctcpReplies?: boolean;
-      ctcpTime?: CtcpTime;
-      /** The top-level "highlights" of the config. */
-      highlights?: readonly string[];
-      /** The "countBotUnread" of the config; true when unset. */
-      countBotUnread?: boolean;
-      /** The "sendTyping" of the config: honk sends typing notices only when true. */
-      sendTyping?: boolean;
       /** The "dcc" settings of the config; none keeps DCC off. */
       dcc?: DccSettings;
       /** Shorter DCC timeouts, for tests. */
       dccTimeouts?: DccTimeouts;
-      /** The top-level "proxy" of the config. */
-      proxy?: string;
       /** The config file /save writes: the one honk read, or the default path. */
       configPath?: string;
       /** honk's command line, which /reload applies to the file again, as the start did. */
@@ -865,9 +854,7 @@ export class IrcManager {
     this.configPath = options.configPath;
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
-    // The Core's own options, unless `settings` has them: a test may give only those.
-    const { ctcpReplies, ctcpTime, highlights, countBotUnread, sendTyping, proxy } = options;
-    this.settings = { ctcpReplies, ctcpTime, highlights: highlights && [...highlights], countBotUnread, sendTyping, proxy, ...options.settings };
+    this.settings = { ...options.settings };
     this.typing = new Typing(
       {
         server: (serverId) => this.servers.get(serverId),
