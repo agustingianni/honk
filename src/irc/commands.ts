@@ -450,6 +450,9 @@ export const previewCommand = (line: string): string | undefined => commandWords
 /** True for a /settings command. */
 export const isSettingsCommand = (line: string): boolean => commandWords("settings", line) !== undefined;
 
+/** True for a /reload command, which the Client runs: see reloadSettings in clientSettings.ts. */
+export const isReloadCommand = (line: string): boolean => commandWords("reload", line) !== undefined;
+
 /** The words after "/list", or undefined if `line` is not a /list command. */
 export const listCommand = (line: string): string | undefined => commandWords("list", line);
 

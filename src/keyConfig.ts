@@ -14,14 +14,12 @@ import { ConfigError, isNameList } from "./configValues.ts";
 import {
   ACTIONS,
   type Action,
-  applyBindings,
   checkKey,
   clashingAction,
   DEFAULT_BINDINGS,
   isAction,
   type KeyOverrides,
   parseKey,
-  resolveBindings,
 } from "./keys.ts";
 import { docsUrl } from "./docsUrl.ts";
 
@@ -111,14 +109,4 @@ export function readKeys(path: string, value: unknown): KeyOverrides {
     }
   }
   return out;
-}
-
-/**
- * Puts the config's keys in use when they differ from `current`, the keys in use now.
- * Returns whether they did, for /reload to say "changed the keys".
- */
-export function applyKeys(current: KeyOverrides, next: KeyOverrides): boolean {
-  if (Bun.deepEquals(current, next)) return false;
-  applyBindings(resolveBindings(next));
-  return true;
 }

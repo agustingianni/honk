@@ -4,7 +4,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
+import { isReloadCommand, isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -15,6 +15,7 @@ import { ChatPane } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { SettingsView } from "./ui/SettingsView.tsx";
+import type { SettingsAccess } from "./clientSettings.ts";
 import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
 import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
@@ -42,6 +43,8 @@ import {
 
 interface AppProps {
   manager: IrcManager;
+  /** The settings the Client owns: the settings screen and /reload use them. */
+  settings: SettingsAccess;
   /** Every theme the picker offers. */
   themes: ThemeEntry[];
   /** The theme in use when App mounts. index.tsx has applied it already. */
@@ -114,6 +117,7 @@ type HitOpen = { query: string; hitId: number } & (
 
 export function App({
   manager,
+  settings,
   themes,
   initialThemeId,
   onThemeChosen,
@@ -314,11 +318,16 @@ export function App({
       // You are working in the Buffer now: Esc no longer goes back to the results.
       setHit(null);
       setSettingsOpen(false);
+      // /reload is the Client's: it applies its own settings, then the Core's.
+      if (isReloadCommand(value)) {
+        for (const line of settings.reload()) manager.addNoticeHere(line.text, line.kind);
+        return;
+      }
       const result = manager.handleInput(value);
       if (result === "quit") return quit();
       return result;
     },
-    [manager, quit, openSearch, openChannels, openPreview, openSettings],
+    [manager, settings, quit, openSearch, openChannels, openPreview, openSettings],
   );
   // A server picked on the welcome screen opens its channel list once it logs in, unless
   // the omnibox is open by then.
@@ -670,7 +679,7 @@ export function App({
 
               {settingsOpen ? (
                 <SettingsView
-                  manager={manager}
+                  settings={settings}
                   context={settingsContext}
                   height={height}
                   width={chatWidth}

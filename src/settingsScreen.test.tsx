@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
 import { IrcManager } from "./irc/manager.ts";
-import { renderApp } from "./testApp.tsx";
+import { renderApp, testSettings } from "./testApp.tsx";
 import { tempDir } from "./testTempDir.ts";
 import { glyphs } from "./ui/glyphs.ts";
 
@@ -23,7 +23,7 @@ async function openSettings(config: object) {
   writeFileSync(path, JSON.stringify(config, null, 2));
   const manager = new IrcManager({ configPath: path });
   manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
-  const app = await renderApp({ off: "no log in this test" }, manager);
+  const app = await renderApp({ off: "no log in this test" }, manager, { settings: testSettings(manager, path) });
   destroy = () => void app.destroy();
   await act(async () => app.mockInput.typeText("/settings"));
   await act(async () => app.mockInput.pressEnter());
@@ -147,4 +147,19 @@ test("the key hint says what Enter does for each kind of setting, and Enter on t
   await app.screenUntil((s) => s.includes("Enter or a click: toggle"));
   await press("up", "up", "up", "up", "enter");
   await app.screenUntil((s) => s.includes("Color theme (Up/Down to preview"));
+});
+
+test("/reload typed in the input applies the client's settings and says one line for both sides", async () => {
+  const path = join(tempDir("settings-screen"), "config.json");
+  writeFileSync(path, JSON.stringify({ servers: [] }));
+  const manager = new IrcManager({ configPath: path });
+  manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
+  const settings = testSettings(manager, path);
+  const app = await renderApp({ off: "no log in this test" }, manager, { settings });
+  destroy = () => void app.destroy();
+  writeFileSync(path, JSON.stringify({ servers: [], joinPart: "smart", ctcpTime: "local" }));
+  await act(async () => app.mockInput.typeText("/reload"));
+  await act(async () => app.mockInput.pressEnter());
+  expect(await app.screenUntil((s) => s.includes("Reloaded"))).toContain('changed "joinPart" and "ctcpTime".');
+  expect(settings.now().live.display.joinPart).toBe("smart");
 });

@@ -2,11 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseKeypress } from "@opentui/core";
+import { settingsAccess, startClientSettings } from "./clientSettings.ts";
 import { loadConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { IrcManager } from "./irc/manager.ts";
-import { applyKeys, readKeys } from "./keyConfig.ts";
-import { applyBindings, type KeyOverrides, keyName, type KeyPress, leaderKeyName, matches, resolveBindings } from "./keys.ts";
+import { readKeys } from "./keyConfig.ts";
+import { applyBindings, keyName, type KeyPress, leaderKeyName, matches, resolveBindings } from "./keys.ts";
 import { tempDir } from "./testTempDir.ts";
 
 afterEach(() => applyBindings());
@@ -123,27 +124,30 @@ test("the config file's keys reach loadConfig", () => {
 test("/reload reads the keys again, and keeps them when the file is wrong", () => {
   const path = join(tempDir("keys"), "config.json");
   writeFileSync(path, JSON.stringify({ servers: [] }));
-  // As index.tsx does it, with the keys in use kept here instead of in its hot state.
-  let inUse: KeyOverrides = {};
-  const m = new IrcManager({
+  // As index.tsx does it, with the settings kept here instead of in its hot state: each
+  // draw puts the keys in use.
+  let now = startClientSettings(loadConfig(["--config", path]), {});
+  const settings = settingsAccess({
     configPath: path,
-    onReload: (config) => {
-      const keys = config.keys ?? {};
-      if (!applyKeys(inUse, keys)) return [];
-      inUse = keys;
-      return ["changed the keys"];
+    startArgs: [],
+    env: {},
+    core: new IrcManager({ configPath: path }),
+    now: () => now,
+    use: (next) => {
+      now = next;
+      applyBindings(resolveBindings(next.keys));
     },
   });
 
   writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+g" } }));
-  expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);
+  expect(settings.reload()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);
   expect(keyName("closeBuffer")).toBe("Ctrl+G");
 
   writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+w" } }));
-  expect(m.reloadConfig()[0]?.text).toContain("Nothing changed.");
+  expect(settings.reload()[0]?.text).toContain("Nothing changed.");
   expect(keyName("closeBuffer")).toBe("Ctrl+G");
 
   writeFileSync(path, JSON.stringify({ servers: [] }));
-  expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);
+  expect(settings.reload()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);
   expect(keyName("closeBuffer")).toBe("Alt+W");
 });

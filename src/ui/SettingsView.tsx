@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { IrcManager } from "../irc/manager.ts";
+import type { SettingsAccess } from "../clientSettings.ts";
 import { SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "../settings.ts";
 import { theme } from "../theme.ts";
 import { Clickable } from "./Clickable.tsx";
@@ -24,11 +24,8 @@ import {
 } from "./settingsRows.ts";
 import { useKeys } from "./useKeys.ts";
 
-/** The manager's side of the settings screen. */
-export type SettingsAccess = Pick<IrcManager, "settingsInFile" | "settingsInUse" | "saveSetting" | "configFileShown" | "flaggedSettings">;
-
 interface SettingsViewProps {
-  manager: SettingsAccess;
+  settings: SettingsAccess;
   context: SettingsContext;
   /** The rows the view has, for the list's window. */
   height: number;
@@ -101,7 +98,7 @@ function fitParts(parts: readonly string[], room: number): string {
  *   >* Theme                Nord
  *      Density              auto
  */
-export function SettingsView({ manager, context, height, width, focused, onClose, onPickTheme }: SettingsViewProps) {
+export function SettingsView({ settings, context, height, width, focused, onClose, onPickTheme }: SettingsViewProps) {
   const bar = useBarRows();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SettingKey | undefined>(undefined);
@@ -113,15 +110,15 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
   const loaded = useMemo((): { file: SettingValues; error?: undefined } | { file?: undefined; error: string } => {
     try {
-      return { file: manager.settingsInFile() };
+      return { file: settings.settingsInFile() };
     } catch (err) {
       return { error: (err as Error).message };
     }
     // `focused` too: the theme picker, over this screen, saves a theme.
-  }, [manager, version, focused]);
-  const inUse = useMemo(() => manager.settingsInUse(), [manager, version, focused]);
+  }, [settings, version, focused]);
+  const inUse = useMemo(() => settings.settingsInUse(), [settings, version, focused]);
 
-  const flagged = useMemo(() => manager.flaggedSettings(), [manager]);
+  const flagged = useMemo(() => settings.flaggedSettings(), [settings]);
   const lines = useMemo(() => settingsLines(query, description), [query]);
   const keys = lines.flatMap((l) => (l.kind === "setting" ? [l.key] : []));
   // An open field or list keeps its setting selected, whatever the filter shows.
@@ -141,7 +138,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
   const save = <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => {
     // The header names the file: the error starts at the key, '"bell" must be ...'.
-    const error = manager.saveSetting(key, value)?.replace(/^.*?: (?=")/, "");
+    const error = settings.saveSetting(key, value)?.replace(/^.*?: (?=")/, "");
     setVersion((v) => v + 1);
     setMessage(error);
     return error === undefined;
@@ -282,7 +279,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
           <strong>Settings</strong>
         </text>
         <text fg={theme.fgMuted} flexShrink={1} marginLeft={2} wrapMode="none">
-          {manager.configFileShown()}
+          {settings.configFileShown()}
         </text>
       </box>
 

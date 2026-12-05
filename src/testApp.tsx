@@ -9,7 +9,11 @@
 import { SEARCH_PAUSE_MS } from "./ui/Omnibox.tsx";
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
+import { join } from "node:path";
 import { App } from "./App.tsx";
+import { type ClientSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
+import { loadConfig } from "./config.ts";
+import { tempDir } from "./testTempDir.ts";
 import { DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
@@ -36,6 +40,16 @@ export function oneServer(): IrcManager {
   return manager;
 }
 
+/**
+ * The client's settings for a test, reading the config file `configPath`, which need not
+ * exist. `settings.now()` is what they hold after a save or a /reload.
+ */
+export function testSettings(manager: IrcManager, configPath = join(tempDir("app"), "config.json")): SettingsAccess & { now(): ClientSettings } {
+  let now = startClientSettings(loadConfig(["--config", configPath]), {});
+  const access = settingsAccess({ configPath, startArgs: [], env: {}, core: manager, now: () => now, use: (next) => void (now = next) });
+  return { ...access, now: () => now };
+}
+
 /** Renders App, with no servers unless `manager` has some. Returns the screen as text after each step. */
 export async function renderApp(
   logSearch: LogSearch,
@@ -46,6 +60,7 @@ export async function renderApp(
   const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer, resize } = await testRender(
     <App
       manager={manager}
+      settings={testSettings(manager)}
       themes={themes}
       initialThemeId={themes[0]!.id}
       onThemeChosen={() => {}}

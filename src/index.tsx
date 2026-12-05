@@ -4,10 +4,10 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { configNotice, defaultConfigPath, loadConfig, settingsOf, type LoadedConfig } from "./config.ts";
+import { configNotice, defaultConfigPath, loadConfig, settingsOf } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
-import { appDisplay, settingsInEffect, type SettingKey } from "./settings.ts";
-import { liveSettings, type LiveSettings, reloadLiveSettings } from "./clientSettings.ts";
+import { appDisplay, settingsInEffect } from "./settings.ts";
+import { type ClientSettings, type LiveSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -20,7 +20,6 @@ import { startProgramStatus } from "./programStatus.ts";
 import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs } from "./ui/glyphs.ts";
-import { applyKeys } from "./keyConfig.ts";
 import { applyBindings, applyPlatform, type KeyOverrides, resolveBindings } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat } from "./ui/timeFormat.ts";
@@ -82,6 +81,10 @@ interface HotState {
    * since a hot reload resets src/ui/glyphs.ts and src/ui/timeFormat.ts. /reload changes them.
    */
   live: LiveSettings;
+  /** Every setting as honk uses it now, for the settings screen. See ClientSettings. */
+  inUse: ClientSettings["inUse"];
+  /** The config file honk read, or the one it creates: the settings screen and /reload use it. */
+  configPath: string;
   /** Goes up when /reload changed "ascii", "timestamps" or "theme": App draws its rows again. */
   styleVersion: number;
   saveTheme: (id: string) => void;
@@ -106,28 +109,34 @@ interface HotState {
 }
 
 /**
- * The client's part of /reload (see OnReload): the keys, and the changed settings whose
- * scope is "client". A new "ascii", "timestamps" or "theme" changes the text and
- * colors of rows App keeps, so App draws them again, as the theme picker makes it do.
+ * Puts the client's settings `next` in use, after /reload or a save. A new "ascii",
+ * "timestamps" or "theme" changes the text and colors of rows App keeps, so App draws
+ * them again, as the theme picker makes it do. `warnings` go to *status.
  */
-function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[]): string[] {
-  const notes: string[] = [];
-  const keys = reloaded.keys ?? {};
-  if (applyKeys(hot.keys, keys)) {
-    hot.keys = keys;
-    notes.push("changed the keys");
-  }
+function useClientSettings(hot: HotState, next: ClientSettings, warnings: string[]): void {
   const now = hot.live;
-  const { next, warnings } = reloadLiveSettings(now, reloaded, changed, process.env);
-  const theme = selectTheme(next.theme, hot.themes);
-  if (next.theme !== now.theme && theme.warning) warnings.push(theme.warning);
+  const theme = selectTheme(next.live.theme, hot.themes);
+  if (next.live.theme !== now.theme && theme.warning) warnings = [...warnings, theme.warning];
   for (const warning of warnings) hot.manager.addAppNotice(warning);
-  if (next.ascii !== now.ascii || next.timeFormat !== now.timeFormat || theme.entry.id !== hot.themeId) hot.styleVersion += 1;
-  hot.live = next;
+  if (next.live.ascii !== now.ascii || next.live.timeFormat !== now.timeFormat || theme.entry.id !== hot.themeId) hot.styleVersion += 1;
+  hot.live = next.live;
+  hot.keys = next.keys;
+  hot.inUse = next.inUse;
   hot.themeId = theme.entry.id;
-  hot.renderer.useMouse = next.mouse;
+  hot.renderer.useMouse = next.live.mouse;
   (hot.render ?? renderApp)(hot);
-  return notes;
+}
+
+/** The settings App and the settings screen use, kept in `hot`. */
+function clientSettingsAccess(hot: HotState): SettingsAccess {
+  return settingsAccess({
+    configPath: hot.configPath,
+    startArgs: args,
+    env: process.env,
+    core: hot.manager,
+    now: () => ({ live: hot.live, keys: hot.keys, inUse: hot.inUse }),
+    use: (next, warnings) => useClientSettings(hot, next, warnings),
+  });
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -190,7 +199,6 @@ if (!g.__ircHot) {
     configPath,
     startArgs: args,
     settings: settingsOf(config),
-    onReload: (reloaded, changed) => applyReload(g.__ircHot!, reloaded, changed),
     askForUpdate: (proxied) => askForUpdate(args, proxied),
     ...(demo
       ? {}
@@ -342,10 +350,10 @@ if (!g.__ircHot) {
   // at the next start.
   const saveTheme = (id: string) => {
     // The pick holds for this run, also when --theme wins over the file or the file
-    // can't be written: the reload that saveSetting runs draws with hot.themeId.
+    // can't be written: the save draws with hot.themeId.
     hot.themeId = id;
     hot.live = { ...hot.live, theme: id };
-    const error = manager.saveSetting("theme", id);
+    const error = clientSettingsAccess(hot).saveSetting("theme", id);
     if (error) manager.addAppNotice(`could not save the theme: ${error}`);
   };
   // The actions used last, saved after each use.
@@ -364,7 +372,8 @@ if (!g.__ircHot) {
     version: 0,
     themes,
     themeId: selected.entry.id,
-    live: liveSettings(config, process.env),
+    ...startClientSettings(config, process.env),
+    configPath,
     styleVersion: 0,
     saveTheme,
     copyText: createCopyText(renderer),
@@ -373,7 +382,6 @@ if (!g.__ircHot) {
     sidebarHideRead: state.sidebarHideRead,
     saveSidebarHideRead,
     logSearch: opened.log ?? { off: opened.off },
-    keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
@@ -384,6 +392,8 @@ if (!g.__ircHot) {
 const hot = g.__ircHot;
 hot.version += 1;
 hot.render = renderApp;
+/** New with each hot reload, as App is: it runs the newest code. */
+const appSettings = clientSettingsAccess(hot);
 renderApp(hot);
 
 /** Draws App with what `hot` holds. A new hot.version starts App over. */
@@ -399,6 +409,7 @@ function renderApp(hot: HotState): void {
     <App
       key={hot.version}
       manager={hot.manager}
+      settings={appSettings}
       themes={hot.themes}
       initialThemeId={hot.themeId}
       onThemeChosen={hot.saveTheme}
