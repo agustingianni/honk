@@ -96,8 +96,7 @@ copy mode works on honk's pane. These stop working:
 - Scrolling the chat with the wheel. Use PageUp and PageDown, or Shift+Up and
   Shift+Down. Some terminals turn the wheel into Up and Down keys in
   full-screen programs, so the wheel walks through the lines you sent instead.
-  Your unsent text is not lost: when the wheel went up first, scroll back
-  down to get it back, and when it went down first, scroll up.
+  Your unsent text is not lost: scroll up or down until it shows again.
 
 ## Clicked links
 

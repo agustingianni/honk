@@ -56,7 +56,8 @@ interface ChatPaneProps {
   onPasteLines: (lines: string[]) => void;
   /**
    * The input holds `text` now, after a change you typed: not one honk made, such as
-   * the input cleared by Enter. For your typing notices (#190).
+   * the input cleared by Enter. Down putting a draft away counts as yours. For your
+   * typing notices (#190).
    */
   onTyped?: (text: string) => void;
   /**
@@ -839,10 +840,12 @@ export function ChatPane({
       const hist = historyRef.current;
       if (historyIdxRef.current === -1) {
         // Down on a draft puts it away, as in irssi: the input clears, and Up brings the
-        // draft back. Like a sent line, a password never goes in the history.
-        if (!current.trim()) return false;
-        if (!holdsPassword(current)) remember(current);
+        // draft back. A password never goes in the history, so a draft with one stays.
+        if (!current.trim() || holdsPassword(current)) return false;
+        remember(current);
         setInputText("");
+        // You cleared it, as by hand: the others stop seeing you type.
+        onTyped?.("");
         return true;
       }
       if (historyIdxRef.current < hist.length - 1) {

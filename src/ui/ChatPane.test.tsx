@@ -2329,6 +2329,18 @@ describe("who is typing (#190)", () => {
       pane.destroy();
     }
   });
+
+  test("onTyped gets the empty input when Down puts a draft away, so your typing notice ends", async () => {
+    const typed: string[] = [];
+    const pane = await renderPane({}, 60, { inputFocused: true, onTyped: (text) => void typed.push(text) });
+    try {
+      await act(async () => pane.mockInput.typeText("hi"));
+      await act(async () => pane.mockInput.pressArrow("down"));
+      expect(typed).toEqual(["h", "hi", ""]);
+    } finally {
+      pane.destroy();
+    }
+  });
 });
 
 describe("a long line in the input", () => {
@@ -2476,16 +2488,18 @@ describe("a long line in the input", () => {
     }
   });
 
-  test("Down clears a draft with a password, but Up never brings it back", async () => {
+  test("Down leaves a draft with a password in the input, since the history never keeps one", async () => {
     const pane = await inputPane();
     try {
       await pane.type("earlier");
       await pane.press("RETURN");
       await pane.type("/oper admin hunter2");
       await pane.press("ARROW_DOWN");
-      expect(pane.rows()).toEqual(["Message or /help..."]);
+      expect(pane.rows().join(" ")).toBe("/oper admin hunter2");
       await pane.press("ARROW_UP");
       expect(pane.rows()).toEqual(["earlier"]);
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows().join(" ")).toBe("/oper admin hunter2");
     } finally {
       pane.destroy();
     }
