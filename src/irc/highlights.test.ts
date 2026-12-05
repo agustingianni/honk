@@ -47,7 +47,7 @@ beforeEach(async () => {
   beta = await FakeIrcd.start({ network: "beta" });
   logPath = join(tempDir("highlights"), "logs.db");
   log = openLog(logPath, DEFAULT_LOG_SETTINGS).log!;
-  m = new IrcManager({ log, highlights: ["honk"] });
+  m = new IrcManager({ log, settings: { highlights: ["honk"] } });
   notified = [];
   m.onMention((event) => void notified.push(event));
   for (const [id, irc] of [

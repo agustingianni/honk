@@ -89,7 +89,7 @@ test("335 in a /whois reply marks the nick", async () => {
 });
 
 test("with countBotUnread: false, a bot line does not raise unread, but a Mention from a bot still marks the buffer", async () => {
-  await start({ countBotUnread: false });
+  await start({ settings: { countBotUnread: false } });
   irc.sendRaw("@bot :ci!c@host PRIVMSG #honk :build passed");
   irc.sendRaw(":alice!a@host PRIVMSG #honk :nice");
   await until(() => Boolean(lineOf("nice")));
@@ -143,7 +143,7 @@ test("a draft/multiline message with the bot tag marks the nick and its Line", a
 });
 
 test("a History line with the bot tag is a bot line, and with countBotUnread: false it is not unread", async () => {
-  await start({ countBotUnread: false });
+  await start({ settings: { countBotUnread: false } });
   const at = (s: number) => new Date(Date.now() - 60_000 + s * 1000).toISOString();
   irc.sendRaw(`@time=${at(0)} :$NICK!g@h MARKREAD #honk timestamp=${at(0)}`);
   irc.sendRaw(":fake.irc BATCH +h1 chathistory #honk");
@@ -156,7 +156,7 @@ test("a History line with the bot tag is a bot line, and with countBotUnread: fa
 });
 
 test("with countBotUnread: false, a read marker from another client does not count bot lines", async () => {
-  await start({ countBotUnread: false });
+  await start({ settings: { countBotUnread: false } });
   const before = Date.now() - 1000;
   irc.sendRaw("@bot :ci!c@host PRIVMSG #honk :build passed");
   irc.sendRaw(":alice!a@host PRIVMSG #honk :nice");

@@ -39,7 +39,7 @@ const status = (m: IrcManager) => m.getSnapshot().servers.find((s) => s.id === "
 
 test("the top-level proxy carries a server without its own, also one added with /connect", async () => {
   const { irc, proxies, server, url } = await setup([{}]);
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server(), [], {}, "new");
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.requests).toEqual([{ kind: "ip", host: "127.0.0.1", port: irc.port }]);
@@ -47,7 +47,7 @@ test("the top-level proxy carries a server without its own, also one added with 
 
 test("a server's own proxy wins over the top-level one", async () => {
   const { irc, proxies, server, url } = await setup([{}, {}]);
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server({ proxy: url(1) }));
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies.map((p) => p.requests.length)).toEqual([0, 1]);
@@ -55,7 +55,7 @@ test("a server's own proxy wins over the top-level one", async () => {
 
 test("a proxy that refuses shows a clear error, and honk never connects straight to the server", async () => {
   const { irc, server, url } = await setup([{ reply: 5 }]);
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server());
   await until(() => status(m).some((t) => t.includes("the proxy refused the connection")));
   expect(irc.clientList()).toEqual([]);
@@ -67,12 +67,12 @@ test("an http:// proxy carries the connection; one that refuses shows why in *st
   const open = await fakeHttpProxy();
   const squid = await fakeHttpProxy({ reply: "HTTP/1.1 403 Forbidden" });
   cleanup.push(() => open.stop(), () => squid.stop());
-  const m = manager({ proxy: `http://127.0.0.1:${open.port}` });
+  const m = manager({ settings: { proxy: `http://127.0.0.1:${open.port}` } });
   m.addServer({ id: "fake", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose" });
   await until(() => irc.clientList().some((c) => c.registered));
   expect(open.requests.map((r) => r.line)).toEqual([`CONNECT 127.0.0.1:${irc.port} HTTP/1.1`]);
 
-  const refused = manager({ proxy: `http://127.0.0.1:${squid.port}` });
+  const refused = manager({ settings: { proxy: `http://127.0.0.1:${squid.port}` } });
   refused.addServer({ id: "fake", host: "irc.example.org", port: 6697, tls: true, nick: "gander" });
   await until(() => status(refused).some((t) => t.startsWith("Connection problem")));
   expect(status(refused)).toContain(
@@ -132,7 +132,7 @@ test.each([
   { tls: true, port: 6698, kind: "http" },
 ] as const)("a $kind proxy that says connected and then closes is named in the error, with no plain-text probe (tls: $tls, #490)", async ({ tls, port, kind }) => {
   const proxy = optimisticProxy(kind);
-  const m = manager({ proxy: proxy.url });
+  const m = manager({ settings: { proxy: proxy.url } });
   m.addServer({ id: "fake", host: "irc.example.org", port, tls, nick: "goose" });
   await until(() => status(m).some((t) => t.startsWith("Connection problem") || t.includes("closed the connection")));
   expect(status(m)).toContain(`Connection problem with irc.example.org:${port}: ${PROXY_CLOSED_SILENTLY}.`);
@@ -142,7 +142,7 @@ test.each([
 
 test("a TLS server behind a working proxy connects", async () => {
   const { irc, proxies, server, url } = await setup([{}], { tls: true });
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server({ tls: true, tlsFingerprint: irc.certFingerprint! }));
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.requests).toHaveLength(1);
@@ -153,7 +153,7 @@ test("/reload with a new top-level proxy connects again through it, also a serve
   const configPath = join(tempDir("proxy-reload"), "config.json");
   const file = (proxy: string) => writeFileSync(configPath, JSON.stringify({ proxy, servers: [{ ...server(), id: "file" }] }));
   file(url(0));
-  const m = manager({ configPath, proxy: url(0) });
+  const m = manager({ configPath, settings: { proxy: url(0) } });
   for (const s of readConfigServers(configPath)) m.addServer(s);
   m.addServer(server({ id: "added", port: irc.port }), [], {}, "new");
   await until(() => irc.clientList().filter((c) => c.registered).length === 2);
@@ -168,7 +168,7 @@ test("/reload with a new top-level proxy connects again through it, also a serve
 
 test("through a proxy, honk can't tell where the server is: a password without TLS waits, also for 127.0.0.1", async () => {
   const { irc, server, url } = await setup([{}]);
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server({ password: "hunter2", authMethod: "sasl" }));
   await until(() => status(m).some((t) => t.startsWith("Not logging in to 127.0.0.1")));
   expect(irc.received.some((l) => l.raw.includes("AUTHENTICATE") || l.raw.includes("hunter2"))).toBe(false);
@@ -178,7 +178,7 @@ test("through a proxy, honk can't tell where the server is: a password without T
 
 test("through a proxy on this machine, allowPlaintextPassword still logs in to a loopback host: only the message changed (#475)", async () => {
   const { irc, server, url } = await setup([{}]);
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server({ serverPassword: "hunter2", allowPlaintextPassword: true }));
   await until(() => irc.received.some((l) => l.raw === "PASS hunter2"));
   expect(status(m).some((t) => t.startsWith("Not logging in"))).toBe(false);
@@ -204,7 +204,7 @@ test("/reload with a new top-level proxy leaves a disconnected server alone", as
   const configPath = join(tempDir("proxy-off"), "config.json");
   const file = (proxy: string) => writeFileSync(configPath, JSON.stringify({ proxy, servers: [{ ...server(), id: "file" }] }));
   file(url(0));
-  const m = manager({ configPath, proxy: url(0) });
+  const m = manager({ configPath, settings: { proxy: url(0) } });
   for (const s of readConfigServers(configPath)) m.addServer(s);
   await until(() => irc.clientList().some((c) => c.registered));
   m.disconnectServer("file");
@@ -215,7 +215,7 @@ test("/reload with a new top-level proxy leaves a disconnected server alone", as
 
 test("without a user name in the proxy URL, each server sends its own, so Tor gives each its own circuit (#485)", async () => {
   const { irc, proxies, server, url } = await setup([{ auth: "any" }]);
-  const m = manager({ proxy: url(0) });
+  const m = manager({ settings: { proxy: url(0) } });
   m.addServer(server({ id: "libera" }));
   m.addServer(server({ id: "oftc" }));
   await until(() => irc.clientList().filter((c) => c.registered).length === 2);
@@ -224,7 +224,7 @@ test("without a user name in the proxy URL, each server sends its own, so Tor gi
 
 test("a proxy that refuses the made-up user name gets no login on the next attempt (#485)", async () => {
   const { irc, proxies, server, url } = await setup([{ auth: { user: "alice", password: "pw", orNone: true } }]);
-  const m = manager({ proxy: url(0), protocol: FAST_RECONNECT });
+  const m = manager({ settings: { proxy: url(0) }, protocol: FAST_RECONNECT });
   m.addServer(server());
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.greetings).toEqual([[0, 2], [0]]);
@@ -233,7 +233,7 @@ test("a proxy that refuses the made-up user name gets no login on the next attem
 
 test("a proxy that closes the connection on the made-up user name, with no status, also gets no login next (#485)", async () => {
   const { irc, proxies, server, url } = await setup([{ auth: { user: "alice", password: "pw", orNone: true }, loginReply: "close" }]);
-  const m = manager({ proxy: url(0), protocol: FAST_RECONNECT });
+  const m = manager({ settings: { proxy: url(0) }, protocol: FAST_RECONNECT });
   m.addServer(server());
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.greetings).toEqual([[0, 2], [0]]);
@@ -241,7 +241,7 @@ test("a proxy that closes the connection on the made-up user name, with no statu
 
 test("a connect timeout while the proxy reads the made-up user name keeps the name for the next attempt (#485)", async () => {
   const { proxies, server, url } = await setup([{ auth: "any", loginReply: "none" }]);
-  const m = manager({ proxy: url(0), protocol: { timeouts: { ...FAST_RECONNECT.timeouts, connect: 100 } } });
+  const m = manager({ settings: { proxy: url(0) }, protocol: { timeouts: { ...FAST_RECONNECT.timeouts, connect: 100 } } });
   m.addServer(server());
   await until(() => proxies[0]!.greetings.length >= 2);
   expect(proxies[0]!.greetings.slice(0, 2)).toEqual([[0, 2], [0, 2]]);
@@ -249,7 +249,7 @@ test("a connect timeout while the proxy reads the made-up user name keeps the na
 
 test("a user name in the proxy URL is used as written (#485)", async () => {
   const { irc, proxies, server, url } = await setup([{ auth: "any" }]);
-  const m = manager({ proxy: url(0).replace("//", "//alice:pw@") });
+  const m = manager({ settings: { proxy: url(0).replace("//", "//alice:pw@") } });
   m.addServer(server());
   await until(() => irc.clientList().some((c) => c.registered));
   expect(proxies[0]!.requests.map((r) => r.auth)).toEqual([{ user: "alice", password: "pw" }]);
@@ -258,7 +258,7 @@ test("a user name in the proxy URL is used as written (#485)", async () => {
 test("an image preview goes through the server's proxy on a Tor circuit of its own, and is off for an onion server (#512)", () => {
   // Nothing listens on these ports: the servers never connect anywhere.
   const top = "socks5h://127.0.0.1:1";
-  const m = manager({ proxy: top });
+  const m = manager({ settings: { proxy: top } });
   const server = (id: string, host: string, extra: Partial<ServerConfig> = {}): ServerConfig => ({ id, host, port: 6667, tls: false, nick: "goose", ...extra });
   m.addServer(server("own", "irc.test", { proxy: "socks5://127.0.0.1:2" }));
   m.addServer(server("top", "irc.test"));
