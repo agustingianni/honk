@@ -357,3 +357,57 @@ test("search opened with a query shows its results at once", async () => {
   const { searched } = await openSearch("grub");
   expect(searched).toEqual(["grub"]);
 });
+
+/**
+ * The omnibox on "lab" with *status, #rust and #go, `extra` props on top. #rust is on
+ * screen, so the list ranks it last: *status, #go, #rust. Each key in
+ * `keys` is pressed in one act, so React draws no frame between them: as when a fast
+ * typist or a paste sends Down and Enter in one input chunk (#593).
+ */
+async function pressInOneChunk(keys: ("down" | "up" | "enter")[], extra: Partial<ComponentProps<typeof Omnibox>> = {}) {
+  const server = testServer("lab");
+  for (const name of [STATUS_BUFFER, "#rust", "#go"]) addBuffer(server, buffer(name));
+  const { renderOnce, mockInput, renderer } = await testRender(
+    <Omnibox {...omniboxProps([server], [], [])} {...extra} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => {
+    await renderOnce();
+  });
+  await act(async () => {
+    for (const key of keys) {
+      if (key === "enter") mockInput.pressEnter();
+      else mockInput.pressArrow(key);
+    }
+  });
+}
+
+test("Enter right after Down, in one input chunk, opens the row Down moved to", async () => {
+  const opened: string[] = [];
+  await pressInOneChunk(["down", "enter"], { onSelectBuffer: (_id, name) => void opened.push(name) });
+  expect(opened).toEqual(["#go"]);
+});
+
+test("Down, Down and Enter in one input chunk open the third row", async () => {
+  const opened: string[] = [];
+  await pressInOneChunk(["down", "down", "enter"], { onSelectBuffer: (_id, name) => void opened.push(name) });
+  expect(opened).toEqual(["#rust"]);
+});
+
+test("in the theme list, Down and Enter in one input chunk keep the theme below the current one", async () => {
+  const themes = allThemes([]);
+  const chosen: string[] = [];
+  await pressInOneChunk(["down", "enter"], {
+    initialThemes: true,
+    themeId: themes[0]!.id,
+    onChooseTheme: (id) => void chosen.push(id),
+  });
+  expect(chosen).toEqual([themes[1]!.id]);
+});
+
+test("Up and Enter in one input chunk open the row above, wrapping to the last", async () => {
+  const opened: string[] = [];
+  await pressInOneChunk(["up", "enter"], { onSelectBuffer: (_id, name) => void opened.push(name) });
+  expect(opened).toEqual(["#rust"]);
+});
