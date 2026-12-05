@@ -359,16 +359,22 @@ test("search opened with a query shows its results at once", async () => {
 });
 
 /**
- * The omnibox on "lab" with *status, #rust and #go, `extra` props on top. #rust is on
- * screen, so the list ranks it last: *status, #go, #rust. Each key in
- * `keys` is pressed in one act, so React draws no frame between them: as when a fast
- * typist or a paste sends Down and Enter in one input chunk (#593).
+ * The Buffers opened after pressing `keys` in the omnibox on "lab" with *status, #rust
+ * and #go, `extra` props on top. #rust is on screen, so the list ranks it last:
+ * *status, #go, #rust. All the keys are pressed in one act, so React draws no frame
+ * between them: as when a fast typist or a paste sends Down and Enter in one input
+ * chunk (#593).
  */
 async function pressInOneChunk(keys: ("down" | "up" | "enter")[], extra: Partial<ComponentProps<typeof Omnibox>> = {}) {
-  const server = testServer("lab");
-  for (const name of [STATUS_BUFFER, "#rust", "#go"]) addBuffer(server, buffer(name));
+  const server = lab(false);
+  addBuffer(server, buffer("#go"));
+  const opened: string[] = [];
   const { renderOnce, mockInput, renderer } = await testRender(
-    <Omnibox {...omniboxProps([server], [], [])} {...extra} />,
+    <Omnibox
+      {...omniboxProps([server], [], [])}
+      onSelectBuffer={(_id, name) => void opened.push(name)}
+      {...extra}
+    />,
     { width: 80, height: 30 },
   );
   destroy = () => act(() => renderer.destroy());
@@ -381,18 +387,15 @@ async function pressInOneChunk(keys: ("down" | "up" | "enter")[], extra: Partial
       else mockInput.pressArrow(key);
     }
   });
+  return opened;
 }
 
 test("Enter right after Down, in one input chunk, opens the row Down moved to", async () => {
-  const opened: string[] = [];
-  await pressInOneChunk(["down", "enter"], { onSelectBuffer: (_id, name) => void opened.push(name) });
-  expect(opened).toEqual(["#go"]);
+  expect(await pressInOneChunk(["down", "enter"])).toEqual(["#go"]);
 });
 
 test("Down, Down and Enter in one input chunk open the third row", async () => {
-  const opened: string[] = [];
-  await pressInOneChunk(["down", "down", "enter"], { onSelectBuffer: (_id, name) => void opened.push(name) });
-  expect(opened).toEqual(["#rust"]);
+  expect(await pressInOneChunk(["down", "down", "enter"])).toEqual(["#rust"]);
 });
 
 test("in the theme list, Down and Enter in one input chunk keep the theme below the current one", async () => {
@@ -407,7 +410,5 @@ test("in the theme list, Down and Enter in one input chunk keep the theme below 
 });
 
 test("Up and Enter in one input chunk open the row above, wrapping to the last", async () => {
-  const opened: string[] = [];
-  await pressInOneChunk(["up", "enter"], { onSelectBuffer: (_id, name) => void opened.push(name) });
-  expect(opened).toEqual(["#rust"]);
+  expect(await pressInOneChunk(["up", "enter"])).toEqual(["#rust"]);
 });

@@ -383,6 +383,12 @@ function fitRow(item: OmniboxItem, width: number): { label: string; detail?: str
   return { label, detail };
 }
 
+/** The row of the item `id` in `list`, or `start` when it is not there (nothing selected yet). */
+function rowOf(list: readonly OmniboxItem[], id: string | null, start: number): number {
+  const found = list.findIndex((item) => item.id === id);
+  return found === -1 ? start : found;
+}
+
 export function Omnibox({
   servers,
   active,
@@ -1002,11 +1008,10 @@ export function Omnibox({
   ]);
   const { items, more, note, moreHits, header } = searchList ?? channelView ?? menuView ?? mainList ?? { items: [], more: 0 };
 
-  const foundIndex = items.findIndex((item) => item.id === selectedId);
   // The theme list opens on the theme in use.
   const startIndex =
     mode === "theme" && !query ? Math.max(0, items.findIndex((i) => i.themeId === themeId)) : 0;
-  const selectedIndex = foundIndex === -1 ? startIndex : foundIndex;
+  const selectedIndex = rowOf(items, selectedId, startIndex);
 
   // Preview the selected theme. When the omnibox closes without a choice
   // (Esc, Ctrl+K, a buffer chosen elsewhere), go back to the theme in use.
@@ -1031,8 +1036,7 @@ export function Omnibox({
   /** The row selected now, after every key handled so far, drawn or not. */
   const selectedRow = (): { list: OmniboxItem[]; at: number } => {
     const list = itemsRef.current;
-    const found = list.findIndex((item) => item.id === selectedIdRef.current);
-    return { list, at: found === -1 ? startIndexRef.current : found };
+    return { list, at: rowOf(list, selectedIdRef.current, startIndexRef.current) };
   };
   const moveSelection = (delta: 1 | -1) => {
     const { list, at } = selectedRow();
