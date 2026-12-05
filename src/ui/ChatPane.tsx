@@ -106,6 +106,13 @@ interface ChatPaneProps {
   jump?: { readonly lineId: string; readonly onBack: () => void };
   /** For a test: see useSmoothScroll. */
   scrollFrames?: Frames;
+  ref?: Ref<ChatPaneHandle>;
+}
+
+/** What App asks of the pane, for Ctrl+C. */
+export interface ChatPaneHandle {
+  /** Clears the input and keeps its text for Up. False when the input was empty. */
+  putAway: () => boolean;
 }
 
 const NO_USERS: NickEntry[] = [];
@@ -619,6 +626,7 @@ export function ChatPane({
   colorNamesInText = SETTINGS.colorNamesInText.default,
   jump,
   scrollFrames,
+  ref,
 }: ChatPaneProps) {
   const bar = useBarRows();
   const inputRef = useRef<ChatInputRenderable>(null);
@@ -671,6 +679,32 @@ export function ChatPane({
     setCompletion(null);
     putInInput(next, cursor);
   };
+  /**
+   * Clears the input and puts what you were typing into the Up/Down history, so Up
+   * brings it back. A password never goes in the history. On a line from the history,
+   * not edited, the line stays where it is, and the text you had before Up goes in.
+   * A big paste that waits is dropped, as by Esc. False when the input was empty.
+   *
+   *   "half a thought" -> putAway() -> ""; Up -> "half a thought"
+   */
+  const putAway = (): boolean => {
+    if (pendingPaste) {
+      setInputText(pendingPaste.typed);
+      setPendingPaste(null);
+      return true;
+    }
+    const current = inputRef.current?.value ?? inputValue;
+    if (current === "") return false;
+    const draft = historyIdxRef.current === -1 ? current : draftRef.current;
+    if (draft.trim() && !holdsPassword(draft)) remember(draft);
+    historyIdxRef.current = -1;
+    draftRef.current = "";
+    setInputText("");
+    // You cleared it, as by hand: the others stop seeing you type.
+    onTyped?.("");
+    return true;
+  };
+  useImperativeHandle(ref, () => ({ putAway }));
   /** Selects match `index` of the open list and puts it in the input. */
   const selectMatch = (active: TabCompletion, index: number) => {
     setCompletion({ ...active, index });
@@ -839,14 +873,10 @@ export function ChatPane({
     if (historyDown) {
       const hist = historyRef.current;
       if (historyIdxRef.current === -1) {
-        // Down on a draft puts it away, as in irssi: the input clears, and Up brings the
-        // draft back. A password never goes in the history, so a draft with one stays.
+        // Down on a draft puts it away, as in irssi. A password never goes in the
+        // history, so Down leaves a draft with one in the input.
         if (!current.trim() || holdsPassword(current)) return false;
-        remember(current);
-        setInputText("");
-        // You cleared it, as by hand: the others stop seeing you type.
-        onTyped?.("");
-        return true;
+        return putAway();
       }
       if (historyIdxRef.current < hist.length - 1) {
         historyIdxRef.current += 1;

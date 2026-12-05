@@ -153,7 +153,7 @@ export function hasText(selection: Selection): boolean {
  *   double-click and triple-click would stop working.
  * - With text selected, Ctrl+C copies it again (the input's own selection, made
  *   with Shift+arrows, is copied only here) and clears it, so honk does not quit.
- *   A second Ctrl+C quits as usual.
+ *   A second Ctrl+C does its usual job (see App).
  * - In the chat, Shift+Up and Shift+Down move the end of the selection one row
  *   (more when a row adds no text) and copy again, instead of scrolling. After a
  *   triple-click they add or remove whole lines. At the edge of the pane they

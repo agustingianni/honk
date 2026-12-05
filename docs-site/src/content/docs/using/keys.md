@@ -32,7 +32,7 @@ description: honk's keys, how to change them, and the Option key on macOS.
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
 | Shift+Left, Shift+Right | With chat text selected and nothing typed in the input, move the end of the selection one character left or right, and copy it again. After a double-click, one word |
-| Ctrl+C | Quit. With text selected, copy it and clear the selection instead. With the omnibox or an image preview open, close it instead |
+| Ctrl+C | Clear the input. Up brings the text back, unless it holds a password. On an empty input, press it twice within 5 seconds to quit: the status bar asks for the second press. With text selected, copy it and clear the selection instead. With the omnibox, an image preview, or a paste that asks first open, close it instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc or Ctrl+C closes the omnibox. A click outside the omnibox closes it too, and does nothing else.

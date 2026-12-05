@@ -12,7 +12,7 @@ import { releaseNotesUrl, whatsNewLine } from "./updateCheck.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
-import { ChatPane } from "./ui/ChatPane.tsx";
+import { ChatPane, type ChatPaneHandle } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { SettingsView } from "./ui/SettingsView.tsx";
@@ -102,6 +102,9 @@ interface OmniboxOpen {
   /** Open on the color themes: Enter on "theme" in the settings. */
   themes?: boolean;
 }
+
+/** How long after Ctrl+C on an empty input a second press quits, as in opencode. */
+const QUIT_PRESS_MS = 5000;
 
 /**
  * A search hit opened from the results, and the search to go back to with Esc: in a
@@ -304,6 +307,15 @@ export function App({
   // Copies selected text. See useSelectionCopy.
   const copied = useSelectionCopy(copyText);
 
+  // Ctrl+C on an empty input: a second press within QUIT_PRESS_MS quits.
+  const chatPane = useRef<ChatPaneHandle>(null);
+  const [quitPending, setQuitPending] = useState(false);
+  useEffect(() => {
+    if (!quitPending) return;
+    const timer = setTimeout(() => setQuitPending(false), QUIT_PRESS_MS);
+    return () => clearTimeout(timer);
+  }, [quitPending]);
+
   // index.tsx disconnects and exits once the renderer has closed: see its "destroy" listener.
   const quit = useCallback(() => renderer.destroy(), [renderer]);
 
@@ -455,7 +467,11 @@ export function App({
       // and quitting would drop every server. The image preview closes on any key itself.
       if (previewOpen) return false;
       if (omniboxOpen) setOmnibox(null);
-      else quit();
+      // With text in the input, Ctrl+C clears it, and Up brings the text back. With
+      // none, it asks for a second press: one stray Ctrl+C must not drop every server.
+      else if (chatPane.current?.putAway()) return true;
+      else if (quitPending) quit();
+      else setQuitPending(true);
       return true;
     }
     // The image preview takes every other key: any key closes it.
@@ -696,6 +712,7 @@ export function App({
                 />
               ) : (
               <ChatPane
+                ref={chatPane}
                 server={activeServer}
                 buffer={activeBuffer}
                 inputFocused={!omniboxOpen && !previewOpen}
@@ -741,6 +758,7 @@ export function App({
               pinCount={snapshot.pins.length}
               update={snapshot.update}
               copied={copied}
+              quitPending={quitPending}
               lagThreshold={lagThreshold}
             />
           </>
