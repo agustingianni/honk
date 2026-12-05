@@ -419,9 +419,13 @@ export const settingOf = (key: SettingKey): Setting<unknown> => SETTINGS[key];
 /** The keys of SETTINGS, in their order. */
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
 
-/** `value`, or the default of `key` when it is left out. */
-export function valueInEffect(key: SettingKey, value: unknown): unknown {
-  return value ?? SETTINGS[key].default;
+/**
+ * `value`, or the default of `key` when it is left out:
+ *
+ *   valueInEffect("mouse", undefined) -> true
+ */
+export function valueInEffect<K extends SettingKey>(key: K, value: SettingValues[K] | null | undefined): SettingsInEffect[K] {
+  return (value ?? SETTINGS[key].default) as SettingsInEffect[K];
 }
 
 /**
@@ -462,8 +466,7 @@ export const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "densi
  * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
  */
 export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
-  const inEffect = settingsInEffect(from);
-  return Object.fromEntries(DISPLAY_KEYS.map((key) => [key, inEffect[key]])) as AppDisplay;
+  return Object.fromEntries(DISPLAY_KEYS.map((key) => [key, valueInEffect(key, from[key])])) as AppDisplay;
 }
 
 /** The AppDisplay of a config that sets none of its keys. */

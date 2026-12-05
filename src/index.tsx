@@ -325,7 +325,7 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  startBell(renderer, manager, () => g.__ircHot?.live.bell ?? false);
+  startBell(renderer, manager, () => g.__ircHot?.live.bell ?? inEffect.bell);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.

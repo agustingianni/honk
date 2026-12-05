@@ -27,7 +27,7 @@ import { stsHost } from "./irc/protocol/sts.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, settingsInEffect, type SettingKey, type SettingValues } from "./settings.ts";
+import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "./settings.ts";
 import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
@@ -549,7 +549,7 @@ export interface AddedServer {
  */
 export function settingsOf(config: LoadedConfig): SettingValues {
   const all: Partial<Record<string, unknown>> = { ...config, ...config.display };
-  return Object.fromEntries(Object.keys(SETTINGS).map((key) => [key, all[key]])) as SettingValues;
+  return Object.fromEntries(SETTING_KEYS.map((key) => [key, all[key]])) as SettingValues;
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
@@ -587,7 +587,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
 
   // --theme nord, --no-mouse, --ascii (or --no-ascii to undo "ascii": true), --timestamps.
   for (const key of flaggedSettings(argv)) config = { ...config, [key]: flags[key] };
-  config = { ...config, mouse: settingsInEffect(config).mouse };
+  config = { ...config, mouse: valueInEffect("mouse", config.mouse) };
 
   // 2. Allow quick CLI --server override/addition, or a URL: honk ircs://irc.libera.chat/#libera
   const url = argv.find(isIrcUrl);

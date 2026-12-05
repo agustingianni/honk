@@ -77,7 +77,8 @@ export function stepValue(key: SettingKey, value: unknown, dir: 1 | -1): { value
  *   shownValue("nickColumnMax", undefined) -> "16 cells"     (its own show)
  */
 export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext): string {
-  const v = valueInEffect(key, value);
+  // The value is from the config, which readConfig checked, or one of the control's own values.
+  const v: unknown = valueInEffect(key, value as SettingValues[SettingKey]);
   const { show, control } = settingOf(key);
   const own = show?.(v);
   if (own !== undefined) return own;
@@ -89,7 +90,7 @@ export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext
 
 /** The text a field opens with, for a setting you type: the value in effect, as you would type it. */
 export function typedText(key: SettingKey, value: unknown): string {
-  value = valueInEffect(key, value);
+  value = valueInEffect(key, value as SettingValues[SettingKey]);
   if (value === undefined) return "";
   if (value === false) return "false";
   const control = controlOf(key);
