@@ -640,6 +640,13 @@ export function ChatPane({
   const historyRef = useRef<string[]>([]);
   const historyIdxRef = useRef<number>(-1);
   const draftRef = useRef<string>("");
+  /** Adds `line` to the end of the Up/Down history, the newest 100 lines. */
+  const remember = (line: string) => {
+    const hist = historyRef.current;
+    if (hist[hist.length - 1] === line) return;
+    hist.push(line);
+    if (hist.length > 100) hist.shift();
+  };
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
   const programmaticRef = useRef(false);
 
@@ -830,7 +837,14 @@ export function ChatPane({
 
     if (historyDown) {
       const hist = historyRef.current;
-      if (historyIdxRef.current === -1) return false;
+      if (historyIdxRef.current === -1) {
+        // Down on a draft puts it away, as in irssi: the input clears, and Up brings the
+        // draft back. Like a sent line, a password never goes in the history.
+        if (!current.trim()) return false;
+        if (!holdsPassword(current)) remember(current);
+        setInputText("");
+        return true;
+      }
       if (historyIdxRef.current < hist.length - 1) {
         historyIdxRef.current += 1;
         setInputText(hist[historyIdxRef.current]!);
@@ -963,13 +977,9 @@ export function ChatPane({
       }
       return;
     }
-    const hist = historyRef.current;
     // Up must never bring back a password, such as the one of /oper.
     const password = holdsPassword(text);
-    if (!password && hist[hist.length - 1] !== text) {
-      hist.push(text);
-      if (hist.length > 100) hist.shift();
-    }
+    if (!password) remember(text);
     historyIdxRef.current = -1;
     draftRef.current = "";
     // A refused line stays to fix, with the cursor at its end, but never a password.

@@ -2438,6 +2438,59 @@ describe("a long line in the input", () => {
     }
   });
 
+  test("Down puts a draft away: the input clears, and Up brings the draft back before the lines sent", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("half a thought");
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      // Down on the empty input does nothing.
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["half a thought"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a line from history, once edited, is a draft: Down puts it away too", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.press("ARROW_UP");
+      await pane.type(" and more");
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier and more"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Down clears a draft with a password, but Up never brings it back", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("/oper admin hunter2");
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("Down moves to the row below before it does anything else", async () => {
     const pane = await inputPane();
     try {
