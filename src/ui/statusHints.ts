@@ -50,7 +50,6 @@ function hintFor(key: string | undefined, label: string, priority: number): Hint
 
 /** What the hints call each action that has one. */
 const LABELS: Partial<Record<Action, string>> = {
-  leader: "more",
   omnibox: "omnibox",
   search: "search",
   preview: "image",
@@ -70,11 +69,9 @@ function hint(action: Action, priority: number, shown = true, afterLeader = fals
 }
 
 /**
- * The right side of the status bar. The keys people need most stay longest: the
- * omnibox, quit, switch, search, and the leader ("^X more"), whose own bar lists the
- * keys after it. The panel keys drop first: the panels are on screen already. A newer
- * release shows first, as
- * "v0.3.0 available: honk upgrade". It stays longer than every key hint but
+ * The right side of the status bar. The keys people need most stay longest, and the
+ * panel keys drop first: the panels are on screen already. A newer release shows
+ * first, as "v0.3.0 available: honk upgrade". It stays longer than every key hint but
  * ^K omnibox and ^C quit, and when the long form does not fit, it shortens to
  * "v0.3.0 available".
  */
@@ -85,7 +82,7 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
     ...hint("search", 2.5),
     ...hintFor(switchBufferName(), "switch", 2),
     ...pinHint(o.pinCount, 3.5),
-    ...hint("leader", 3),
+    ...hintFor(keyName("leader", "short"), "more", 3),
     ...hint("toggleSidebar", 4, o.sidebarFits),
     ...hint("toggleUserList", 4.5, o.nicklistFits),
     ...hint("listChannels", 5, o.canListChannels),
