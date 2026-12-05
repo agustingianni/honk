@@ -212,10 +212,10 @@ describe("checkForUpdateNow (/update)", () => {
   test("says why when GitHub does not answer, and does not fall back to the cache", async () => {
     writeCache(NOW - 60_000, "v0.3.0");
     mode = "error";
-    const answer = await checkForUpdateNow(options());
-    expect(answer.kind).toBe("failed");
-    expect(answer.kind === "failed" && answer.text).toStartWith("Could not check for updates: could not find the latest release (");
-    expect(answer.kind === "failed" && answer.text).toContain("answered 503");
+    expect(await checkForUpdateNow(options())).toEqual({
+      kind: "failed",
+      text: expect.stringMatching(/^Could not check for updates: could not find the latest release \(.* answered 503\)$/),
+    });
   });
 });
 
@@ -232,17 +232,17 @@ describe("updateCheckDisabled", () => {
     expect(updateCheckDisabled(env, version, [...args])).toBeString();
   });
   test("skips it when a proxy is set: a request straight to GitHub would show your address (#377)", () => {
-    expect(updateCheckDisabled({}, "v0.2.0", [], true)).toBe("a proxy is set, and the check would not go through it");
+    expect(updateCheckDisabled({}, "v0.2.0", [], { proxied: true })).toBe("a proxy is set, and the check would not go through it");
   });
   test("a check you ask for (/update) ignores HONK_NO_UPDATE_CHECK and CI", () => {
-    expect(updateCheckDisabled({ HONK_NO_UPDATE_CHECK: "1", CI: "true" }, "v0.2.0", [], false, true)).toBeUndefined();
+    expect(updateCheckDisabled({ HONK_NO_UPDATE_CHECK: "1", CI: "true" }, "v0.2.0", [], { asked: true })).toBeUndefined();
   });
   test.each([
     ["a source build", "dev", [], false],
     ["the demo", "v0.2.0", ["--demo"], false],
     ["a proxy", "v0.2.0", [], true],
   ] as const)("a check you ask for still skips %s", (_, version, args, proxied) => {
-    expect(updateCheckDisabled({}, version, [...args], proxied, true)).toBeString();
+    expect(updateCheckDisabled({}, version, [...args], { proxied, asked: true })).toBeString();
   });
 });
 

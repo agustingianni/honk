@@ -780,6 +780,8 @@ export class IrcManager {
   private readonly onReload: OnReload | undefined;
   /** Asks GitHub for the latest release, for /update. See askForUpdate in updateCheck.ts. */
   private readonly askForUpdate: ((proxied: boolean) => Promise<UpdateAnswer>) | undefined;
+  /** True while /update waits for GitHub. */
+  private checkingForUpdate = false;
   private readonly startArgs: readonly string[];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
@@ -1339,22 +1341,31 @@ export class IrcManager {
    */
   async checkForUpdate(): Promise<{ text: string; kind: MessageKind }[]> {
     if (!this.askForUpdate) return [{ text: "This honk cannot check for updates.", kind: "error" }];
-    // A closed server's proxy counts too: the user set one, so honk never goes around it.
-    const configs = [...[...this.servers.values()].map((s) => s.config), ...[...this.closedServers.values()].map((c) => c.config)];
-    const proxied = this.proxy !== undefined || configs.some((c) => c.proxy !== undefined);
-    const answer = await this.askForUpdate(proxied);
-    if (answer.kind === "failed") return [{ text: answer.text, kind: "error" }];
-    if (answer.kind === "current") {
-      // An older answer may have put a release in the status bar that is not newer after all.
-      if (this.update) {
-        this.update = null;
-        this.emit();
-      }
-      return [{ text: answer.text, kind: "system" }];
+    // One request at a time, however often you press Enter.
+    if (this.checkingForUpdate) return [{ text: "honk is checking for updates already.", kind: "system" }];
+    this.checkingForUpdate = true;
+    let answer: UpdateAnswer;
+    try {
+      answer = await this.askForUpdate(this.proxied());
+    } finally {
+      this.checkingForUpdate = false;
     }
-    this.update = { ...answer.update };
+    if (answer.kind === "failed") return [{ text: answer.text, kind: "error" }];
+    // "current" also takes out a notice an older answer put in the status bar.
+    this.update = answer.kind === "newer" ? answer.update : null;
     this.emit();
-    return answer.lines.map((text) => ({ text, kind: "system" }));
+    return answer.kind === "newer"
+      ? answer.lines.map((text) => ({ text, kind: "system" }))
+      : [{ text: answer.text, kind: "system" }];
+  }
+
+  /**
+   * True when the config sets a proxy anywhere, also on a closed server: then honk
+   * never asks GitHub for the latest release, since that request would go around it (#377).
+   */
+  proxied(): boolean {
+    if (this.proxy !== undefined) return true;
+    return [...this.servers.values(), ...this.closedServers.values()].some((s) => s.config.proxy !== undefined);
   }
 
   /**

@@ -148,13 +148,13 @@ export function compareVersions(a: string, b: string): number {
   const preA = pa[4];
   const preB = pb[4];
   if (preA === preB) return 0;
-  const rank = (pre: string | undefined) => (!pre ? 0 : AFTER_TAG.test(pre) ? 1 : -1);
-  if (rank(preA) !== rank(preB)) return rank(preA) - rank(preB);
-  return preA! < preB! ? -1 : 1;
+  // A release ranks 0, a build after it 1, and a pre-release -1.
+  const rank = (pre: string | undefined) => (pre === undefined ? 0 : AFTER_TAG.test(pre) ? 1 : -1);
+  return rank(preA) - rank(preB) || (preA! < preB! ? -1 : 1);
 }
 
 /** The suffix git describe adds to a tag for a later commit or local changes: "-5-gabc1234-dirty". */
-const AFTER_TAG = /^(-\d+-g[0-9a-f]+)?(-dirty)?$/;
+const AFTER_TAG = /^(-\d+-g[0-9a-f]+(-dirty)?|-dirty)$/;
 
 /** Reads the checksum of `asset` from a SHA256SUMS file in `sha256sum` format. */
 export function checksumFor(sums: string, asset: string): string | undefined {

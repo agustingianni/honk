@@ -55,16 +55,15 @@ export function defaultCachePath(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * The reason not to check, or undefined to check. `asked` is for the check you ask
- * for with /update: HONK_NO_UPDATE_CHECK and CI turn off only the check honk starts
- * by itself.
+ * The reason not to check, or undefined to check. `proxied`: the config sets a proxy.
+ * `asked` is for the check you ask for with /update: HONK_NO_UPDATE_CHECK and CI turn
+ * off only the check honk starts by itself.
  */
 export function updateCheckDisabled(
   env: NodeJS.ProcessEnv,
   version: string,
   args: string[],
-  proxied = false,
-  asked = false,
+  { proxied = false, asked = false }: { proxied?: boolean; asked?: boolean } = {},
 ): string | undefined {
   if (version === "dev") return "not a release build";
   if (!asked && env.HONK_NO_UPDATE_CHECK) return "HONK_NO_UPDATE_CHECK is set";
@@ -219,13 +218,13 @@ function checkOptions(): CheckOptions {
  * `proxied`: the config sets a proxy, so honk asks GitHub nothing (#377).
  */
 export function startUpdateCheck(args: string[], notify: UpdateCheckOptions["notify"], proxied: boolean): void {
-  if (updateCheckDisabled(process.env, VERSION, args, proxied)) return;
+  if (updateCheckDisabled(process.env, VERSION, args, { proxied })) return;
   void checkForUpdate({ ...checkOptions(), notify });
 }
 
 /** /update for this binary: checkForUpdateNow, or why this honk does not check. It never throws. */
 export async function askForUpdate(args: string[], proxied: boolean): Promise<UpdateAnswer> {
-  const reason = updateCheckDisabled(process.env, VERSION, args, proxied, true);
+  const reason = updateCheckDisabled(process.env, VERSION, args, { proxied, asked: true });
   if (reason) return { kind: "failed", text: `honk does not check for updates here: ${reason}.` };
   return checkForUpdateNow(checkOptions());
 }
