@@ -505,10 +505,17 @@ export class Commands {
       }
 
       case "update": {
-        // The answer comes after GitHub's, within a few seconds, in the buffer on screen then.
-        void this.host.checkForUpdate().then((lines) => {
-          for (const line of lines) reply(line.text, line.kind);
-        });
+        // It asks GitHub even with HONK_NO_UPDATE_CHECK set, so only a line you type may run it.
+        if (unattended) return refuse("/update runs only when you type it, not from onConnect.");
+        // GitHub answers within a few seconds. The buffer you typed it in may be closed
+        // by then, so the answer goes to the buffer on screen then.
+        const late = (text: string, kind: MessageKind) => this.replyTo(undefined, text, kind, false);
+        this.host.checkForUpdate().then(
+          (lines) => {
+            for (const line of lines) late(line.text, line.kind);
+          },
+          (err: unknown) => late(`Could not check for updates: ${(err as Error).message}`, "error"),
+        );
         return;
       }
 

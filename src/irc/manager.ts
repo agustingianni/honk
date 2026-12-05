@@ -1339,10 +1339,19 @@ export class IrcManager {
    */
   async checkForUpdate(): Promise<{ text: string; kind: MessageKind }[]> {
     if (!this.askForUpdate) return [{ text: "This honk cannot check for updates.", kind: "error" }];
-    const proxied = this.proxy !== undefined || [...this.servers.values()].some((s) => s.config.proxy !== undefined);
+    // A closed server's proxy counts too: the user set one, so honk never goes around it.
+    const configs = [...[...this.servers.values()].map((s) => s.config), ...[...this.closedServers.values()].map((c) => c.config)];
+    const proxied = this.proxy !== undefined || configs.some((c) => c.proxy !== undefined);
     const answer = await this.askForUpdate(proxied);
     if (answer.kind === "failed") return [{ text: answer.text, kind: "error" }];
-    if (answer.kind === "current") return [{ text: answer.text, kind: "system" }];
+    if (answer.kind === "current") {
+      // An older answer may have put a release in the status bar that is not newer after all.
+      if (this.update) {
+        this.update = null;
+        this.emit();
+      }
+      return [{ text: answer.text, kind: "system" }];
+    }
     this.update = { ...answer.update };
     this.emit();
     return answer.lines.map((text) => ({ text, kind: "system" }));
