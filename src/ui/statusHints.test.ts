@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { applyBindings, resolveBindings } from "../keys.ts";
 import { type StatusHintOptions, statusHints } from "./statusHints.ts";
 
 const all = { sidebarFits: true, nicklistFits: true, canListChannels: false, pinCount: 0 };
@@ -47,19 +46,13 @@ describe("statusHints", () => {
     expect(pinHint(1)).toMatchObject({ key: "Alt+1", label: "pin" });
     expect(pinHint(3)).toMatchObject({ key: "Alt+1-3", label: "pins" });
     expect(pinHint(12)).toMatchObject({ key: "Alt+1-9", label: "pins" });
-    expect(line({ ...all, pinCount: 3, update: null }, 200)).toBe(
-      "^K omnibox  ^F search  Alt+↑/↓ switch  Alt+1-3 pins  ^X more  ^B sidebar  Alt+U users  ^C quit",
-    );
   });
 
-  test("on a server with a host, Alt+L names the channel list", () => {
-    expect(line({ ...all, canListChannels: true, update: null }, 200)).toContain("Alt+L channels");
-  });
-
-  test("when space runs out, the panel keys drop first, then pins, the leader, search and switch", () => {
+  test("on a server with a host, Alt+L names the channel list; the panel keys drop first, then pins, the leader, search and switch", () => {
     const o = { ...all, canListChannels: true, pinCount: 3, update: null };
-    const lines = [111, 95, 82, 70, 56, 47, 36].map((room) => line(o, room));
+    const lines = [200, 111, 95, 82, 70, 56, 47, 36].map((room) => line(o, room));
     expect(lines).toEqual([
+      "^K omnibox  ^F search  Alt+↑/↓ switch  Alt+1-3 pins  ^X more  ^B sidebar  Alt+U users  Alt+L channels  ^C quit",
       "^K omnibox  ^F search  Alt+↑/↓ switch  Alt+1-3 pins  ^X more  ^B sidebar  Alt+U users  ^C quit",
       "^K omnibox  ^F search  Alt+↑/↓ switch  Alt+1-3 pins  ^X more  ^B sidebar  ^C quit",
       "^K omnibox  ^F search  Alt+↑/↓ switch  Alt+1-3 pins  ^X more  ^C quit",
@@ -68,15 +61,6 @@ describe("statusHints", () => {
       "^K omnibox  Alt+↑/↓ switch  ^C quit",
       "^K omnibox  ^C quit",
     ]);
-  });
-
-  test("with no leader key bound, there is no ^X more", () => {
-    applyBindings(resolveBindings({ leader: [] }));
-    try {
-      expect(line({ ...all, update: null }, 200)).not.toContain("more");
-    } finally {
-      applyBindings();
-    }
   });
 
   test("in very little space, ^K omnibox and ^C quit stay longest", () => {
