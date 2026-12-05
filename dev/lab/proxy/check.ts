@@ -359,7 +359,7 @@ async function run(c: Case): Promise<{ ok: boolean; last: string }> {
   writeFileSync(path, JSON.stringify(c.config));
   const loaded = loadConfig(["--config", path]);
   const m = new IrcManager({
-    proxy: c.proxy ?? loaded.proxy,
+    settings: { proxy: c.proxy ?? loaded.proxy },
     ...(loaded.dcc ? { dcc: loaded.dcc } : {}),
     ...(c.ca ? { protocol: { ca: CERT } } : {}),
   });

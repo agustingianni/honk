@@ -21,7 +21,7 @@ test.each([false, true])("an untrusted proxy certificate stops the reconnects, w
   cleanup.push(() => proxy.stop());
   const irc = await FakeIrcd.start({ tls });
   cleanup.push(() => irc.stop());
-  const m = new IrcManager({ protocol: FAST_RECONNECT, proxy: `https://localhost:${proxy.port}` });
+  const m = new IrcManager({ protocol: FAST_RECONNECT, settings: { proxy: `https://localhost:${proxy.port}` } });
   cleanup.push(() => m.disconnectAll());
   m.addServer({ id: "fake", host: "127.0.0.1", port: irc.port, tls, nick: "goose" });
   const status = () => m.getSnapshot().servers.find((s) => s.id === "fake")?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];

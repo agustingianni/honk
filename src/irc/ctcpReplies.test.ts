@@ -170,7 +170,7 @@ describe("CTCP replies over a connection", () => {
 
   async function connect(ctcpReplies?: boolean) {
     irc = await FakeIrcd.start({});
-    const manager = new IrcManager({ ctcpReplies });
+    const manager = new IrcManager({ settings: { ctcpReplies } });
     m = manager;
     manager.addServer({
       id: "net",
