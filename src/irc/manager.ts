@@ -854,7 +854,7 @@ export class IrcManager {
     this.configPath = options.configPath;
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
-    this.settings = options.settings ?? {};
+    this.settings = { ...options.settings };
     this.typing = new Typing(
       {
         server: (serverId) => this.servers.get(serverId),
