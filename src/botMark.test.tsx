@@ -66,8 +66,8 @@ async function botScreen(ascii: boolean): Promise<{ chat: string[]; users: strin
 
 test("a bot gets a gear before its nick on its Line and in the user list", async () => {
   expect(await botScreen(false)).toEqual({
-    chat: ["hh:mm      ⚙ci │ build passed", "hh:mm    alice │ nice"],
-    users: ["USERS (3)", "alice", "⚙ci", "goose"],
+    chat: ["hh:mm     ⚙\uFE0E ci │ build passed", "hh:mm    alice │ nice"],
+    users: ["USERS (3)", "alice", "⚙\uFE0E ci", "goose"],
   });
 });
 

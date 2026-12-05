@@ -103,3 +103,23 @@ test("the locale does not turn ASCII on", () => {
   expect(wantsAscii(undefined, { TERM: "xterm-256color" })).toBe(false);
   expect(wantsAscii(undefined, { TERM: "xterm-256color", LC_ALL: "C" })).toBe(false);
 });
+
+test("no glyph can turn into a color emoji", () => {
+  // A symbol with the Emoji property, such as the bot gear "⚙", is a one-cell glyph by
+  // default, but a font without that glyph draws the color emoji, two cells wide, over
+  // the next cell (seen with a Rex client on a small display). U+FE0E after it asks for
+  // the plain glyph. A symbol that is an emoji by default must not be a glyph at all.
+  const risky: string[] = [];
+  const strings = (v: unknown): string[] =>
+    typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
+  for (const [name, value] of Object.entries(UNICODE_GLYPHS)) {
+    for (const s of strings(value)) {
+      const chars = [...s];
+      chars.forEach((ch, i) => {
+        if (/[\x00-\x7f]/.test(ch) || !/\p{Emoji}/u.test(ch)) return;
+        if (/\p{Emoji_Presentation}/u.test(ch) || chars[i + 1] !== "\uFE0E") risky.push(`${name}: ${ch}`);
+      });
+    }
+  }
+  expect(risky).toEqual([]);
+});

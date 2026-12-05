@@ -32,7 +32,11 @@ export interface Glyphs {
   join: string;
   part: string;
   system: string;
-  /** Before the nick of a bot, on its Lines and in the user list (#378). */
+  /**
+   * Before the nick of a bot, on its Lines and in the user list (#378). U+FE0E asks for the
+   * plain glyph: a font without one draws the gear as a color emoji, two cells wide, and
+   * the space after it gives that emoji room, so it does not cover the nick.
+   */
   bot: string;
   /** Repeated to draw the "new" divider. */
   rule: string;
@@ -78,7 +82,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   join: "→",
   part: "←",
   system: "·",
-  bot: "⚙",
+  bot: "⚙\uFE0E ",
   rule: "─",
   ellipsis: "…",
   topicSeparator: "—",
