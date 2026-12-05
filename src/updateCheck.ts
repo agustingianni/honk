@@ -111,8 +111,13 @@ export function noticeLines(
 ): string[] {
   return [
     `honk ${latest} is available (you have ${current}). ${howToUpgrade(upgradeable, hint)}`,
-    `What's new in ${latest}: ${releaseNotesUrl(latest)}`,
+    whatsNewLine(latest),
   ];
+}
+
+/** "What's new in v0.3.0: <link to its release notes>". */
+export function whatsNewLine(tag: string): string {
+  return `What's new in ${tag}: ${releaseNotesUrl(tag)}`;
 }
 
 function howToUpgrade(upgradeable: boolean, hint: string | undefined): string {
