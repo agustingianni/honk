@@ -383,6 +383,12 @@ function fitRow(item: OmniboxItem, width: number): { label: string; detail?: str
   return { label, detail };
 }
 
+/** The row of the item `id` in `list`, or `start` when it is not there (nothing selected yet). */
+function rowOf(list: readonly OmniboxItem[], id: string | null, start: number): number {
+  const found = list.findIndex((item) => item.id === id);
+  return found === -1 ? start : found;
+}
+
 export function Omnibox({
   servers,
   active,
@@ -438,10 +444,17 @@ export function Omnibox({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialHitId === undefined ? null : hitItemId(initialHitId),
   );
+  // The selection at once, before React draws it: several keys can come in one input
+  // chunk, and Down then Enter must run the row Down moved to (#593).
+  const selectedIdRef = useRef(selectedId);
+  const selectId = (id: string | null) => {
+    selectedIdRef.current = id;
+    setSelectedId(id);
+  };
   /** A new query starts at the top of the list. */
   const setQuery = (text: string) => {
     setQueryText(text);
-    setSelectedId(null);
+    selectId(null);
   };
   const themeVersion = useThemeVersion();
   /** A theme was previewed, so closing must restore the theme in use. */
@@ -995,11 +1008,10 @@ export function Omnibox({
   ]);
   const { items, more, note, moreHits, header } = searchList ?? channelView ?? menuView ?? mainList ?? { items: [], more: 0 };
 
-  const foundIndex = items.findIndex((item) => item.id === selectedId);
   // The theme list opens on the theme in use.
   const startIndex =
     mode === "theme" && !query ? Math.max(0, items.findIndex((i) => i.themeId === themeId)) : 0;
-  const selectedIndex = foundIndex === -1 ? startIndex : foundIndex;
+  const selectedIndex = rowOf(items, selectedId, startIndex);
 
   // Preview the selected theme. When the omnibox closes without a choice
   // (Esc, Ctrl+K, a buffer chosen elsewhere), go back to the theme in use.
@@ -1016,21 +1028,20 @@ export function Omnibox({
     [],
   );
   if (previewThemeId) previewedRef.current = true;
-  // Several keys can arrive before React re-renders, so each move starts from the
-  // previous move's result (the updater's `prev`), not from this render's selection.
   const itemsRef = useRef(items);
   itemsRef.current = items;
   // Where the highlight is when nothing was selected yet (the current theme in the theme list).
   const startIndexRef = useRef(startIndex);
   startIndexRef.current = startIndex;
+  /** The row selected now, after every key handled so far, drawn or not. */
+  const selectedRow = (): { list: OmniboxItem[]; at: number } => {
+    const list = itemsRef.current;
+    return { list, at: rowOf(list, selectedIdRef.current, startIndexRef.current) };
+  };
   const moveSelection = (delta: 1 | -1) => {
-    setSelectedId((prev) => {
-      const list = itemsRef.current;
-      if (list.length === 0) return prev;
-      const found = list.findIndex((item) => item.id === prev);
-      const at = found === -1 ? startIndexRef.current : found;
-      return list[(at + delta + list.length) % list.length]?.id ?? null;
-    });
+    const { list, at } = selectedRow();
+    if (list.length === 0) return;
+    selectId(list[(at + delta + list.length) % list.length]?.id ?? null);
   };
 
   // A click outside the box, with any button, closes it and does nothing else, as a
@@ -1081,7 +1092,8 @@ export function Omnibox({
       setEnterPending(true);
       return;
     }
-    select(items[selectedIndex]);
+    const { list, at } = selectedRow();
+    select(list[at]);
   };
   // Runs in the render that set the flag, whose items are the typed query's results:
   // `items` and `selectedIndex` are left out of the dependencies on purpose.
