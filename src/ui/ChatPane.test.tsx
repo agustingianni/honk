@@ -2329,6 +2329,18 @@ describe("who is typing (#190)", () => {
       pane.destroy();
     }
   });
+
+  test("onTyped gets the empty input when Down puts a draft away, so your typing notice ends", async () => {
+    const typed: string[] = [];
+    const pane = await renderPane({}, 60, { inputFocused: true, onTyped: (text) => void typed.push(text) });
+    try {
+      await act(async () => pane.mockInput.typeText("hi"));
+      await act(async () => pane.mockInput.pressArrow("down"));
+      expect(typed).toEqual(["h", "hi", ""]);
+    } finally {
+      pane.destroy();
+    }
+  });
 });
 
 describe("a long line in the input", () => {
@@ -2433,6 +2445,61 @@ describe("a long line in the input", () => {
       await pane.press("END");
       await pane.type("N");
       expect(pane.rows().at(-1)).toEndWith("w11YEN");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Down puts a draft away: the input clears, and Up brings the draft back before the lines sent", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("half a thought");
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      // Down on the empty input does nothing.
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["half a thought"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a line from history, once edited, is a draft: Down puts it away too", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.press("ARROW_UP");
+      await pane.type(" and more");
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier and more"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Down leaves a draft with a password in the input, since the history never keeps one", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("/oper admin hunter2");
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows().join(" ")).toBe("/oper admin hunter2");
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows().join(" ")).toBe("/oper admin hunter2");
     } finally {
       pane.destroy();
     }
