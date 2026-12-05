@@ -891,8 +891,10 @@ export class IrcManager {
       undefined,
       options.channelListStore,
     );
-    this.ctcpReplies = new CtcpReplies({ notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) });
-    this.ctcpReplies.time = this.inEffect.ctcpTime;
+    this.ctcpReplies = new CtcpReplies({
+      notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text),
+      time: () => this.inEffect.ctcpTime,
+    });
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>
@@ -4423,6 +4425,7 @@ export class IrcManager {
       saveSettingInFile(path, key, value);
       const applied = this.applyCoreSettings({ ...readSettingsFile(path), ...flagValues(this.startArgs) });
       if (applied.includes("proxy")) this.followProxy();
+      this.emit();
     } catch (err) {
       if (!isFileProblem(err)) throw err;
       return (err as Error).message;
@@ -4449,8 +4452,6 @@ export class IrcManager {
     if (applied.includes("sendTyping") && !inEffect.sendTyping) this.typing.stopSending();
     this.settings = { ...values };
     this.inEffect = inEffect;
-    this.ctcpReplies.time = inEffect.ctcpTime;
-    this.emit();
     return applied;
   }
 

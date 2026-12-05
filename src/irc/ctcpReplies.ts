@@ -14,8 +14,8 @@
  * the OS or the CPU. PING sends back the asker's own text. TIME gives the time in
  * UTC, which everyone knows already; "ctcpTime": "local" gives your local time with
  * its offset instead, which tells your time zone. Nothing shows on the screen, and
- * "ctcpReplies": false in the config turns all of this off (the manager then makes
- * no CtcpReplies).
+ * "ctcpReplies": false in the config turns all of this off (the manager then passes
+ * no query here).
  *
  * honk answers only a query sent to you, in a DM. A query to a channel asks everyone
  * in it at once, and gets no answer. It also answers at most one query per server
@@ -107,6 +107,8 @@ export function isCtcpToMe(v: ChatView, ctx: Snapshot): boolean {
 export interface CtcpRepliesHost {
   /** Sends "NOTICE nick :text" to the server. False when it could not, as before registration. */
   notice(serverId: string, nick: string, text: string): boolean;
+  /** The "ctcpTime" setting as it is now: the time zone TIME tells. */
+  time(): CtcpTime | undefined;
 }
 
 export class CtcpReplies {
@@ -115,8 +117,6 @@ export class CtcpReplies {
 
   constructor(
     private readonly host: CtcpRepliesHost,
-    /** The "ctcpTime" setting: the time zone TIME tells. /reload changes it. */
-    public time?: CtcpTime,
     private readonly clock: Clock = systemClock,
   ) {}
 
@@ -126,7 +126,7 @@ export class CtcpReplies {
     const now = this.clock.now();
     const last = this.lastReply.get(serverId);
     if (last !== undefined && now - last < REPLY_INTERVAL_MS) return;
-    const reply = ctcpReply(v.ctcp, { now, time: this.time });
+    const reply = ctcpReply(v.ctcp, { now, time: this.host.time() });
     if (!reply) return;
     if (this.host.notice(serverId, v.from, `\x01${reply}\x01`)) this.lastReply.set(serverId, now);
   }
