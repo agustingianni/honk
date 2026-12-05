@@ -10,6 +10,25 @@ import { parseProxyUrl } from "./irc/protocol/socks5.ts";
 /** A config file honk can't use. The message names the file and says what is wrong. */
 export class ConfigError extends Error {}
 
+/**
+ * True when `err` comes from a config file honk can't use, such as a ConfigError or a
+ * missing file (ENOENT), and not from a bug in honk, which goes on to reportBug.
+ */
+export function isFileProblem(err: unknown): boolean {
+  return err instanceof ConfigError || Boolean((err as NodeJS.ErrnoException | undefined)?.code);
+}
+
+/**
+ * The line /reload says for a config file honk can't use. A ConfigError names the file.
+ * Some end in a period, some don't:
+ *
+ *   nothingChanged(new ConfigError("/x/config.json is not a JSON object"))
+ *     -> "/x/config.json is not a JSON object. Nothing changed."
+ */
+export function nothingChanged(err: unknown): string {
+  return `${(err as Error).message.replace(/\.?$/, ".")} Nothing changed.`;
+}
+
 export function isNameList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
 }

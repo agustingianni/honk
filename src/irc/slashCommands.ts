@@ -138,8 +138,6 @@ export interface CommandHost {
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
-  /** /reload: makes the servers match the config file again. The lines to show. See IrcManager.reloadConfig. */
-  reloadConfig(): { text: string; kind: MessageKind }[];
   /** /update: asks GitHub for the latest release. The lines to show. See IrcManager.checkForUpdate. */
   checkForUpdate(): Promise<{ text: string; kind: MessageKind }[]>;
   /** /ignore and /unignore: the server's new ignore list, saved if honk can. The lines to show. See IrcManager.setIgnoreList. */
@@ -499,10 +497,10 @@ export class Commands {
         return;
       }
 
-      case "reload": {
-        for (const line of this.host.reloadConfig()) reply(line.text, line.kind);
-        return;
-      }
+      // The Client runs /reload (App catches it): it reloads its own settings, then the
+      // Core's. Only a line no one typed, such as a server's login commands, gets here.
+      case "reload":
+        return refuse("/reload runs only when you type it, not from onConnect.");
 
       case "update": {
         // It asks GitHub even with HONK_NO_UPDATE_CHECK set, so only a line you type may run it.

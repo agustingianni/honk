@@ -84,9 +84,9 @@ async function save(item: (typeof items)[number], answer: Answer): Promise<void>
   await writeBundle(repoDir, catalog);
 }
 
-const manager = new IrcManager();
-// The settings screen reads and writes this file, never your own config.
+// The settings screen and /reload read and write this file, never your own config.
 const configPath = join(tmpdir(), "honk-review-themes.json");
+const manager = new IrcManager({ configPath });
 let client = startClientSettings(loadConfig(["--config", configPath]), process.env);
 const settings = settingsAccess({
   configPath,

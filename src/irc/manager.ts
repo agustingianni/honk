@@ -1,5 +1,6 @@
-import { defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor, settingsOf } from "../config.ts";
-import { ConfigError } from "../configValues.ts";
+import { defaultNick, flagValues, type LoadedConfig, readReloadable, sameHost, serversFor, settingsOf } from "../config.ts";
+import { isFileProblem, nothingChanged } from "../configValues.ts";
+import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { changedSettings, SETTING_KEYS, SETTINGS, settingsInEffect, type SettingsInEffect, type SettingKey, type SettingValues } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
@@ -162,8 +163,6 @@ import {
   canPin,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
-import { defaultConfigPath } from "../config.ts";
-import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
 import { oneAtATime, runPasswordCommand } from "../passwordCommand.ts";
 import { saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
@@ -626,7 +625,15 @@ export interface ClientReload {
   notes: string[];
 }
 
-const NO_CLIENT_RELOAD: ClientReload = { applied: [], later: [], notes: [] };
+/** A /reload with nothing from the Client, as a test of the Core alone runs it. */
+export const NO_CLIENT_CHANGES: ClientReload = { applied: [], later: [], notes: [] };
+
+/** What /reload did: the lines to show, and whether it read the file. */
+export interface ReloadResult {
+  /** False when honk can't use the file: then nothing changed. */
+  ok: boolean;
+  lines: { text: string; kind: MessageKind }[];
+}
 
 export class IrcManager {
   /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
@@ -723,8 +730,8 @@ export class IrcManager {
   /** The "countBotUnread" of the config. See countsInUnread. */
   private countBotUnread: boolean = SETTINGS.countBotUnread.default;
   /**
-   * The settings of the config file honk runs with, which /reload compares the file with.
-   * A changed one that waits for the next start keeps its old value here.
+   * The settings of the config file, as the Core last read them. Only those whose scope
+   * is "core" count here: the Client keeps the others (see clientSettings.ts).
    */
   private settings: SettingValues;
 
@@ -1274,11 +1281,6 @@ export class IrcManager {
     this.getControl(id).afterLogin = () => {
       if (this.active?.serverId === id) onLogin(id);
     };
-  }
-
-  /** The config file, as the welcome screen names it, such as "~/.config/honk/config.json". */
-  configFileShown(): string {
-    return shownPath(this.configPath ?? defaultConfigPath());
   }
 
   /**
@@ -4329,18 +4331,15 @@ export class IrcManager {
    *
    *   Reloaded /home/goose/.config/honk/config.json: opened lab, reconnected OverTheWire.
    */
-  reloadConfig(client: ClientReload = NO_CLIENT_RELOAD): { text: string; kind: MessageKind }[] {
+  reloadConfig(client: ClientReload): ReloadResult {
     const path = this.configPath;
-    if (!path) return [{ text: "honk has no config file to reload.", kind: "error" }];
+    if (!path) return { ok: false, lines: [{ text: "honk has no config file to reload.", kind: "error" }] };
     let reloaded: LoadedConfig;
     try {
       reloaded = readReloadable(path, this.startArgs);
     } catch (err) {
-      // A bug in honk is not the file's fault: it goes on to reportBug.
-      if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
-      // A ConfigError names the file. Some end in a period, some don't.
-      const reason = (err as Error).message.replace(/\.?$/, ".");
-      return [{ text: `${reason} Nothing changed.`, kind: "error" }];
+      if (!isFileProblem(err)) throw err;
+      return { ok: false, lines: [{ text: nothingChanged(err), kind: "error" }] };
     }
     const entries = reloaded.servers;
     const wanted = new Set(entries.map((e) => e.id));
@@ -4406,7 +4405,7 @@ export class IrcManager {
       lines.push({ text: `${quoted(later)} ${later.length === 1 ? "changes" : "change"} when honk starts again.`, kind: "system" });
     }
     if (lines.length === 0) lines.push({ text: `Nothing changed in ${path}.`, kind: "system" });
-    return lines;
+    return { ok: true, lines };
   }
 
   /** Applies a setting whose scope is "core", at the start and at /reload. */
@@ -4439,14 +4438,42 @@ export class IrcManager {
   }
 
   /**
+   * The settings screen saves a setting whose scope is "core" here: the Core writes
+   * `value` for `key` in the config file (undefined takes the key out, back to its
+   * default), then applies the file's settings. Only the settings are read, so a server
+   * entry honk can't use does not stop a save. Returns why it could not, and then the
+   * file is unchanged:
+   *
+   *   saveCoreSetting("ctcpTime", "utc")   -> undefined, and CTCP TIME answers in UTC
+   *   saveCoreSetting("joinPart", "smart") -> '"joinPart" is the Client's to save'
+   */
+  saveCoreSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined): string | undefined {
+    if (SETTINGS[key].scope !== "core") return `"${key}" is the Client's to save`;
+    const path = this.configPath;
+    if (!path) return "honk has no config file to save to.";
+    try {
+      saveSettingInFile(path, key, value);
+      this.applyCoreSettings({ ...readSettingsFile(path), ...flagValues(this.startArgs) });
+    } catch (err) {
+      if (!isFileProblem(err)) throw err;
+      return (err as Error).message;
+    }
+    return undefined;
+  }
+
+  /** The settings whose scope is "core", as the Core uses them now, for the settings screen. */
+  coreSettings(): Partial<SettingValues> {
+    return Object.fromEntries(SETTING_KEYS.filter((key) => SETTINGS[key].scope === "core").map((key) => [key, this.settings[key]]));
+  }
+
+  /**
    * Applies the settings in `values` whose scope is "core" and that changed, such as
    * "highlights" or "proxy". A new "proxy" connects again each server that uses it.
-   * /reload calls it, and the Client after you save a setting. Returns the changed keys
-   * and the servers that connect again:
+   * Returns the changed keys and the servers that connect again:
    *
    *   applyCoreSettings({ ...settings, ctcpTime: "local" }) -> { applied: ["ctcpTime"], moved: [] }
    */
-  applyCoreSettings(values: SettingValues): { applied: SettingKey[]; moved: string[] } {
+  private applyCoreSettings(values: SettingValues): { applied: SettingKey[]; moved: string[] } {
     const applied = changedSettings(this.settings, values).filter((key) => SETTINGS[key].scope === "core");
     const inEffect = settingsInEffect(values);
     for (const key of applied) this.applySetting(key, inEffect);
@@ -4718,7 +4745,6 @@ export class IrcManager {
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),
     saveServer: (serverId) => this.saveServer(serverId),
-    reloadConfig: () => this.reloadConfig(),
     checkForUpdate: () => this.checkForUpdate(),
     setIgnoreList: (serverId, list) => this.setIgnoreList(serverId, list),
     pin: (serverId, name) => this.pin(serverId, name),

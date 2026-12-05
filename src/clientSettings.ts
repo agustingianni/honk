@@ -1,14 +1,15 @@
 // The settings the Client (the TUI) owns: it applies those whose scope is "client",
-// keeps the "keys" of the config, and knows each setting's value in use. It also saves
-// a setting from the settings screen and the theme picker, and hands those whose scope
-// is "core" to the manager (see docs/adr/0008-a-core-and-clients.md):
+// keeps the "keys" of the config, and keeps the ones that wait for the next start. It
+// saves its own settings from the settings screen and the theme picker. A setting whose
+// scope is "core" is the Core's: the Client asks it to save one, and to /reload its part
+// (see docs/adr/0008-a-core-and-clients.md):
 //
 //   "joinPart": "smart" in the file, then /reload -> the channel hides old joins at once
-//   save("ctcpTime", "local")                     -> the file, then manager.applyCoreSettings
+//   save("ctcpTime", "local")                     -> manager.saveCoreSetting("ctcpTime", "local")
 
 import { flaggedSettings, flagValues, type LoadedConfig, readReloadable, settingsOf } from "./config.ts";
-import { ConfigError } from "./configValues.ts";
-import type { ClientReload } from "./irc/manager.ts";
+import { isFileProblem, nothingChanged } from "./configValues.ts";
+import type { ClientReload, ReloadResult } from "./irc/manager.ts";
 import type { KeyOverrides } from "./keys.ts";
 import { appDisplay, changedSettings, DISPLAY_KEYS, SETTINGS, settingsInEffect, type SettingKey, type SettingValues } from "./settings.ts";
 import { readSettingsFile, saveSettingInFile } from "./settingsFile.ts";
@@ -41,8 +42,8 @@ export interface ClientSettings {
   /** The "keys" of the config, as last read. */
   keys: KeyOverrides;
   /**
-   * Every setting, as honk uses it now. One whose scope is "start" keeps the value honk
-   * started with. The settings screen shows them.
+   * The settings as the Client uses them now. One whose scope is "start" keeps the value
+   * honk started with. Those whose scope is "core" are the Core's: see coreSettings.
    */
   inUse: SettingValues;
 }
@@ -108,10 +109,11 @@ export function reloadLiveSettings(
 
 /**
  * `now` with the settings honk read, `values`, put in use: the client's at once, the
- * "start" ones not before the next start. `changed` is every setting that differs.
+ * "start" ones not before the next start. `changed` is every one of them that differs.
+ * Those whose scope is "core" are left to the Core.
  */
 function takeValues(now: ClientSettings, values: SettingValues, env: Env): { next: ClientSettings; changed: SettingKey[]; warnings: string[] } {
-  const changed = changedSettings(now.inUse, values);
+  const changed = changedSettings(now.inUse, values).filter((key) => SETTINGS[key].scope !== "core");
   const { next: live, warnings } = reloadLiveSettings(now.live, values, changed, env);
   const waiting = Object.fromEntries(scoped(changed, "start").map((key) => [key, now.inUse[key]]));
   return { next: { ...now, live, inUse: { ...values, ...waiting } }, changed, warnings };
@@ -135,10 +137,11 @@ export function reloadClientSettings(
   return { next: { ...next, keys }, report: { applied: scoped(changed, "client"), later: scoped(changed, "start"), notes }, warnings };
 }
 
-/** The manager, as the client's settings use it. */
+/** The manager, as the client's settings use it. See IrcManager for each. */
 export interface CoreSettings {
-  applyCoreSettings(values: SettingValues): unknown;
-  reloadConfig(client: ClientReload): Line[];
+  saveCoreSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined): string | undefined;
+  coreSettings(): Partial<SettingValues>;
+  reloadConfig(client: ClientReload): ReloadResult;
 }
 
 /** Where the client's settings live and go. */
@@ -156,70 +159,72 @@ export interface SettingsIo {
 }
 
 /**
- * Writes `value` for `key` in the config file (undefined takes the key out), then
- * applies the file's settings: the client's here, the Core's in `core`. Only the
- * settings are read, so a server entry honk can't use does not stop a save. Returns why
- * it could not, and then the file is unchanged:
+ * Saves `value` for `key` in the config file (undefined takes the key out, back to its
+ * default), and applies it. The Client writes its own settings. One whose scope is
+ * "core" is the Core's to write and apply. Only the settings are read, so a server entry
+ * honk can't use does not stop a save. Returns why it could not, and then the file is
+ * unchanged:
  *
- *   saveClientSetting("nickColumnMax", 40, io)
+ *   saveSetting("nickColumnMax", 40, io)
  *     -> 'config.json: "nickColumnMax" must be a whole number from 8 to 32, not 40'
  */
-export function saveClientSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined, io: SettingsIo): string | undefined {
+function saveSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined, io: SettingsIo): string | undefined {
+  if (SETTINGS[key].scope === "core") return io.core.saveCoreSetting(key, value);
   let values: SettingValues;
   try {
     saveSettingInFile(io.configPath, key, value);
     values = { ...readSettingsFile(io.configPath), ...flagValues(io.startArgs) };
   } catch (err) {
-    if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
+    if (!isFileProblem(err)) throw err;
     return (err as Error).message;
   }
-  const { next, changed, warnings } = takeValues(io.now(), values, io.env);
+  const { next, warnings } = takeValues(io.now(), values, io.env);
   io.use(next, warnings);
-  if (scoped(changed, "core").length > 0) io.core.applyCoreSettings(values);
   return undefined;
 }
 
 /**
- * /reload: the client's part first, so the screen shows the new settings, then the
- * Core's, which says one line for both. A file honk can't read changes nothing, and
- * the Core says why.
+ * /reload: the Client reads the file for its part, the Core reloads its own and says
+ * one line for both. The Client's part applies only when the Core could read the file
+ * too, so a file honk can't use changes nothing on either side.
  */
-export function reloadSettings(io: SettingsIo): Line[] {
+function reload(io: SettingsIo): Line[] {
   let reloaded: LoadedConfig;
   try {
     reloaded = readReloadable(io.configPath, io.startArgs);
   } catch (err) {
-    if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
-    return io.core.reloadConfig({ applied: [], later: [], notes: [] });
+    if (!isFileProblem(err)) throw err;
+    return [{ text: nothingChanged(err), kind: "error" }];
   }
   const { next, report, warnings } = reloadClientSettings(io.now(), reloaded, io.env);
-  io.use(next, warnings);
-  return io.core.reloadConfig(report);
+  const done = io.core.reloadConfig(report);
+  if (done.ok) io.use(next, warnings);
+  return done.lines;
 }
 
 /** What App needs of the settings: the settings screen, and /reload. */
 export interface SettingsAccess {
   /** The settings the config file holds now: a key left out is undefined. Throws a ConfigError. */
   settingsInFile(): SettingValues;
-  /** The settings in use now: a "start" one keeps the value honk started with. */
+  /** The settings in use now, the Core's too: a "start" one keeps the value honk started with. */
   settingsInUse(): SettingValues;
-  /** See saveClientSetting. */
+  /** Saves a setting in the config file and applies it. Returns why it could not. */
   saveSetting<K extends SettingKey>(key: K, value: SettingValues[K] | undefined): string | undefined;
   /** The config file, as the screen names it, such as "~/.config/honk/config.json". */
   configFileShown(): string;
   /** The settings a command-line flag sets for this run, such as "theme" for --theme. */
   flaggedSettings(): SettingKey[];
-  /** See reloadSettings. */
+  /** /reload: the Client's settings, then the Core's. Returns the lines to show. */
   reload(): Line[];
 }
 
 export function settingsAccess(io: SettingsIo): SettingsAccess {
   return {
     settingsInFile: () => readSettingsFile(io.configPath),
-    settingsInUse: () => io.now().inUse,
-    saveSetting: (key, value) => saveClientSetting(key, value, io),
+    settingsInUse: () => ({ ...io.now().inUse, ...io.core.coreSettings() }),
+    saveSetting: (key, value) => saveSetting(key, value, io),
     configFileShown: () => shownPath(io.configPath),
     flaggedSettings: () => flaggedSettings(io.startArgs),
-    reload: () => reloadSettings(io),
+    reload: () => reload(io),
   };
 }

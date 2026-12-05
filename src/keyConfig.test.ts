@@ -2,12 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseKeypress } from "@opentui/core";
-import { settingsAccess, startClientSettings } from "./clientSettings.ts";
 import { loadConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { readKeys } from "./keyConfig.ts";
 import { applyBindings, keyName, type KeyPress, leaderKeyName, matches, resolveBindings } from "./keys.ts";
+import { testSettings } from "./testApp.tsx";
 import { tempDir } from "./testTempDir.ts";
 
 afterEach(() => applyBindings());
@@ -124,20 +124,8 @@ test("the config file's keys reach loadConfig", () => {
 test("/reload reads the keys again, and keeps them when the file is wrong", () => {
   const path = join(tempDir("keys"), "config.json");
   writeFileSync(path, JSON.stringify({ servers: [] }));
-  // As index.tsx does it, with the settings kept here instead of in its hot state: each
-  // draw puts the keys in use.
-  let now = startClientSettings(loadConfig(["--config", path]), {});
-  const settings = settingsAccess({
-    configPath: path,
-    startArgs: [],
-    env: {},
-    core: new IrcManager({ configPath: path }),
-    now: () => now,
-    use: (next) => {
-      now = next;
-      applyBindings(resolveBindings(next.keys));
-    },
-  });
+  // As index.tsx does it: each draw puts the keys in use.
+  const settings = testSettings(new IrcManager({ configPath: path }), path, { onUse: (next) => applyBindings(resolveBindings(next.keys)) });
 
   writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+g" } }));
   expect(settings.reload()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);

@@ -7,7 +7,7 @@ import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { configNotice, defaultConfigPath, loadConfig, settingsOf } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { appDisplay, settingsInEffect } from "./settings.ts";
-import { type ClientSettings, type LiveSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
+import { type ClientSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -20,7 +20,7 @@ import { startProgramStatus } from "./programStatus.ts";
 import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs } from "./ui/glyphs.ts";
-import { applyBindings, applyPlatform, type KeyOverrides, resolveBindings } from "./keys.ts";
+import { applyBindings, applyPlatform, resolveBindings } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
@@ -77,14 +77,14 @@ interface HotState {
   /** The theme in use. Kept here so a hot reload, which resets src/theme.ts, keeps it. */
   themeId: string;
   /**
-   * The client's settings, such as "density", "ascii" and the time format: kept here,
-   * since a hot reload resets src/ui/glyphs.ts and src/ui/timeFormat.ts. /reload changes them.
+   * The client's settings, such as "density", "ascii", the time format and the "keys":
+   * kept here, since a hot reload resets src/ui/glyphs.ts, src/ui/timeFormat.ts and
+   * src/keys.ts. /reload and the settings screen change them. Optional: a hot reload may
+   * keep a HotState from before it was here (see clientOf).
    */
-  live: LiveSettings;
-  /** Every setting as honk uses it now, for the settings screen. See ClientSettings. */
-  inUse: ClientSettings["inUse"];
+  client?: ClientSettings;
   /** The config file honk read, or the one it creates: the settings screen and /reload use it. */
-  configPath: string;
+  configPath?: string;
   /** Goes up when /reload changed "ascii", "timestamps" or "theme": App draws its rows again. */
   styleVersion: number;
   saveTheme: (id: string) => void;
@@ -98,8 +98,6 @@ interface HotState {
   saveSidebarHideRead?: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
-  keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
@@ -109,19 +107,26 @@ interface HotState {
 }
 
 /**
+ * The client's settings in `hot`. A hot reload may keep a HotState from before they
+ * were in one field: then they are read from the config file again.
+ */
+function clientOf(hot: HotState): ClientSettings {
+  hot.client ??= startClientSettings(loadConfigOrExit(), process.env);
+  return hot.client;
+}
+
+/**
  * Puts the client's settings `next` in use, after /reload or a save. A new "ascii",
  * "timestamps" or "theme" changes the text and colors of rows App keeps, so App draws
  * them again, as the theme picker makes it do. `warnings` go to *status.
  */
 function useClientSettings(hot: HotState, next: ClientSettings, warnings: string[]): void {
-  const now = hot.live;
+  const now = clientOf(hot).live;
   const theme = selectTheme(next.live.theme, hot.themes);
   if (next.live.theme !== now.theme && theme.warning) warnings = [...warnings, theme.warning];
   for (const warning of warnings) hot.manager.addAppNotice(warning);
   if (next.live.ascii !== now.ascii || next.live.timeFormat !== now.timeFormat || theme.entry.id !== hot.themeId) hot.styleVersion += 1;
-  hot.live = next.live;
-  hot.keys = next.keys;
-  hot.inUse = next.inUse;
+  hot.client = next;
   hot.themeId = theme.entry.id;
   hot.renderer.useMouse = next.live.mouse;
   (hot.render ?? renderApp)(hot);
@@ -130,11 +135,11 @@ function useClientSettings(hot: HotState, next: ClientSettings, warnings: string
 /** The settings App and the settings screen use, kept in `hot`. */
 function clientSettingsAccess(hot: HotState): SettingsAccess {
   return settingsAccess({
-    configPath: hot.configPath,
+    configPath: hot.configPath ?? defaultConfigPath(),
     startArgs: args,
     env: process.env,
     core: hot.manager,
-    now: () => ({ live: hot.live, keys: hot.keys, inUse: hot.inUse }),
+    now: () => clientOf(hot),
     use: (next, warnings) => useClientSettings(hot, next, warnings),
   });
 }
@@ -327,7 +332,7 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  startBell(renderer, manager, () => g.__ircHot?.live.bell ?? inEffect.bell);
+  startBell(renderer, manager, () => g.__ircHot?.client?.live.bell ?? inEffect.bell);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
@@ -352,7 +357,8 @@ if (!g.__ircHot) {
     // The pick holds for this run, also when --theme wins over the file or the file
     // can't be written: the save draws with hot.themeId.
     hot.themeId = id;
-    hot.live = { ...hot.live, theme: id };
+    const client = clientOf(hot);
+    hot.client = { ...client, live: { ...client.live, theme: id } };
     const error = clientSettingsAccess(hot).saveSetting("theme", id);
     if (error) manager.addAppNotice(`could not save the theme: ${error}`);
   };
@@ -372,7 +378,7 @@ if (!g.__ircHot) {
     version: 0,
     themes,
     themeId: selected.entry.id,
-    ...startClientSettings(config, process.env),
+    client: startClientSettings(config, process.env),
     configPath,
     styleVersion: 0,
     saveTheme,
@@ -399,11 +405,11 @@ renderApp(hot);
 /** Draws App with what `hot` holds. A new hot.version starts App over. */
 function renderApp(hot: HotState): void {
   applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
-  applyGlyphs(hot.live.ascii);
+  const { live, keys } = clientOf(hot);
+  applyGlyphs(live.ascii);
   applyPlatform(process.platform);
-  // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
-  applyBindings(resolveBindings(hot.keys ?? {}));
-  applyTimeFormat(hot.live.timeFormat);
+  applyBindings(resolveBindings(keys));
+  applyTimeFormat(live.timeFormat);
   // appDisplay below: a hot reload may keep a HotState from before one of its keys was in it.
   hot.root.render(
     <App
@@ -418,11 +424,11 @@ function renderApp(hot: HotState): void {
       initialHideRead={hot.sidebarHideRead ?? false}
       onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
       logSearch={hot.logSearch}
-      display={appDisplay(hot.live.display)}
+      display={appDisplay(live.display)}
       styleVersion={hot.styleVersion}
       imageProtocol={hot.imageProtocol}
       dcc={hot.dcc}
-      openLink={linkOpener(hot.live.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
+      openLink={linkOpener(live.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
       copyText={hot.copyText}
     />,
   );

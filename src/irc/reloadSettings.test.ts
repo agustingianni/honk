@@ -7,10 +7,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
-import { type ClientSettings, settingsAccess, startClientSettings } from "../clientSettings.ts";
-import { loadConfig, readConfigServers } from "../config.ts";
+import { readConfigServers } from "../config.ts";
+import { testSettings } from "../testApp.tsx";
 import { tempDir } from "../testTempDir.ts";
-import { IrcManager } from "./manager.ts";
+import { type ClientReload, IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
 let irc: FakeIrcd | undefined;
@@ -24,34 +24,26 @@ afterEach(async () => {
 });
 
 /**
- * A config file holding `config`, a manager that reads it, and the client's settings,
- * kept here instead of in index.tsx's hot state. `uses` counts their puts in use.
+ * A config file holding `config`, a manager that reads it, and the client's settings, as
+ * index.tsx keeps them. `client.uses` counts their puts in use, and `client.coreSaves`
+ * the saves the Client hands to the Core.
  */
-function start(config: object) {
+function start(config: object, startArgs: string[] = []) {
   const path = join(tempDir("reload-settings"), "config.json");
   const write = (c: object) => writeFileSync(path, JSON.stringify(c));
   write(config);
-  m = new IrcManager({ configPath: path });
-  let now: ClientSettings = startClientSettings(loadConfig(["--config", path]), {});
-  const client = { now: () => now, uses: 0, core: [] as unknown[] };
+  const manager = new IrcManager({ configPath: path, startArgs });
+  m = manager;
+  const client = { uses: 0, coreSaves: [] as string[] };
   const core = {
-    applyCoreSettings: (values: Parameters<IrcManager["applyCoreSettings"]>[0]) => {
-      client.core.push(values);
-      return m!.applyCoreSettings(values);
-    },
-    reloadConfig: (report: Parameters<IrcManager["reloadConfig"]>[0]) => m!.reloadConfig(report),
+    saveCoreSetting: ((key, value) => {
+      client.coreSaves.push(key);
+      return manager.saveCoreSetting(key, value);
+    }) as IrcManager["saveCoreSetting"],
+    coreSettings: () => manager.coreSettings(),
+    reloadConfig: (report: ClientReload) => manager.reloadConfig(report),
   };
-  const settings = settingsAccess({
-    configPath: path,
-    startArgs: [],
-    env: {},
-    core,
-    now: () => now,
-    use: (next) => {
-      now = next;
-      client.uses += 1;
-    },
-  });
+  const settings = testSettings(manager, path, { startArgs, core, onUse: () => void (client.uses += 1) });
   return { path, write, reload: () => settings.reload().map((l) => l.text), settings, client };
 }
 
@@ -82,10 +74,10 @@ test("a setting no one can change while honk runs is named, at each /reload unti
 });
 
 test("the client applies the display settings and the theme, and leaves the title for the next start", () => {
-  const { path, write, reload, client } = start({ servers: [] });
+  const { path, write, reload, settings } = start({ servers: [] });
   write({ servers: [], theme: "nord", joinPart: "smart", density: "compact", title: false });
   expect(reload()).toEqual([`Reloaded ${path}: changed "theme", "density" and "joinPart".`, `"title" changes when honk starts again.`]);
-  const { live, inUse } = client.now();
+  const { live, inUse } = settings.now();
   expect([live.theme, live.display.joinPart, live.display.density]).toEqual(["nord", "smart", "compact"]);
   expect(inUse.title).toBeUndefined();
 });
@@ -97,26 +89,31 @@ test("one /reload says the Core's and the client's settings in one line, in the 
 });
 
 test("a file honk can't use changes nothing, on either side", () => {
-  const { write, reload, client } = start({ servers: [] });
+  const { write, reload, client, settings } = start({ servers: [] });
   write({ servers: [], theme: "nord", keys: { nope: ["x"] } });
   expect(reload()).toEqual([expect.stringContaining("Nothing changed.")]);
   expect(client.uses).toBe(0);
-  expect(client.now().live.theme).toBeUndefined();
+  expect(settings.now().live.theme).toBeUndefined();
 });
 
 test("a setting saved from honk applies at once, and /reload then finds no change", () => {
   const { path, reload, settings, client } = start({ servers: [] });
   expect(settings.saveSetting("theme", "nord")).toBeUndefined();
-  // A client setting: the manager is not called.
-  expect(client.core).toEqual([]);
-  expect(client.now().live.theme).toBe("nord");
+  expect(settings.now().live.theme).toBe("nord");
   expect(settings.saveSetting("highlights", ["deploy"])).toBeUndefined();
-  expect(client.core).toEqual([{ theme: "nord", highlights: ["deploy"] }].map((v) => expect.objectContaining(v)));
+  // Each side saves its own: "highlights" is the Core's.
+  expect(client.coreSaves).toEqual(["highlights"]);
+  expect(m!.coreSettings().highlights).toEqual(["deploy"]);
   expect(settings.settingsInUse()).toMatchObject({ theme: "nord", highlights: ["deploy"] });
   expect(reload()).toEqual([`Nothing changed in ${path}.`]);
   // Back to the default: the key leaves the file.
   expect(settings.saveSetting("theme", undefined)).toBeUndefined();
   expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual({ servers: [], highlights: ["deploy"] });
+});
+
+test("the Core saves only its own settings", () => {
+  start({ servers: [] });
+  expect(m!.saveCoreSetting("joinPart", "smart")).toBe(`"joinPart" is the Client's to save`);
 });
 
 test("a value the setting refuses is not saved, and says why", () => {
@@ -141,29 +138,27 @@ test("a key set to its default, or left out, is no change", () => {
 });
 
 test("a save reads only the settings: a part of the file honk can't use does not stop it", () => {
-  const { path, write, settings, client } = start({ servers: [] });
+  const { path, write, settings } = start({ servers: [] });
   write({ servers: [{ host: "" }], keys: { nope: ["x"] } });
   expect(settings.saveSetting("bell", true)).toBeUndefined();
-  expect(JSON.parse(readFileSync(path, "utf-8")).bell).toBe(true);
-  expect(client.now().live.bell).toBe(true);
+  expect(settings.saveSetting("ctcpTime", "local")).toBeUndefined();
+  expect(JSON.parse(readFileSync(path, "utf-8"))).toMatchObject({ bell: true, ctcpTime: "local" });
+  expect(settings.now().live.bell).toBe(true);
+  expect(m!.coreSettings().ctcpTime).toBe("local");
 });
 
 test("a flag on the command line still wins over a saved value", () => {
-  const path = join(tempDir("reload-settings"), "config.json");
-  writeFileSync(path, "{}");
-  m = new IrcManager({ configPath: path });
-  let now = startClientSettings(loadConfig(["--config", path, "--theme", "dusk"]), {});
-  const settings = settingsAccess({ configPath: path, startArgs: ["--theme", "dusk"], env: {}, core: m, now: () => now, use: (next) => void (now = next) });
+  const { path, settings } = start({}, ["--theme", "dusk"]);
   expect(settings.saveSetting("theme", "nord")).toBeUndefined();
   expect(JSON.parse(readFileSync(path, "utf-8")).theme).toBe("nord");
-  expect(now.live.theme).toBe("dusk");
+  expect(settings.now().live.theme).toBe("dusk");
   expect(settings.flaggedSettings()).toEqual(["theme"]);
 });
 
 test("taking a key out when there is no file writes nothing and is no error", () => {
   const path = join(tempDir("reload-settings"), "none.json");
   m = new IrcManager({ configPath: path });
-  let now = startClientSettings(loadConfig(["--config", path]), {});
-  const settings = settingsAccess({ configPath: path, startArgs: [], env: {}, core: m, now: () => now, use: (next) => void (now = next) });
+  const settings = testSettings(m, path);
   expect(settings.saveSetting("bell", undefined)).toBeUndefined();
+  expect(settings.saveSetting("ctcpTime", undefined)).toBeUndefined();
 });
