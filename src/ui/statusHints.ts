@@ -35,9 +35,9 @@ export interface StatusHintOptions {
 
 /**
  * "Alt+1 pin", "Alt+1-3 pins", up to "Alt+1-9 pins" (see pinRangeName in keys.ts): the
- * keys that select a pin, or nothing with no pins. It drops first.
+ * keys that select a pin, or nothing with no pins.
  */
-function pinHint(pinCount: number, priority = 5, afterLeader = false): Hint[] {
+function pinHint(pinCount: number, priority: number, afterLeader = false): Hint[] {
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
   return hintFor(pinRangeName(last, afterLeader), last === 1 ? "pin" : "pins", priority);
@@ -50,6 +50,7 @@ function hintFor(key: string | undefined, label: string, priority: number): Hint
 
 /** What the hints call each action that has one. */
 const LABELS: Partial<Record<Action, string>> = {
+  leader: "more",
   omnibox: "omnibox",
   search: "search",
   preview: "image",
@@ -69,7 +70,10 @@ function hint(action: Action, priority: number, shown = true, afterLeader = fals
 }
 
 /**
- * The right side of the status bar. A newer release shows first, as
+ * The right side of the status bar. The keys people need most stay longest: the
+ * omnibox, quit, switch, search, and the leader ("^X more"), whose own bar lists the
+ * keys after it. The panel keys drop first: the panels are on screen already. A newer
+ * release shows first, as
  * "v0.3.0 available: honk upgrade". It stays longer than every key hint but
  * ^K omnibox and ^C quit, and when the long form does not fit, it shortens to
  * "v0.3.0 available".
@@ -78,11 +82,13 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
   const withUpdate = (update: Hint | undefined): Hint[] => [
     ...(update ? [update] : []),
     ...hint("omnibox", 0),
-    ...hint("toggleSidebar", 3, o.sidebarFits),
-    ...hint("toggleUserList", 4, o.nicklistFits),
-    ...hint("listChannels", 4.5, o.canListChannels),
+    ...hint("search", 2.5),
     ...hintFor(switchBufferName(), "switch", 2),
-    ...pinHint(o.pinCount),
+    ...pinHint(o.pinCount, 3.5),
+    ...hint("leader", 3),
+    ...hint("toggleSidebar", 4, o.sidebarFits),
+    ...hint("toggleUserList", 4.5, o.nicklistFits),
+    ...hint("listChannels", 5, o.canListChannels),
     { key: "^C", label: "quit", priority: 1 },
   ];
 
