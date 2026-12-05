@@ -117,7 +117,7 @@ test("no glyph can turn into a color emoji", () => {
       const chars = [...s];
       chars.forEach((ch, i) => {
         if (/[\x00-\x7f]/.test(ch) || !/\p{Emoji}/u.test(ch)) return;
-        if (/\p{Emoji_Presentation}/u.test(ch) || chars[i + 1] !== "︎") risky.push(`${name}: ${ch}`);
+        if (/\p{Emoji_Presentation}/u.test(ch) || chars[i + 1] !== "\uFE0E") risky.push(`${name}: ${ch}`);
       });
     }
   }

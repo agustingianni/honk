@@ -59,7 +59,7 @@ channel has the server's bot flag for it. honk then draws a gear before the nick
 lines and in the user list (`[b]` in ASCII mode):
 
 ```text
-14:02     ⚙ ci │ build passed
+14:02     ⚙︎ ci │ build passed
 14:02    alice │ nice
 ```
 
