@@ -113,11 +113,27 @@ describe("Chat", () => {
     expect(logged).toEqual(["NickServ: notice NickServ"]);
   });
 
-  test("a DM open under another case of the nick also takes the notice", () => {
+  test("a DM open under another case of the nick also takes the notice, and the sender's casing", () => {
     // The manager shows a line in the Buffer whose name matches, ignoring case.
-    const { shown, chat } = setup([], "goose", "@+", [], ["nickserv"]);
+    const { shown, renamed, chat } = setup([], "goose", "@+", [], ["nickserv"]);
     chat.notice("lab", line("notice", "NickServ", "goose", "You are now identified."), TAGS);
     expect(shown).toEqual(["NickServ: NickServ You are now identified."]);
+    expect(renamed).toEqual(["NickServ -> NickServ"]);
+  });
+
+  test("a notice in an open DM is a Mention, as a message there is; in *status it is not", () => {
+    const open = setup([], "goose", "@+", [], ["alice"]);
+    open.chat.notice("lab", line("notice", "alice", "goose", "are you there?"), TAGS);
+    expect(open.mentions).toEqual(["are you there?"]);
+    const closed = setup();
+    closed.chat.notice("lab", line("notice", "alice", "goose", "are you there?"), TAGS);
+    expect(closed.mentions).toEqual([]);
+  });
+
+  test("a sender named like *status (a ZNC module) is not taken for an open DM", () => {
+    const server = setup();
+    server.chat.notice("lab", line("notice", "*status", "goose", "Disconnected from IRC"), TAGS);
+    expect(server.shown).toEqual([`${STATUS_BUFFER}: *status Disconnected from IRC`]);
   });
 
   test("a notice from the server itself is not written to the Log", () => {

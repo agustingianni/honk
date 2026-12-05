@@ -11,7 +11,7 @@
  *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
-import { hasBuffer, makeMessage } from "./buffers.ts";
+import { bufferKey, makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
@@ -91,11 +91,24 @@ export class Chat {
     // The echo of a /notice you sent here takes over the line already shown (echo.ts).
     if (self && this.host.takeEcho(serverId, to, { kind: "notice", text }, tags)) return;
     const logTarget = noticeLogTarget(server, to, from, self);
-    const target = isChannelName(to, chantypes) ? to : showsInSenderDm(server, logTarget, from) ? from : STATUS_BUFFER;
+    const inDm = !isChannelName(to, chantypes) && showsInSenderDm(server, logTarget, from);
+    const target = isChannelName(to, chantypes) ? to : inDm ? from : STATUS_BUFFER;
+    // In the DM, a notice counts as a line there, as in Chat.line: it can be a Mention,
+    // the DM takes the sender's casing, and the sender is back.
+    if (inDm) {
+      this.host.renameBuffer(serverId, from, from);
+      this.host.spoke(serverId, from);
+    }
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", text, { from, tags, isHistory: false, ...this.botFlag(serverId, from, tags, self) }),
+      makeMessage("notice", text, {
+        from,
+        tags,
+        isHistory: false,
+        ...(inDm && this.host.isMentionIn(serverId, from, text) ? { isMention: true } : {}),
+        ...this.botFlag(serverId, from, tags, self),
+      }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
     if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text, tags, self });
@@ -184,9 +197,13 @@ export function isMentionIn(
   );
 }
 
-/** True when the notice goes in the DM with its sender (as the Log files it), and that DM is open. */
+/**
+ * True when the notice goes in the DM with its sender (as the Log files it), and that
+ * DM is open. A Buffer of another kind with the sender's name, such as *status for
+ * ZNC's "*status" module, is not that DM.
+ */
 function showsInSenderDm(server: ServerState | undefined, logTarget: string | undefined, from: string): boolean {
-  return logTarget === from && server !== undefined && hasBuffer(server, from);
+  return logTarget === from && server !== undefined && server.buffers[bufferKey(server, from)]?.kind === "dm";
 }
 
 /**
