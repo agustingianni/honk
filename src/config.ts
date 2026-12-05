@@ -27,7 +27,7 @@ import { stsHost } from "./irc/protocol/sts.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-import { appDisplay, readSettings, SETTINGS, type SettingKey, type SettingValues } from "./settings.ts";
+import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "./settings.ts";
 import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
@@ -100,8 +100,18 @@ export function serversFor<T>(
   return [...matching.filter(exact), ...matching.filter((item) => !exact(item))];
 }
 
-/** The flags that take no value: "--ascii ircs://host" leaves the URL as the server. */
-const SWITCHES = new Set(["ascii", "mouse", "sasl", "tls", "demo", "help", "version"]);
+/**
+ * The flags that take no value: "--ascii ircs://host" leaves the URL as the server. Each
+ * setting whose flag is "boolean" is one.
+ */
+const SWITCHES = new Set<string>([
+  "sasl",
+  "tls",
+  "demo",
+  "help",
+  "version",
+  ...SETTING_KEYS.filter((key) => settingOf(key).flag === "boolean"),
+]);
 
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean | string[]> = {};
@@ -130,9 +140,6 @@ function parseArgs(argv: string[]) {
   return flags;
 }
 
-/** The settings a flag sets for one run, as --theme nord or --no-mouse, with the flag's type. */
-const SETTING_FLAGS = { theme: "string", mouse: "boolean", ascii: "boolean", timestamps: "string" } as const;
-
 /**
  * The settings a flag on the command line sets for this run, as loadConfig applies them.
  * The file's value for them waits for a start without the flag:
@@ -141,7 +148,10 @@ const SETTING_FLAGS = { theme: "string", mouse: "boolean", ascii: "boolean", tim
  */
 export function flaggedSettings(argv: readonly string[]): SettingKey[] {
   const flags = parseArgs([...argv]);
-  return (Object.keys(SETTING_FLAGS) as (keyof typeof SETTING_FLAGS)[]).filter((key) => typeof flags[key] === SETTING_FLAGS[key]);
+  return SETTING_KEYS.filter((key) => {
+    const flag = settingOf(key).flag;
+    return flag !== undefined && typeof flags[key] === flag;
+  });
 }
 
 /**

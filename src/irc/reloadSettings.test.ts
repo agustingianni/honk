@@ -65,7 +65,7 @@ test("the client applies the display settings and the theme, and leaves the titl
     return [];
   });
   write({ servers: [], theme: "nord", joinPart: "smart", density: "compact", title: false });
-  expect(reload()).toEqual([`Reloaded ${path}: changed "theme", "joinPart" and "density".`, `"title" changes when honk starts again.`]);
+  expect(reload()).toEqual([`Reloaded ${path}: changed "theme", "density" and "joinPart".`, `"title" changes when honk starts again.`]);
   expect([now.theme, now.display.joinPart, now.display.density]).toEqual(["nord", "smart", "compact"]);
 });
 

@@ -1,15 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Schema } from "../schemaParts.ts";
 import { SETTINGS, type SettingKey } from "../settings.ts";
-import { choiceList, controlOf, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+import { choiceList, controlOf, hintFor, parseFor, parseTyped, rowNote, settingTitle, settingsLines, shownValue, stepValue, typedHint, typedText } from "./settingsRows.ts";
 
 const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
-
-test("each setting is in one section, once", () => {
-  const listed = SETTING_GROUPS.flatMap((g) => g.keys);
-  expect([...listed].sort() as string[]).toEqual(Object.keys(SETTINGS).sort());
-  expect(new Set(listed).size).toBe(listed.length);
-});
 
 test("Left and Right go through a list and wrap; a number stops at its ends", () => {
   expect(stepValue("density", "compact", 1)).toEqual({ value: "auto" });
@@ -41,6 +35,50 @@ test("a row shows the value, or what honk does without the key", () => {
   expect(shown("linkCommand", ["open", "-a", "Google Chrome"])).toBe('open -a "Google Chrome"');
   expect(shown("lagThreshold", 0)).toBe("always");
   expect(shown("notifications", "osc9")).toBe("on, with osc9");
+});
+
+test("a setting's own show wins over its control", () => {
+  const shown = (key: SettingKey, value: unknown) => shownValue(key, value, ctx);
+  expect(shown("nickColumnMax", undefined)).toBe("16 cells");
+  expect(shown("pasteConfirmLines", 0)).toBe("never ask");
+  expect(shown("pasteConfirmLines", 5)).toBe("more than 5 lines");
+  expect(shown("lagThreshold", false)).toBe("never");
+  expect(shown("lagThreshold", 1.5)).toBe("above 1.5 s");
+  expect(shown("ascii", true)).toBe("on");
+  expect(shown("notifications", false)).toBe("off");
+  expect(shown("linkCommand", false)).toBe("off: a click opens nothing");
+  // Without one, the control decides: a url left out is "none".
+  expect(shown("proxy", undefined)).toBe("none");
+  expect(shown("highlights", [])).toBe("none");
+});
+
+test("a field's hint and parse come from its control, so a new text setting needs no code of its own", () => {
+  const url = { kind: "text", of: "url", example: "https://example.com" } as const;
+  expect(hintFor(url)).toBe("a URL, such as https://example.com; empty: none");
+  expect(parseFor(url, " https://example.com ")).toEqual({ value: "https://example.com" });
+  const words = { kind: "text", of: "words", example: "a, b" } as const;
+  expect(hintFor(words)).toBe("words, with commas between: a, b");
+  expect(parseFor(words, "a,, b ")).toEqual({ value: ["a", "b"] });
+  const command = { kind: "text", of: "command", example: "open -a Safari" } as const;
+  expect(hintFor(command)).toBe("a command, such as open -a Safari; empty: the default");
+  // Without orFalse, "false" is a command named false.
+  expect(parseFor(command, "false")).toEqual({ value: ["false"] });
+  expect(hintFor({ kind: "number", min: 0 })).toBe("a whole number");
+  expect(parseFor({ kind: "number", min: 0, orFalse: true }, "1.5")).toEqual({ error: "a whole number, or false, not 1.5" });
+
+  expect(typedHint("highlights")).toBe("words, with commas between: honk, deploy failed");
+  expect(typedHint("linkCommand")).toBe("a command, such as open -a Safari; false: no command; empty: the default");
+  expect(typedHint("proxy")).toBe("a URL, such as socks5h://127.0.0.1:9050; empty: none");
+  expect(typedHint("lagThreshold")).toBe("seconds, such as 1.5; false: never");
+  expect(typedHint("nickColumnMax")).toBe("a whole number");
+});
+
+test("the sections list each setting once, in the order of SETTINGS", () => {
+  const help = () => "";
+  const keys = settingsLines("", help).flatMap((l) => (l.kind === "setting" ? [l.key] : []));
+  expect(keys).toEqual(Object.keys(SETTINGS) as SettingKey[]);
+  const groups = settingsLines("", help).flatMap((l) => (l.kind === "group" ? [l.name] : []));
+  expect(groups).toEqual(["Look", "Chat", "Alerts", "Network"]);
 });
 
 test("a typed value reads back as the text the field opens with", () => {
@@ -117,7 +155,7 @@ test("a row shows a title made from the key, as VS Code does", () => {
 
 
 test("each setting says how the screen edits it, and its control agrees with its schema", () => {
-  const kinds = Object.fromEntries(SETTING_GROUPS.flatMap((g) => g.keys).map((key) => [key, controlOf(key).kind]));
+  const kinds = Object.fromEntries((Object.keys(SETTINGS) as SettingKey[]).map((key) => [key, controlOf(key).kind]));
   expect(kinds).toEqual({
     theme: "picker",
     density: "list",

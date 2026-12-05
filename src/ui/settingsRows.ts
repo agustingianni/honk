@@ -7,16 +7,14 @@
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
 
 import type { Choice } from "../schemaParts.ts";
-import { type Control, SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { type Control, SETTING_GROUPS, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { rankMatches, shorterFirst } from "./fuzzy.ts";
 
-/** The screen's sections, in order. Each setting is in one; settingsRows.test.ts checks it. */
-export const SETTING_GROUPS: readonly { name: string; keys: readonly SettingKey[] }[] = [
-  { name: "Look", keys: ["theme", "density", "timestamps", "nickColumnMax", "colorNamesInText", "ascii", "lagThreshold"] },
-  { name: "Chat", keys: ["joinPart", "highlights", "pasteConfirmLines", "countBotUnread", "sendTyping", "mouse", "linkCommand"] },
-  { name: "Alerts", keys: ["notifications", "bell", "title", "programStatus"] },
-  { name: "Network", keys: ["ctcpReplies", "ctcpTime", "proxy"] },
-];
+/** The screen's sections, in order, each with its settings in the order of SETTINGS. A section with none is left out. */
+const SECTIONS: readonly { name: string; keys: readonly SettingKey[] }[] = SETTING_GROUPS.map((name) => ({
+  name,
+  keys: SETTING_KEYS.filter((key) => SETTINGS[key].group === name),
+})).filter((section) => section.keys.length > 0);
 
 /** What the screen needs besides the table: the themes there are, by id, with their names. */
 export interface SettingsContext {
@@ -24,7 +22,7 @@ export interface SettingsContext {
 }
 
 /** How the screen edits `key`, from the table: a checkbox, a list, a number, text or the theme picker. */
-export const controlOf = (key: SettingKey): Control => SETTINGS[key].control;
+export const controlOf = (key: SettingKey): Control => settingOf(key).control;
 
 /**
  * The values Enter offers in a list under the row, each with what it does, for a
@@ -77,63 +75,56 @@ export function valueInEffect(key: SettingKey, value: unknown): unknown {
 
 /**
  * A value as a row shows it. `value` undefined shows what honk does without the key.
+ * The setting's own `show` decides when it has one, else its control:
  *
  *   shownValue("bell", true) -> "on"
  *   shownValue("highlights", ["honk", "deploy failed"]) -> "honk, deploy failed"
+ *   shownValue("nickColumnMax", undefined) -> "16 cells"     (its own show)
  */
 export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext): string {
   const v = valueInEffect(key, value);
-  switch (key) {
-    case "theme":
-      return ctx.themes.find((t) => t.id === v)?.name ?? String(v);
-    case "ascii":
-      return v === undefined ? "auto (from TERM)" : v ? "on" : "off";
-    case "notifications":
-      return v === true ? "on" : v === false ? "off" : `on, with ${String(v)}`;
-    case "highlights":
-      return (v as string[]).length === 0 ? "none" : (v as string[]).join(", ");
-    case "linkCommand":
-      return v === undefined ? "open or xdg-open" : v === false ? "off: a click opens nothing" : commandText(v as string[]);
-    case "proxy":
-      return v === undefined ? "none" : String(v);
-    case "lagThreshold":
-      return v === false ? "never" : v === 0 ? "always" : `above ${String(v)} s`;
-    case "pasteConfirmLines":
-      return v === 0 ? "never ask" : `more than ${String(v)} lines`;
-    case "nickColumnMax":
-      return `${String(v)} cells`;
-    default:
-      return typeof v === "boolean" ? (v ? "on" : "off") : String(v);
-  }
+  const { show, control } = settingOf(key);
+  const own = show?.(v);
+  if (own !== undefined) return own;
+  if (control.kind === "picker") return ctx.themes.find((t) => t.id === v)?.name ?? String(v);
+  // Text shows as you type it, and as "none" when there is none.
+  if (control.kind === "text") return v === undefined || (Array.isArray(v) && v.length === 0) ? "none" : typedText(key, v);
+  return typeof v === "boolean" ? (v ? "on" : "off") : String(v);
 }
 
-/** A command as you type it: words with a space or a quote inside are JSON strings. */
-function commandText(words: readonly string[]): string {
-  return words.map((w) => (/[\s"]/.test(w) || w === "" ? JSON.stringify(w) : w)).join(" ");
-}
-
-/** The text a field opens with, for a setting you type. */
+/** The text a field opens with, for a setting you type: the value in effect, as you would type it. */
 export function typedText(key: SettingKey, value: unknown): string {
   value = valueInEffect(key, value);
   if (value === undefined) return "";
-  if (key === "highlights") return (value as string[]).join(", ");
-  if (key === "linkCommand") return value === false ? "false" : commandText(value as string[]);
+  if (value === false) return "false";
+  const control = controlOf(key);
+  if (control.kind === "text" && control.of === "words") return (value as string[]).join(", ");
+  if (control.kind === "text" && control.of === "command") return commandText(value as string[]);
   return String(value);
 }
 
-/** What a field of `key` asks for, shown before you type. */
+/**
+ * What a field of `key` asks for, shown before you type, from its control:
+ *
+ *   typedHint("highlights")   -> "words, with commas between: honk, deploy failed"
+ *   typedHint("lagThreshold") -> "seconds, such as 1.5; false: never"
+ */
 export function typedHint(key: SettingKey): string {
-  switch (key) {
-    case "highlights":
-      return "words, with commas between: honk, deploy failed";
-    case "linkCommand":
-      return 'a command, such as open -a Safari; false: no command; empty: the default';
-    case "proxy":
-      return "a URL, such as socks5h://127.0.0.1:9050; empty: none";
-    case "lagThreshold":
-      return "seconds, such as 1.5; false: never";
-    default:
-      return "a whole number";
+  return hintFor(controlOf(key));
+}
+
+/** What a field of a text or number control asks for. */
+export function hintFor(control: Control): string {
+  const orFalse = "orFalse" in control && control.orFalse;
+  if (control.kind === "number") return (control.seconds ? "seconds, such as 1.5" : "a whole number") + (orFalse ? "; false: never" : "");
+  if (control.kind !== "text") return "";
+  switch (control.of) {
+    case "words":
+      return `words, with commas between: ${control.example}`;
+    case "command":
+      return `a command, such as ${control.example}${orFalse ? "; false: no command" : ""}; empty: the default`;
+    case "url":
+      return `a URL, such as ${control.example}; empty: none`;
   }
 }
 
@@ -145,31 +136,38 @@ export function typedHint(key: SettingKey): string {
  *   parseTyped("nickColumnMax", "wide")             -> { error: "a whole number, not wide" }
  */
 export function parseTyped(key: SettingKey, text: string): { value: unknown } | { error: string } {
+  return parseFor(controlOf(key), text);
+}
+
+/** The value of text typed in a field of a text or number control. A setting with no such control takes the text as it is. */
+export function parseFor(control: Control, text: string): { value: unknown } | { error: string } {
   const t = text.trim();
   if (t === "") return { value: undefined };
-  switch (key) {
-    case "highlights":
-      return {
-        value: t
-          .split(",")
-          .map((w) => w.trim())
-          .filter((w) => w !== ""),
-      };
-    case "linkCommand":
-      if (t === "false") return { value: false };
-      return parseCommand(t);
-    case "proxy":
-      return { value: t };
-    case "lagThreshold": {
-      if (t === "false") return { value: false };
-      const n = Number(t);
-      return Number.isFinite(n) ? { value: n } : { error: `a number of seconds, or false, not ${t}` };
-    }
-    default: {
-      const n = Number(t);
-      return Number.isInteger(n) ? { value: n } : { error: `a whole number, not ${t}` };
-    }
+  if ("orFalse" in control && control.orFalse && t === "false") return { value: false };
+  if (control.kind === "number") {
+    const n = Number(t);
+    if (control.seconds) return Number.isFinite(n) ? { value: n } : { error: `a number of seconds${control.orFalse ? ", or false" : ""}, not ${t}` };
+    return Number.isInteger(n) ? { value: n } : { error: `a whole number${control.orFalse ? ", or false" : ""}, not ${t}` };
   }
+  if (control.kind === "text" && control.of === "words") {
+    return {
+      value: t
+        .split(",")
+        .map((w) => w.trim())
+        .filter((w) => w !== ""),
+    };
+  }
+  if (control.kind === "text" && control.of === "command") return parseCommand(t);
+  return { value: t };
+}
+
+/**
+ * A command as you type it: words with a space or a quote inside are JSON strings.
+ *
+ *   commandText(["open", "-a", "Google Chrome"]) -> 'open -a "Google Chrome"'
+ */
+function commandText(words: readonly string[]): string {
+  return words.map((w) => (/[\s"]/.test(w) || w === "" ? JSON.stringify(w) : w)).join(" ");
 }
 
 /** Words split on spaces; a word in double quotes keeps its spaces, as commandText writes it. */
@@ -230,8 +228,8 @@ export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; 
  */
 export function settingsLines(query: string, descriptionOf: (key: SettingKey) => string): SettingsLine[] {
   const q = query.trim();
-  if (!q) return SETTING_GROUPS.flatMap((g) => [{ kind: "group", name: g.name } as const, ...g.keys.map((key) => ({ kind: "setting", key }) as const)]);
-  const keys = SETTING_GROUPS.flatMap((g) => g.keys);
+  if (!q) return SECTIONS.flatMap((g) => [{ kind: "group", name: g.name } as const, ...g.keys.map((key) => ({ kind: "setting", key }) as const)]);
+  const keys = SECTIONS.flatMap((g) => g.keys);
   const ranked = rankMatches(q, keys, (key) => [settingTitle(key), `${key} ${descriptionOf(key)} ${choicesText(key)}`], shorterFirst(settingTitle));
   return ranked.map(({ item, match }) => ({
     kind: "setting",
@@ -247,7 +245,7 @@ export function settingsLines(query: string, descriptionOf: (key: SettingKey) =>
  */
 export function rowNote(key: SettingKey, file: SettingValues, inUse: SettingValues, flagged: readonly SettingKey[]): string | undefined {
   if (flagged.includes(key)) return "a flag on the command line sets this until honk restarts";
-  const waits = SETTING_SCOPE[key] === "start";
+  const waits = SETTINGS[key].scope === "start";
   if (waits && !Bun.deepEquals(valueInEffect(key, file[key]), valueInEffect(key, inUse[key]))) return "after a restart";
   return undefined;
 }

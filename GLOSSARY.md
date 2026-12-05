@@ -9,6 +9,14 @@ use for the things a user sees and the things honk keeps.
 One entry in the config that honk connects to, named by its `id`.
 _Avoid_: connection, account
 
+**Setting**:
+One top-level key of the config file that holds one value, such as `bell` or
+`joinPart`. The settings screen edits it. Its scope says where `/reload`
+applies it: in the **Core**, in the **Client**, or not at all, when it waits for
+the next start.
+_Avoid_: option, preference, config key (`servers`, `logs` and the other keys
+that hold an object are config keys, but not Settings)
+
 **Network**:
 An IRC network, such as Libera.Chat, reached through a **Server**. Behind a
 **Bouncer**, each **Server** entry reaches one **Network**.

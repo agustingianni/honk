@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { cliAction } from "./cli.ts";
 import { configNotice, flaggedSettings, loadConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
-import { appDisplay, DEFAULT_APP_DISPLAY } from "./settings.ts";
+import { appDisplay, DEFAULT_APP_DISPLAY, SETTINGS, type SettingKey } from "./settings.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
@@ -1072,6 +1072,15 @@ describe("configNotice", () => {
 
 test("flaggedSettings: the settings a flag sets for this run", () => {
   expect(flaggedSettings(["--theme", "nord", "--no-mouse", "--server", "irc.libera.chat"])).toEqual(["theme", "mouse"]);
-  expect(flaggedSettings(["--ascii", "--timestamps", "HH:mm:ss"])).toEqual(["ascii", "timestamps"]);
+  expect(flaggedSettings(["--ascii", "--timestamps", "HH:mm:ss"])).toEqual(["timestamps", "ascii"]);
   expect(flaggedSettings([])).toEqual([]);
+});
+
+test("flaggedSettings: each setting with a flag takes it, and a boolean flag takes no value", () => {
+  for (const key of Object.keys(SETTINGS) as SettingKey[]) {
+    const flag = SETTINGS[key].flag;
+    if (flag === "string") expect(flaggedSettings([`--${key}`, "x"])).toEqual([key]);
+    // The URL after a boolean flag stays the server, as with --ascii ircs://irc.libera.chat.
+    if (flag === "boolean") expect(flaggedSettings([`--${key}`, "ircs://irc.libera.chat"])).toEqual([key]);
+  }
 });
