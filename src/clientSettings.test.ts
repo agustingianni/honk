@@ -3,14 +3,14 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIVE_FIELD, liveSettings, reloadLiveSettings } from "./clientSettings.ts";
 import { SETTINGS } from "./settings.ts";
-import { loadConfig } from "./config.ts";
+import { loadConfig, settingsOf } from "./config.ts";
 import { tempDir } from "./testTempDir.ts";
 
-/** The config honk loads from a file that holds `config`. */
+/** The settings honk loads from a file that holds `config`. */
 function load(config: object) {
   const path = join(tempDir("client-settings"), "config.json");
   writeFileSync(path, JSON.stringify(config));
-  return loadConfig(["--config", path]);
+  return settingsOf(loadConfig(["--config", path]));
 }
 
 const env = { TERM: "xterm-256color" };

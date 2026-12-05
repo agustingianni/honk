@@ -155,6 +155,16 @@ export function flaggedSettings(argv: readonly string[]): SettingKey[] {
 }
 
 /**
+ * The values the flags in `argv` give their settings. They win over the file's:
+ *
+ *   flagValues(["--theme", "nord", "--no-mouse"]) -> { theme: "nord", mouse: false }
+ */
+export function flagValues(argv: readonly string[]): Partial<SettingValues> {
+  const flags = parseArgs([...argv]);
+  return Object.fromEntries(flaggedSettings(argv).map((key) => [key, flags[key]]));
+}
+
+/**
  * A server's "altNicks" list (#364): the nicks to try at login, in order, when "nick" is
  * refused. A nick with a space would turn NICK into another command, so it is an error.
  */
@@ -586,7 +596,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
     : { servers: [], path: named ? file : undefined };
 
   // --theme nord, --no-mouse, --ascii (or --no-ascii to undo "ascii": true), --timestamps.
-  for (const key of flaggedSettings(argv)) config = { ...config, [key]: flags[key] };
+  config = { ...config, ...flagValues(argv) };
   config = { ...config, mouse: valueInEffect("mouse", config.mouse) };
 
   // 2. Allow quick CLI --server override/addition, or a URL: honk ircs://irc.libera.chat/#libera

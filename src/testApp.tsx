@@ -9,7 +9,12 @@
 import { SEARCH_PAUSE_MS } from "./ui/Omnibox.tsx";
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
+import { join } from "node:path";
 import { App } from "./App.tsx";
+import { type ClientSettings, type CoreSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
+import { defaultConfigPath, loadConfig } from "./config.ts";
+import { shownPath } from "./shownPath.ts";
+import { tempDir } from "./testTempDir.ts";
 import { DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
@@ -36,7 +41,31 @@ export function oneServer(): IrcManager {
   return manager;
 }
 
-/** Renders App, with no servers unless `manager` has some. Returns the screen as text after each step. */
+/**
+ * The client's settings for a test, reading the config file `configPath`, which need not
+ * exist, as index.tsx keeps them. `now()` is what they hold after a save or a /reload.
+ * `core` stands in for the manager, and `onUse` sees each put in use.
+ */
+export function testSettings(
+  manager: IrcManager,
+  configPath = join(tempDir("app"), "config.json"),
+  options: { startArgs?: string[]; core?: CoreSettings; onUse?: (next: ClientSettings) => void } = {},
+): SettingsAccess & { now(): ClientSettings } {
+  const startArgs = options.startArgs ?? [];
+  let now = startClientSettings(loadConfig([...startArgs, "--config", configPath]), {});
+  const use = (next: ClientSettings) => {
+    now = next;
+    options.onUse?.(next);
+  };
+  const access = settingsAccess({ configPath, startArgs, env: {}, core: options.core ?? manager, now: () => now, use });
+  return { ...access, now: () => now };
+}
+
+/**
+ * Renders App, with no servers unless `manager` has some. Returns the screen as text after
+ * each step. Without `props.settings`, the settings use a temp file, but the screens name
+ * the usual config file, so the layout is the one you see.
+ */
 export async function renderApp(
   logSearch: LogSearch,
   manager = welcome(),
@@ -46,6 +75,7 @@ export async function renderApp(
   const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer, resize } = await testRender(
     <App
       manager={manager}
+      settings={props.settings ?? { ...testSettings(manager), configFileShown: () => shownPath(defaultConfigPath()) }}
       themes={themes}
       initialThemeId={themes[0]!.id}
       onThemeChosen={() => {}}

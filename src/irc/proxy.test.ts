@@ -6,7 +6,7 @@ import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { readConfigServers } from "../config.ts";
 import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
-import { IrcManager } from "./manager.ts";
+import { IrcManager, NO_CLIENT_CHANGES } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { fakeHttpProxy } from "./protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
@@ -160,10 +160,10 @@ test("/reload with a new top-level proxy connects again through it, also a serve
   expect(proxies.map((p) => p.requests.length)).toEqual([2, 0]);
 
   file(url(1));
-  expect(m.reloadConfig()[0]?.text).toContain("reconnected");
+  expect(m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text).toContain("reconnected");
   await until(() => proxies[1]!.requests.length === 2);
   // Nothing changed for the file's server but the top-level proxy, and nothing at all for "added".
-  expect(m.reloadConfig()[0]?.text).toContain("Nothing changed in");
+  expect(m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text).toContain("Nothing changed in");
 });
 
 test("through a proxy, honk can't tell where the server is: a password without TLS waits, also for 127.0.0.1", async () => {
@@ -196,7 +196,7 @@ test("/reload after /trust: a new channel alone needs no new connection", async 
   expect(m.trust("file", irc.certFingerprint!).kind).toBe("set");
   writeFileSync(configPath, JSON.stringify({ servers: [entry(["#honk"])] }));
   // "file" until the server names its network "FakeNet": either is fine, a reconnect is not.
-  expect(m.reloadConfig()[0]?.text).toMatch(/: updated (file|FakeNet)\.$/);
+  expect(m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text).toMatch(/: updated (file|FakeNet)\.$/);
 });
 
 test("/reload with a new top-level proxy leaves a disconnected server alone", async () => {
@@ -210,7 +210,7 @@ test("/reload with a new top-level proxy leaves a disconnected server alone", as
   m.disconnectServer("file");
   file(url(1));
   // Only the setting changes: the server stays disconnected, with no "reconnected".
-  expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${configPath}: changed "proxy".`);
+  expect(m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text).toBe(`Reloaded ${configPath}: changed "proxy".`);
 });
 
 test("without a user name in the proxy URL, each server sends its own, so Tor gives each its own circuit (#485)", async () => {

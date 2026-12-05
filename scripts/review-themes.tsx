@@ -20,7 +20,10 @@ import { createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
 import { App } from "../src/App.tsx";
+import { settingsAccess, startClientSettings } from "../src/clientSettings.ts";
+import { loadConfig } from "../src/config.ts";
 import { DEFAULT_APP_DISPLAY } from "../src/settings.ts";
 import { IrcManager } from "../src/irc/manager.ts";
 import { applyTheme, theme } from "../src/theme.ts";
@@ -81,7 +84,18 @@ async function save(item: (typeof items)[number], answer: Answer): Promise<void>
   await writeBundle(repoDir, catalog);
 }
 
-const manager = new IrcManager();
+// The settings screen and /reload read and write this file, never your own config.
+const configPath = join(tmpdir(), "honk-review-themes.json");
+const manager = new IrcManager({ configPath });
+let client = startClientSettings(loadConfig(["--config", configPath]), process.env);
+const settings = settingsAccess({
+  configPath,
+  startArgs: [],
+  env: process.env,
+  core: manager,
+  now: () => client,
+  use: (next) => void (client = next),
+});
 manager.startDemo();
 
 const renderer = await createCliRenderer({ exitOnCtrlC: false, autoFocus: false });
@@ -126,6 +140,7 @@ function show(): void {
         <App
           key={item.path}
           manager={manager}
+          settings={settings}
           themes={[entry]}
           initialThemeId={entry.id}
           onThemeChosen={() => {}}

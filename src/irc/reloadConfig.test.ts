@@ -6,7 +6,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { readConfigServers } from "../config.ts";
 import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
-import { IrcManager, needsReconnect } from "./manager.ts";
+import { IrcManager, NO_CLIENT_CHANGES, needsReconnect } from "./manager.ts";
 
 let alpha: FakeIrcd;
 let beta: FakeIrcd;
@@ -36,7 +36,7 @@ function writeConfig(servers: ServerConfig[]): void {
 
 /** /reload, and the line it says. */
 function reload(): string | undefined {
-  const [line] = m.reloadConfig();
+  const [line] = m.reloadConfig(NO_CLIENT_CHANGES).lines;
   return line?.text;
 }
 
