@@ -21,7 +21,7 @@ need first. `/help` lists them all, and `/help join` explains one.
 | `/settings` | Change settings (see [Settings screen](/honk/docs/config/settings/)) |
 | `/close` | Close this channel or DM. In `*status`, close the server |
 | `/update` | Check for a newer release of honk now (see [Install](/honk/docs/start/install/)) |
-| `/quit` | Quit honk. Ctrl+C does the same |
+| `/quit` | Quit honk at once. Ctrl+C twice on an empty input does the same |
 
 A word in this page: a buffer is one channel, one DM, or a server's `*status`,
 where the server's own messages go. Each has a row in the sidebar.

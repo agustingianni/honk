@@ -55,6 +55,8 @@ interface StatusBarProps {
   update: UpdateNotice | null;
   /** How a copy went, shown for a moment in place of the key hints. */
   copied: Copied | null;
+  /** Ctrl+C on an empty input waits for a second press: said in place of the key hints. */
+  quitPending?: boolean;
   /** The "lagThreshold" config key: show the lag above this many seconds; false never. */
   lagThreshold: number | false;
 }
@@ -67,6 +69,7 @@ export function StatusBar({
   pinCount,
   update,
   copied,
+  quitPending = false,
   lagThreshold,
 }: StatusBarProps) {
   const leaderWaiting = useLeaderWaiting();
@@ -126,7 +129,9 @@ export function StatusBar({
   const options = { sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update };
   const hints = leaderWaiting ? leaderHints(options, room) : statusHints(options, room);
 
-  const notice = copied && copyNotice(copied);
+  const notice = quitPending
+    ? { text: "press Ctrl+C again to quit", color: "yellow" as const }
+    : copied && copyNotice(copied);
 
   return (
     <box

@@ -59,3 +59,18 @@ test("a 20-line paste asks first, as 2 messages on a server with max-lines=15; E
   await until(() => mine().length === 2 && mine().every((m) => m.msgid !== undefined));
   expect(mine().map((m) => m.text.split("\n").length)).toEqual([15, 5]);
 });
+
+test("Ctrl+C drops a paste that asks, as Esc does: nothing goes out, and honk does not quit", async () => {
+  const { app } = await connected();
+  await act(async () => app.mockInput.typeText("see: "));
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  expect(await app.screen()).toContain("Paste 20 lines to #honk?");
+
+  await act(async () => app.mockInput.pressKey("c", { ctrl: true }));
+  const screen = await app.screen();
+  expect(screen).not.toContain("Paste 20 lines");
+  expect(screen).toContain("see:");
+  expect(app.renderer.isDestroyed).toBe(false);
+  expect(irc.received.some((l) => l.raw.includes("PRIVMSG"))).toBe(false);
+});

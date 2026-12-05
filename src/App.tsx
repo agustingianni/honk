@@ -12,7 +12,7 @@ import { releaseNotesUrl, whatsNewLine } from "./updateCheck.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
-import { ChatPane } from "./ui/ChatPane.tsx";
+import { ChatPane, type ChatPaneHandle } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { SettingsView } from "./ui/SettingsView.tsx";
@@ -102,6 +102,9 @@ interface OmniboxOpen {
   /** Open on the color themes: Enter on "theme" in the settings. */
   themes?: boolean;
 }
+
+/** How long after Ctrl+C on an empty input a second press quits, as in opencode. */
+const QUIT_PRESS_MS = 5000;
 
 /**
  * A search hit opened from the results, and the search to go back to with Esc: in a
@@ -304,6 +307,20 @@ export function App({
   // Copies selected text. See useSelectionCopy.
   const copied = useSelectionCopy(copyText);
 
+  // Ctrl+C on an empty input: a second press within QUIT_PRESS_MS quits.
+  const chatPane = useRef<ChatPaneHandle>(null);
+  const [quitPending, setQuitPending] = useState(false);
+  useEffect(() => {
+    if (!quitPending) return;
+    const timer = setTimeout(() => setQuitPending(false), QUIT_PRESS_MS);
+    return () => clearTimeout(timer);
+  }, [quitPending]);
+  // A copy shows its own notice, and a Ctrl+C after it asks again. StatusBar puts
+  // the quit notice first, so without this the copy notice would not show.
+  useEffect(() => {
+    if (copied) setQuitPending(false);
+  }, [copied]);
+
   // index.tsx disconnects and exits once the renderer has closed: see its "destroy" listener.
   const quit = useCallback(() => renderer.destroy(), [renderer]);
 
@@ -450,18 +467,27 @@ export function App({
   useEffect(() => stopLeader, []);
 
   useKeys((key) => {
+    // The key right after the leader ends the wait, whatever the key does.
+    const afterLeader = cameAfterLeader(key);
+    if (afterLeader) stopLeader();
     if (key.ctrl && key.name === "c") {
       // With the omnibox open, Ctrl+C closes it, as in fzf: people press it to cancel,
       // and quitting would drop every server. The image preview closes on any key itself.
       if (previewOpen) return false;
       if (omniboxOpen) setOmnibox(null);
-      else quit();
+      // With text in the input, Ctrl+C clears it, and Up brings the text back. With
+      // none, it asks for a second press in a row: one stray Ctrl+C must not drop
+      // every server. With no servers there is nothing to drop, and no status bar.
+      // A paste puts text in with no key press, so the hint ends here too.
+      else if (chatPane.current?.putAway()) setQuitPending(false);
+      else if (quitPending || snapshot.servers.length === 0) quit();
+      else setQuitPending(true);
       return true;
     }
+    // Any other key in between: the next Ctrl+C asks again.
+    if (quitPending) setQuitPending(false);
     // The image preview takes every other key: any key closes it.
     if (previewOpen) return false;
-    const afterLeader = cameAfterLeader(key);
-    if (afterLeader) stopLeader();
     // Right after the leader, only the keys after it count, such as "<leader>w".
     const is = (action: Action) => matches(key, action, afterLeader);
     if (is("omnibox")) {
@@ -696,6 +722,7 @@ export function App({
                 />
               ) : (
               <ChatPane
+                ref={chatPane}
                 server={activeServer}
                 buffer={activeBuffer}
                 inputFocused={!omniboxOpen && !previewOpen}
@@ -741,6 +768,7 @@ export function App({
               pinCount={snapshot.pins.length}
               update={snapshot.update}
               copied={copied}
+              quitPending={quitPending}
               lagThreshold={lagThreshold}
             />
           </>

@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { cellWidth } from "./display.ts";
 import { testRender } from "@opentui/react/test-utils";
-import { act, useState, type ComponentProps } from "react";
+import { act, createRef, useState, type ComponentProps } from "react";
 import { parseColor, type RGBA, TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
 import { nickColor, theme } from "../theme.ts";
-import { ChatPane, rowId } from "./ChatPane.tsx";
+import { ChatPane, type ChatPaneHandle, rowId } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
@@ -2500,6 +2500,53 @@ describe("a long line in the input", () => {
       expect(pane.rows()).toEqual(["earlier"]);
       await pane.press("ARROW_DOWN");
       expect(pane.rows().join(" ")).toBe("/oper admin hunter2");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("putAway (Ctrl+C) on a line from history keeps the history as it is, and keeps what you typed before Up", async () => {
+    const handle = createRef<ChatPaneHandle>();
+    const pane = await inputPane({ ref: handle });
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("draft");
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+      await act(async () => void handle.current!.putAway());
+      await pane.renderOnce();
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["draft"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("putAway (Ctrl+C) clears a draft with a password, and Up never brings it back", async () => {
+    const handle = createRef<ChatPaneHandle>();
+    const pane = await inputPane({ ref: handle });
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type("/oper admin hunter2");
+      let cleared = false;
+      await act(async () => void (cleared = handle.current!.putAway()));
+      await pane.renderOnce();
+      expect(cleared).toBe(true);
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+      expect(pane.captureCharFrame()).not.toContain("hunter2");
+      // On the empty input there is nothing to put away.
+      await pane.press("ARROW_DOWN");
+      await act(async () => void (cleared = handle.current!.putAway()));
+      expect(cleared).toBe(false);
     } finally {
       pane.destroy();
     }
