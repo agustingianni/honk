@@ -369,6 +369,18 @@ function readServerImages(path: string, value: unknown, host: string): ServerCon
   return { preview: preview as ImagePreviewMode };
 }
 
+/** PROTOTYPE e2e: "e2e": {"github": "bob-gh", "signingKey": "~/.ssh/id_ed25519.pub"}. Both or neither. */
+function readE2e(path: string, value: unknown): AppConfig["e2e"] {
+  if (value === undefined || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  const github = v.github;
+  const signingKey = v.signingKey;
+  if (typeof github !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(github) || typeof signingKey !== "string" || !signingKey.trim()) {
+    throw new ConfigError(`${path}: "e2e" must be {"github": "your-github-name", "signingKey": "~/.ssh/id_ed25519.pub"}`);
+  }
+  return { github, signingKey: configRelativePath(path, signingKey) };
+}
+
 /** `file` from the config: "~/" is the home folder, and a relative path starts at the config file's folder. */
 function configRelativePath(configPath: string, file: string): string {
   return file.startsWith("~/") ? join(homedir(), file.slice(2)) : resolve(dirname(configPath), file);
@@ -460,6 +472,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
   const dcc = readDccSettings(path, parsed.dcc);
+  const e2e = readE2e(path, parsed.e2e);
   const images = readImageSettings(path, parsed.images);
   const keys = readKeys(path, parsed.keys);
   // The values of each server that need more than a type check, in their checked form.
@@ -503,6 +516,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     ...settings,
     logs,
     ...(dcc ? { dcc } : {}),
+    ...(e2e ? { e2e } : {}),
     images,
     keys,
     servers: servers.map((s, idx) => {

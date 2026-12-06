@@ -121,6 +121,10 @@ export function configSchema(): Schema {
           exclude: words('Buffer names never logged on any server, such as ["nickserv"].'),
         }),
         keys: keysSchema(),
+        e2e: object('PROTOTYPE: "Verify with GitHub" for encrypted DMs.', {
+          github: text("Your GitHub user name."),
+          signingKey: text('The public key you sign with, such as "~/.ssh/id_ed25519.pub". Its private half must be in ssh-agent.'),
+        }),
         dcc: object('DCC: files and chats that other people offer you. Off unless "enabled" is true, since accepting shows the sender your IP address.', {
           enabled: bool("Show DCC offers you can accept."),
           // Not DEFAULT_DCC.downloads: it holds the home folder of whoever runs `bun run schema`.

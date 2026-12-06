@@ -511,6 +511,113 @@ Prior art:
   SSH key *is* the identity, so a lost key means a new account. honk only verifies
   with the SSH key, so a lost key means a warning, not a lost identity.
 
+### The Verify with GitHub spike
+
+Built on 2026-12-06, on the same branch. The design was settled in a grilling
+session first:
+
+| Question | Decision |
+|---|---|
+| Where does honk learn the peer's GitHub name? | The peer announces it. honk shows it clearly. |
+| Which keys count? | Signing keys first, then login keys (`USER.keys`). The note says which one. |
+| How does honk sign? | `ssh-keygen -Y sign -n honk-e2e`, with a public key whose private half is in ssh-agent. honk never reads a private key. |
+| Where does it sign? | In the Core. A Core on a VPS needs its own key: open item. |
+| Is it automatic? | Yes, when both sides set it up. |
+| First time a name is seen? | Ask once: "Is that the ben you know? Type /trust". |
+| A remembered peer's key changes? | Accept it if the trusted key is still on GitHub. Refuse GitHub if it is gone. |
+| Only one side set up? | Both use the code. |
+| Who sees the name? | Only the peer: it goes encrypted, after the handshake. |
+| What is signed? | The label `"honk-e2e v1 github"`, then t, the role, the signer's name and the peer's name. |
+| GitHub cannot be reached? | Use the code. Never use cached keys. |
+| The code while /trust waits? | The code always works, and leaves the name untrusted. |
+
+Setup, in the config file (JSON, like the rest of honk's config):
+
+```json
+"e2e": { "github": "bencodes", "signingKey": "~/.ssh/id_ed25519.pub" }
+```
+
+On the wire it adds encrypted lines of a new kind ("gh") after the handshake:
+
+```
+each side    "name github:bencodes"   (or "none" when it has no "e2e" setup)
+each side    "sig+ PART" ... "sig PART"   the sshsig, cut to fit IRC lines
+```
+
+Each side signs only after it gets the peer's name, because the peer's name is part
+of what it signs. Trust is kept in `trusted-github.json` (mode 0600), next to
+`secure-dms.json`:
+
+```json
+{ "names": { "github:bencodes": { "keys": ["ssh-ed25519 AAAA..."] } },
+  "seen":  { "libera ben": "github:bencodes" } }
+```
+
+Code: `src/irc/githubVerify.prototype.ts` (signing, the sshsig check, the GitHub
+fetch, the trust file) and the "gh" lines in `src/irc/secureDm.prototype.ts`. Tests:
+`src/irc/githubVerify.prototype.test.ts`, with real `ssh-keygen` signatures and a
+fake GitHub on localhost. The environment variables `HONK_E2E_GITHUB_API` and
+`HONK_E2E_GITHUB_WEB` point honk at a fake GitHub.
+
+**The five questions, answered:**
+
+1. **Signing from honk works.** `ssh-keygen -Y sign` takes 6 to 11 ms. Without a
+   terminal it cannot ask for a passphrase. If the key is not in ssh-agent, it
+   fails in about 0.2 s ("incorrect passphrase"), and honk says: "Is it in ssh-agent
+   (ssh-add)? Compare the code instead." It never hangs.
+2. **Hardware keys: not tested.** You have no `sk-ssh-ed25519` key, and the check
+   code rejects `sk-` keys for now. Open item.
+3. **Every common key type verifies with WebCrypto alone**, with signatures made by
+   the real `ssh-keygen`: Ed25519, RSA (rsa-sha2-512), and ECDSA P-256, P-384 and
+   P-521. No library is needed. The parser is about 120 lines.
+4. **Line length: RSA needs several lines.** Size of the sshsig in base64:
+
+   | Key | Base64 characters | "sig" lines (400-byte room) |
+   |---|---|---|
+   | Ed25519 | 238 | 1 |
+   | ECDSA P-256 | 332 | 2 |
+   | ECDSA P-521 | 511 | 3 |
+   | RSA 3072 | 1140 | 5 |
+
+   Each piece holds up to 244 characters, so honk cuts the signature into "sig+"
+   pieces and joins them on the other side.
+5. **GitHub limits are fine.** Each side makes 2 requests per chat (the API and
+   `USER.keys`). Only the API one counts toward the limit of 60 per hour per IP
+   address without a token. A real fetch took 337 ms.
+
+**What the live runs showed** (fakeircd, two honk instances, ann and ben):
+
+- With a fake GitHub: the first chat asked `/trust` on both sides, with the right
+  key kind ("signing key, ssh-ed25519" and "login key, ssh-rsa"). After `/trust`,
+  the next chat was verified at once: "Encrypted. ben proved to be GitHub user
+  ben-gh (login key, ssh-rsa), whom you trusted before. No code needed."
+- The wire log of 58 protocol lines has no GitHub name in it.
+- GitHub down (503): "GitHub did not answer (GitHub answered 503), so compare the
+  code instead."
+- Ben replaced his key, and the old one left GitHub: "ben-gh's key changed, and the
+  key you trusted is no longer on GitHub. honk does not use GitHub for this chat.
+  Compare the code by phone."
+- With the real GitHub: both instances used your `id_rsa`, the only key on your
+  GitHub account (a login key), from ssh-agent. Both sides verified it. Because
+  ann and ben had other GitHub names before, the nick-change warning fired too:
+  "Careful: ben was GitHub user ben-gh before, and now proves to be GitHub user
+  agustingianni."
+
+**New findings from the spike:**
+
+- **G1. No way to learn a new key after a key change.** When honk refuses GitHub
+  because the trusted key left GitHub, the user compares the code, but the new key
+  is not remembered. Every later chat refuses GitHub again. Fix idea: after the
+  code matches, offer "/trust to remember bencodes' new key".
+- **G2. The code note shows first.** "Read this code to ben..." appears, and a
+  moment later "Encrypted... No code needed." When both sides have GitHub set up,
+  honk could wait a few seconds before it shows the code.
+- **G3. Your `id_ed25519` is not on GitHub, and you have no signing keys.** Many
+  people have only login keys. So login keys must count, or many people cannot use
+  the feature.
+- **G4. Anyone who starts a chat learns your GitHub name**, because honk sends it
+  to every peer that has the feature. That is the cost of the automatic check.
+
 ### Log in with Google or Microsoft: only for organizations
 
 "Log in with" uses OpenID Connect (OIDC). The provider signs an ID token that names
@@ -575,8 +682,9 @@ for the name.
    (vps.example.com) and ben's honk`), and a user page that says what is not hidden.
 6. **A second Codex review**, if wanted: its safety filter refused the round-2
    prompt. It mentions applying for "Daybreak" access for security work.
-7. **Verify with GitHub** signing keys, with the key remembered (see "Verifying
-   without reading a code").
+7. **Verify with GitHub**: the spike works (see "The Verify with GitHub spike").
+   Still open: G1 (learn a new key after the code matches), G2 (hold the code
+   note), YubiKey `sk-` keys, and a Core on a VPS, which needs its own key.
 8. **Later:** identity keys (check once per person), then maybe CPace. OpenID
    Connect only if an organization asks.
 

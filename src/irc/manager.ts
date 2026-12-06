@@ -88,6 +88,7 @@ import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
 import { isSecureLine, type SavedSession, SecureDms } from "./secureDm.prototype.ts";
+import { fileTrust, sshSign } from "./githubVerify.prototype.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
   dmTargets,
@@ -4891,8 +4892,8 @@ export class IrcManager {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 
-    // PROTOTYPE e2e: /secure in a DM.
-    if (this.active && /^\/secure(\s|$)/i.test(trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
+    // PROTOTYPE e2e: /secure and /trust in a DM.
+    if (this.active && /^\/(secure|trust)(\s|$)/i.test(trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
@@ -5105,8 +5106,19 @@ export class IrcManager {
       this.pushMessage(serverId, buffer, makeMessage("error", "/secure works in a DM."));
       return "refused";
     }
-    this.secure.command(serverId, buf.name, line.replace(/^\/secure\s*/i, "").trim().toLowerCase());
+    const arg = /^\/trust(\s|$)/i.test(line) ? "trust" : line.replace(/^\/secure\s*/i, "").trim().toLowerCase();
+    this.secure.command(serverId, buf.name, arg);
     this.emit();
+  }
+
+  /** PROTOTYPE e2e: "Verify with GitHub" with the config's "e2e", trust kept in `trustPath`. */
+  useGithubVerify(e2e: { github: string; signingKey: string } | undefined, trustPath: string): void {
+    if (!e2e) return;
+    this.secure.setGithub({
+      name: e2e.github,
+      sign: (message) => sshSign(e2e.signingKey, message),
+      trust: fileTrust(trustPath, (msg) => this.addAppNotice(msg)),
+    });
   }
 
   /**
@@ -5161,7 +5173,7 @@ export class IrcManager {
    */
   runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
-    if (/^\/secure(\s|$)/i.test(line)) return this.secureCommand(serverId, buffer, line);
+    if (/^\/(secure|trust)(\s|$)/i.test(line)) return this.secureCommand(serverId, buffer, line);
     return this.commands.run(line.slice(1), { serverId, buffer });
   }
 

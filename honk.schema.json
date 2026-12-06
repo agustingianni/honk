@@ -1101,6 +1101,28 @@
       ],
       "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See https://agustingianni.github.io/honk/docs/using/keys/#change-the-keys."
     },
+    "e2e": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "github": {
+              "type": "string",
+              "description": "Your GitHub user name."
+            },
+            "signingKey": {
+              "type": "string",
+              "description": "The public key you sign with, such as \"~/.ssh/id_ed25519.pub\". Its private half must be in ssh-agent."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "PROTOTYPE: \"Verify with GitHub\" for encrypted DMs."
+    },
     "dcc": {
       "anyOf": [
         {

@@ -186,6 +186,8 @@ export interface AppConfig {
    * address (docs/adr/0007). See src/irc/dcc/dcc.ts.
    */
   dcc?: DccSettings;
+  /** PROTOTYPE e2e: "Verify with GitHub". See src/irc/githubVerify.prototype.ts. */
+  e2e?: { github: string; signingKey: string };
   /**
    * A SOCKS5, HTTP or HTTPS proxy URL, such as "socks5h://127.0.0.1:9050" for Tor,
    * "http://proxy.example:3128" or "https://proxy.example", that every server without
