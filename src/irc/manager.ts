@@ -535,11 +535,10 @@ function setConfig(server: ServerState, config: ServerConfig): void {
   server.tls = resolvePort(config).tls;
 }
 
-/** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
 /**
  * Everything honk holds for one open server, from addServer until closeServer:
  *
- *   state    the plain data the UI reads (unchanged)
+ *   state    the plain data the UI reads, in the snapshot
  *   control  honk's own bookkeeping for it
  *   conn     its Session: none before the first connect, nor after closeConnection
  *
@@ -556,10 +555,12 @@ class ServerHandle {
 }
 
 /**
- * One part of each open server, read by server id: the maps the manager had before
- * ServerHandle. They read through `handles`, so they find nothing for an unknown id.
+ * A read-only view of one part of each open server, by server id, such as its state.
+ * The manager had a map for each part before ServerHandle; these views keep those reads
+ * working until each caller uses the handle itself (#629 to #632). They read through
+ * `handles`, so they find nothing for an unknown id.
  */
-class ServerParts<T> {
+class ServerPartView<T> {
   constructor(
     private readonly handles: ReadonlyMap<string, ServerHandle>,
     private readonly part: (handle: ServerHandle) => T | undefined,
@@ -586,6 +587,7 @@ class ServerParts<T> {
   }
 }
 
+/** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
 function stopOnConnect(ctrl: { onConnectTimer?: ReturnType<typeof setTimeout> }): void {
   clearTimeout(ctrl.onConnectTimer);
   ctrl.onConnectTimer = undefined;
@@ -659,10 +661,10 @@ export class IrcManager {
   private passwordCommands = oneAtATime();
   /** Each open server's state, bookkeeping and Session, by server id. */
   private readonly handles = new Map<string, ServerHandle>();
-  /** The Session of each Server that has connected, with what honk keeps beside it. */
-  private readonly conns = new ServerParts(this.handles, (handle) => handle.conn);
-  private readonly servers = new ServerParts(this.handles, (handle) => handle.state);
-  private readonly controls = new ServerParts(this.handles, (handle) => handle.control);
+  /** Views of `handles`: the Session of each server that has one, the state, the bookkeeping. */
+  private readonly conns = new ServerPartView(this.handles, (handle) => handle.conn);
+  private readonly servers = new ServerPartView(this.handles, (handle) => handle.state);
+  private readonly controls = new ServerPartView(this.handles, (handle) => handle.control);
   private serverOrder: string[] = [];
   private active: ActiveBuffer | null = null;
   /** The buffer that was on screen when honk quit, while honk waits for it. See reopen.ts. */
@@ -1033,7 +1035,7 @@ export class IrcManager {
   }
 
   /**
-   * The object of an open server. Every caller runs for a server that is open: its
+   * The state, bookkeeping and Session of an open server. Every caller runs for a server that is open: its
    * events stop before closeServer removes it, and a public method checks first. So an
    * unknown id is a bug in honk, which *status shows when it happens in an event.
    */
@@ -1047,7 +1049,10 @@ export class IrcManager {
     return this.handle(serverId).control;
   }
 
-  /** Opens `server`: its object, with the modules that keep its state. */
+  /**
+   * Makes the handle of a new server: its bookkeeping, with the modules that keep its
+   * state (Whois, MissedDms), which read the handle itself.
+   */
   private addHandle(server: ServerState): void {
     const serverId = server.id;
     const whois = new Whois({
@@ -1633,6 +1638,7 @@ export class IrcManager {
 
   /** Stops and forgets the server's Session. Its events stop at once. */
   private closeConnection(serverId: string, reason: string): void {
+    // Not handle(): a server that never connected has no Session to close.
     const handle = this.handles.get(serverId);
     const conn = handle?.conn;
     if (!handle || !conn) return;
