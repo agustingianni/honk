@@ -16,7 +16,8 @@
  * One key per direction, so a counter is a safe AES-GCM nonce. Keys stay in memory only.
  */
 
-import { fetchGithubKeys, findKey, GITHUB_NAME_RE, type GithubKeys, keyLine, signedMessage, type TrustStore, verifySshsig } from "./githubVerify.prototype.ts";
+import { githubListsKey, githubUserById, memoryTrust, type TrustStore, unpackVouch, verifySshsig, vouchMessage } from "./githubVerify.prototype.ts";
+import { checkConfirm, deriveStage2, type HonkKey, makeConfirm, memoryHonkKey, type Stage2 } from "./honkKey.prototype.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -40,7 +41,7 @@ export function isSecureLine(text: string): boolean {
   return text.startsWith(PREFIX);
 }
 
-function b64(bytes: Bytes): string {
+export function b64(bytes: Bytes): string {
   return Buffer.from(bytes).toString("base64url");
 }
 
@@ -111,8 +112,11 @@ export function commitTo(pubA: Bytes): Promise<Bytes> {
 export interface Keys {
   a2b: CryptoKey;
   b2a: CryptoKey;
-  code: string;
-  /** The transcript: what "Verify with GitHub" signs. */
+  /** The code side "a" shows (and "b" types), and the code side "b" shows. Two codes, so
+   *  nobody can just type the code on their own screen. */
+  codeA: string;
+  codeB: string;
+  /** The transcript so far. */
   t: Bytes;
 }
 
@@ -130,15 +134,17 @@ export async function deriveKeys(sid: string, priv: CryptoKey, pubA: Bytes, pubB
     new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: t, info: enc.encode(info) }, ikm, n));
   const aes = async (info: string) =>
     crypto.subtle.importKey("raw", await bits(info, 256), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
-  const c = await bits("honk-e2e v1 code", 64);
-  const n = new DataView(c.buffer).getBigUint64(0) % 1_000_000n;
-  const digits = n.toString().padStart(6, "0");
-  return { a2b: await aes("honk-e2e v1 a2b"), b2a: await aes("honk-e2e v1 b2a"), code: `${digits.slice(0, 3)} ${digits.slice(3)}`, t };
+  const code = async (info: string) => {
+    const c = await bits(info, 64);
+    const digits = (new DataView(c.buffer).getBigUint64(0) % 1_000_000n).toString().padStart(6, "0");
+    return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  };
+  return { a2b: await aes("honk-e2e v1 a2b"), b2a: await aes("honk-e2e v1 b2a"), codeA: await code("honk-e2e v2 code a"), codeB: await code("honk-e2e v2 code b"), t };
 }
 
 /**
  * "end" is the authenticated close: an encrypted line, so the server can't forge it.
- * "gh" carries "Verify with GitHub": "none", "name github:NAME", "sig+ PART", "sig PART".
+ * "gh" carries the honk keys: "id K", "confirm MAC", "vouch?", "novouch", "vouch+ PART", "vouch PART".
  */
 export type PlainKind = "message" | "action" | "end" | "gh";
 const KIND_BYTE: Record<PlainKind, number> = { message: 0, action: 1, end: 2, gh: 3 };
@@ -216,6 +222,7 @@ type State =
   | "sent-commit" // a: waiting for the key
   | "sent-key" // b: waiting for the open
   | "deriving" // both: computing keys; nothing may be confirmed yet
+  | "identify" // both: one-time keys done; trading honk keys and confirm lines
   | "verify" // both: keys ready; the user must type the code the peer reads aloud
   | "secure"
   | "closed"; // ended, failed, or restored after a restart: waiting for /secure or /secure off
@@ -243,17 +250,27 @@ interface Sess {
   /** True for a session made by someone else's line, not by the user: it counts toward MAX_UNASKED. */
   unasked?: boolean;
   unknownSidNoted?: string;
-  /** "Verify with GitHub" for this chat. */
-  gh?: GhState;
+  /** The peer's one-time public key, for the honk-key step. */
+  peerEph?: Bytes;
+  /** The honk-key step of this chat. */
+  id?: IdState;
 }
 
-interface GhState {
-  /** The peer's GitHub name from its "name" line; null after "none". */
-  peerName?: string | null;
-  /** Pieces of the peer's signature so far. */
+interface IdState {
+  /** The peer's honk key, from its "id" line. */
+  peerKey?: Bytes;
+  stage2?: Stage2;
+  /** Pieces of the peer's vouch so far, and whether a line went missing meanwhile. */
   parts: string;
-  /** Proved, but you have not said yet that this name is the person you know. */
-  pending?: { name: string; key: string; what: string };
+  lost?: boolean;
+  /** A good vouch: GitHub user `login` (numeric `person`) vouches for the peer's honk key. */
+  vouched?: { person: string; login: string };
+  /** Waiting for "/trust <login>". */
+  pending?: boolean;
+  /** A loud warning is open: only the code works. */
+  warning?: boolean;
+  /** The note to repeat for /secure while the user decides. */
+  prompt?: string;
   /** How the chat was verified, for /secure. */
   verified?: string;
 }
@@ -273,19 +290,24 @@ export interface SecureHost {
   /** The DMs that must stay encrypted, to keep across a restart. Never keys. */
   save?(entries: SavedSession[]): void;
   now?(): number;
-  /** "Verify with GitHub": absent when the config has no "e2e" "github". */
+  /** This honk's honk key. A new one in memory when left out (tests). */
+  honkKey?(): Promise<HonkKey>;
+  /** The honk keys you trust. In memory when left out. */
+  trust?: TrustStore;
+  /** Your own nick on `serverId`, for the confirm line. */
+  me?(serverId: string): string;
+  /** "Verify with GitHub". */
   github?: GithubHost;
 }
 
 /** What "Verify with GitHub" needs. Tests pass fakes. */
 export interface GithubHost {
-  /** Your GitHub name, from the config's "e2e": {"github": ...}. */
-  name: string;
-  /** An sshsig of `message` with the config's "e2e" "signingKey". */
-  sign(message: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>>;
-  /** `name`'s keys on GitHub, fetched now. Throws a short reason when GitHub can't be read. */
-  keys?(name: string): Promise<GithubKeys>;
-  trust: TrustStore;
+  /** Your vouch packed for the wire (packVouch), or undefined before /secure github. */
+  vouch(): string | undefined;
+  /** The user with this numeric id now. Throws a short reason when GitHub can't answer. */
+  userById?(id: number): Promise<{ login: string }>;
+  /** Whether GitHub lists `blob` for `login`. Throws a short reason when GitHub can't answer. */
+  listsKey?(login: string, blob: Uint8Array<ArrayBuffer>): Promise<"signing" | "login" | undefined>;
 }
 
 /** What is kept on disk: which DMs must stay encrypted. */
@@ -315,16 +337,6 @@ export function typedCode(arg: string): string | undefined {
   return /^\d{6}$/.test(digits) ? digits : undefined;
 }
 
-/** "ssh-ed25519 AAAA..." -> "ssh-ed25519". */
-function keyType(line: string): string {
-  return line.split(" ")[0]!;
-}
-
-/** "ssh-ed25519 AAAA... comment" -> "AAAA...", to compare keys. */
-function keyBody(line: string): string {
-  return line.trim().split(/\s+/)[1] ?? "";
-}
-
 export class SecureDms {
   /** Per server. Looked up by folding each nick now, so a casemapping change can't lose one. */
   private sessions = new Map<string, Sess[]>();
@@ -333,10 +345,18 @@ export class SecureDms {
   /** The last error a job threw, for tests. */
   lastError: unknown;
 
-  constructor(private readonly host: SecureHost) {}
+  private honkKey: Promise<HonkKey>;
+  private trust: TrustStore;
 
-  /** Turns on "Verify with GitHub" (the config is read after the manager is made). */
-  setGithub(github: GithubHost): void {
+  constructor(private readonly host: SecureHost) {
+    this.honkKey = host.honkKey?.() ?? memoryHonkKey();
+    this.trust = host.trust ?? memoryTrust();
+  }
+
+  /** The honk key, the trust file and GitHub (the config is read after the manager is made). */
+  setIdentity(honkKey: Promise<HonkKey>, trust: TrustStore, github?: GithubHost): void {
+    this.honkKey = honkKey;
+    this.trust = trust;
     this.host.github = github;
   }
 
@@ -456,25 +476,28 @@ export class SecureDms {
     }
     const code = typedCode(arg);
     if (code !== undefined) {
+      if (s?.state === "identify") return note("Wait a moment: honk is still checking who this is.", "error");
       if (!s || s.state !== "verify" || !s.keys) return note("There is no code to check now. Type /secure to start.", "error");
-      if (code !== s.keys.code.replace(" ", "")) {
-        return note(`That is not the code honk made for this chat. Nothing changed. If ${peer} reads a different code, someone may be in the middle: type /secure off.`, "error");
+      const mine = (s.role === "a" ? s.keys.codeA : s.keys.codeB).replace(" ", "");
+      const theirs = (s.role === "a" ? s.keys.codeB : s.keys.codeA).replace(" ", "");
+      if (code === mine) return note(`${this.ownCode(s)} is YOUR code: read it to ${peer}. Type the code ${peer} reads to you.`, "error");
+      if (code !== theirs) {
+        return note(`That is not ${peer}'s code for this chat. Nothing changed. If ${peer} reads a different code, someone may be in the middle: type /secure off.`, "error");
       }
-      if (s.gh) s.gh.pending = undefined; // The code wins; the GitHub name stays untrusted.
-      return this.toSecure(serverId, peer, s, "the codes match", `Encrypted. The codes match. Lines marked [encrypted] are from ${peer}'s honk.`);
+      const v = s.id?.vouched;
+      this.remember(serverId, peer, s, v ? { person: v.person, name: v.login, how: "github" } : { person: `code:${serverId}:${this.host.fold(serverId, peer)}`, name: peer, how: "code" });
+      return this.toSecure(serverId, peer, s, "the codes match", `Encrypted. The codes match. honk remembers ${peer}'s honk key, so the next chat needs no code.`);
     }
-    if (arg === "trust") {
-      const p = s?.gh?.pending;
-      if (!s || s.state !== "verify" || !p) return note("There is no GitHub name to trust now.", "error");
-      const file = this.host.github!.trust.read();
-      const entry = (file.names[`github:${p.name}`] ??= { keys: [] });
-      if (!entry.keys.includes(p.key)) entry.keys.push(p.key);
-      file.seen[this.seenKey(serverId, peer)] = `github:${p.name}`;
-      this.host.github!.trust.write(file);
-      s.gh!.pending = undefined;
-      return this.toSecure(serverId, peer, s, `${p.what}, trusted by you`, `Encrypted. You trust ${peer} as GitHub user ${p.name}. honk remembers it for the next chat.`);
+    const trustArg = /^trust(?:\s+(\S+))?$/.exec(arg);
+    if (trustArg) {
+      const id = s?.id;
+      if (!s || s.state !== "verify" || !id?.vouched || !id.pending) return note("There is no GitHub name to trust now.", "error");
+      if (id.warning) return note(`Not while a warning is open. Compare the code with ${peer} by phone instead.`, "error");
+      if (trustArg[1]?.toLowerCase() !== id.vouched.login.toLowerCase()) return note(`Type the name to trust it: /trust ${id.vouched.login}`, "error");
+      this.remember(serverId, peer, s, { person: id.vouched.person, name: id.vouched.login, how: "github" });
+      return this.toSecure(serverId, peer, s, `GitHub user ${id.vouched.login}, trusted by you`, `Encrypted. You trust ${peer}'s honk as GitHub user ${id.vouched.login}. The next chat needs no code.`);
     }
-    if (arg !== "") return note("Usage: /secure, /secure <code>, /secure off, /trust", "error");
+    if (arg !== "") return note("Usage: /secure, /secure <code>, /secure off, /trust <name>", "error");
     if (s?.pendingOffer && (s.state === "secure" || s.state === "verify")) {
       const offer = s.pendingOffer;
       this.sendEnd(serverId, peer, s);
@@ -496,7 +519,7 @@ export class SecureDms {
 
   /** Ends the chat on the peer's side too: encrypted when there are keys, so it can't be forged. */
   private sendEnd(serverId: string, peer: string, s: Sess): void {
-    if (s.keys && (s.state === "secure" || s.state === "verify")) {
+    if (s.keys && (s.state === "secure" || s.state === "verify" || s.state === "identify")) {
       const keys = s.keys;
       const dir = s.role === "a" ? "a2b" : "b2a";
       const ctr = s.sendCtr++;
@@ -518,10 +541,12 @@ export class SecureDms {
       case "sent-key":
       case "deriving":
         return `Waiting for ${peer}'s honk to answer.`;
+      case "identify":
+        return `Checking who ${peer} is...`;
       case "verify":
-        return `Read this code to ${peer} by voice or another app, not in this chat: ${s.keys!.code}. Then type the code ${peer} reads to you: /secure <code>.`;
+        return s.id?.prompt ?? `Checking who ${peer} is...`;
       case "secure":
-        return `Encrypted. Lines marked [encrypted] are from ${peer}'s honk. Verified: ${s.gh?.verified ?? "the codes match"}.`;
+        return `Encrypted. Lines marked [encrypted] are from ${peer}'s honk. Verified: ${s.id?.verified ?? "the codes match"}. Your code, if ${peer} asks: ${this.ownCode(s)}.`;
       case "closed":
         return `${s.closedWhy ?? "The encrypted chat ended."} Nothing you type here is sent until you type /secure (start again) or /secure off (plain text).`;
     }
@@ -635,7 +660,7 @@ export class SecureDms {
           }
           if (!this.current(serverId, s) || s.state !== "deriving") return;
           this.raw(serverId, from, formatWire({ op: "open", sid: s.sid, data: s.kp!.pub }));
-          this.toVerify(serverId, from, s, keys);
+          await this.toIdentify(serverId, from, s, keys, w.data);
         });
         return;
       case "open":
@@ -653,26 +678,30 @@ export class SecureDms {
             return;
           }
           if (!this.current(serverId, s) || s.state !== "deriving") return;
-          this.toVerify(serverId, from, s, keys);
+          await this.toIdentify(serverId, from, s, keys, w.data);
         });
         return;
       case "m":
         this.run(s, async () => {
-          if (!s.keys || (s.state !== "verify" && s.state !== "secure")) return;
+          const live = () => s.state === "identify" || s.state === "verify" || s.state === "secure";
+          if (!s.keys || !live()) return;
           const keys = s.keys;
           const dir = s.role === "a" ? "b2a" : "a2b";
           const got = await open(dir === "a2b" ? keys.a2b : keys.b2a, s.sid, dir, w.data);
           // The chat may have ended or been replaced while this line was decrypted.
-          if (!this.current(serverId, s) || s.keys !== keys || (s.state !== "verify" && s.state !== "secure")) return;
+          if (!this.current(serverId, s) || s.keys !== keys || !live()) return;
           if (!got || got.counter <= s.recvCtr) {
             return note(`A line from ${from} could not be read: it was changed, repeated, or out of order. It is not shown.`, "error");
           }
           const missing = got.counter - s.recvCtr - 1n;
           s.recvCtr = got.counter;
-          if (missing > 0n) note(`${missing} encrypted line${missing === 1n ? "" : "s"} from ${from} never arrived. The server may have dropped ${missing === 1n ? "it" : "them"}.`, "error");
+          if (missing > 0n) {
+            note(`${missing} encrypted line${missing === 1n ? "" : "s"} from ${from} never arrived. The server may have dropped ${missing === 1n ? "it" : "them"}.`, "error");
+            if (s.id?.parts) s.id.lost = true; // a vouch piece may be among them
+          }
           if (got.kind === "end") return this.close(serverId, from, s, `${from} ended the encrypted chat.`);
-          if (got.kind === "gh") return this.ghLine(serverId, from, s, got.text);
-          if (s.state === "verify") {
+          if (got.kind === "gh") return this.idLine(serverId, from, s, got.text);
+          if (s.state !== "secure") {
             if (s.held.length < MAX_HELD) s.held.push({ kind: got.kind, text: got.text });
             else note(`${from} sent more than ${MAX_HELD} lines before you checked the code. The rest are dropped.`, "error");
             return;
@@ -690,20 +719,31 @@ export class SecureDms {
     }
   }
 
-  private toVerify(serverId: string, peer: string, s: Sess, keys: Keys): void {
+  /** One-time keys are done: trade honk keys under them. */
+  private async toIdentify(serverId: string, peer: string, s: Sess, keys: Keys, peerEph: Bytes): Promise<void> {
     s.keys = keys;
-    s.state = "verify";
-    s.gh = { parts: "" };
-    this.persist();
-    this.host.note(serverId, peer, this.describe(peer, s));
-    // Both sides always say whether they verify with GitHub, so neither waits for nothing.
-    const gh = this.host.github;
-    this.sendCtl(serverId, peer, s, gh ? `name github:${gh.name.toLowerCase()}` : "none");
+    s.peerEph = peerEph;
+    s.state = "identify";
+    s.id = { parts: "" };
+    const me = await this.honkKey;
+    this.sendCtl(serverId, peer, s, `id ${b64(me.pub)}`);
+  }
+
+  private ownCode(s: Sess): string {
+    return s.keys ? (s.role === "a" ? s.keys.codeA : s.keys.codeB) : "";
+  }
+
+  private codeText(peer: string, s: Sess): string {
+    return `Read this code to ${peer} by voice or another app, not in this chat: ${this.ownCode(s)}. Then type the code ${peer} reads to you: /secure <code>.`;
   }
 
   private toSecure(serverId: string, peer: string, s: Sess, how: string, text: string): void {
     s.state = "secure";
-    if (s.gh) s.gh.verified = how;
+    if (s.id) {
+      s.id.verified = how;
+      s.id.pending = undefined;
+      s.id.prompt = undefined;
+    }
     this.persist();
     this.host.note(serverId, peer, text);
     for (const h of s.held.splice(0)) this.host.showChat(serverId, peer, h.kind as "message" | "action", h.text, false);
@@ -711,6 +751,14 @@ export class SecureDms {
 
   private seenKey(serverId: string, peer: string): string {
     return `${serverId} ${this.host.fold(serverId, peer)}`;
+  }
+
+  /** Trusts the peer's honk key from now on, and remembers who is behind this nick. */
+  private remember(serverId: string, peer: string, s: Sess, who: { person: string; name: string; how: "github" | "code" }): void {
+    const file = this.trust.read();
+    file.keys[b64(s.id!.peerKey!)] = { ...who, since: new Date(this.now()).toISOString().slice(0, 10) };
+    file.seen[this.seenKey(serverId, peer)] = who.person;
+    this.trust.write(file);
   }
 
   /** An encrypted control line of this chat ("gh"), in order with the rest. */
@@ -725,93 +773,164 @@ export class SecureDms {
   }
 
   /** A "gh" line from `peer`. Runs inside the chat's queue. */
-  private ghLine(serverId: string, peer: string, s: Sess, text: string): void {
-    const gh = this.host.github;
-    const st = (s.gh ??= { parts: "" });
-    if (s.state !== "verify") return; // Already verified, by the code or by GitHub.
+  private async idLine(serverId: string, peer: string, s: Sess, text: string): Promise<void> {
+    const id = (s.id ??= { parts: "" });
     const note = (t: string, kind?: "system" | "error") => this.host.note(serverId, peer, t, kind);
-    if (text === "none") {
-      st.peerName = null;
-      if (gh) note(`${peer} has not set up "Verify with GitHub", so compare the code.`);
+    const [word, arg] = text.split(" ", 2) as [string, string | undefined];
+
+    if (word === "id" && s.state === "identify" && !id.peerKey) {
+      const key = arg ? new Uint8Array(Buffer.from(arg, "base64url")) : undefined;
+      const me = await this.honkKey;
+      if (!key || key.length !== 32 || b64(key) !== arg || equal(key, me.pub)) {
+        return this.close(serverId, peer, s, `${peer}'s honk key is not valid.`, "error");
+      }
+      let st2: Stage2;
+      try {
+        st2 = await deriveStage2(s.role, s.keys!.t, s.kp!.priv, s.peerEph!, me, key);
+      } catch {
+        return this.close(serverId, peer, s, `${peer}'s honk key is not valid.`, "error");
+      }
+      if (!this.current(serverId, s) || s.state !== "identify") return;
+      id.peerKey = key;
+      id.stage2 = st2;
+      s.keys = { ...s.keys!, a2b: st2.a2b, b2a: st2.b2a, t: st2.t2 };
+      s.kp = undefined; // The one-time private key is not needed any more.
+      const myNick = this.host.fold(serverId, this.host.me?.(serverId) ?? "");
+      const mac = await makeConfirm(st2, s.role, myNick, this.host.fold(serverId, peer));
+      this.sendCtl(serverId, peer, s, `confirm ${b64(mac)}`);
       return;
     }
-    const name = /^name github:(\S+)$/.exec(text)?.[1];
-    if (name !== undefined) {
-      if (st.peerName !== undefined || !GITHUB_NAME_RE.test(name)) return;
-      st.peerName = name.toLowerCase();
-      if (!gh) return; // Our "none" already told them.
-      const keys = s.keys!;
-      const msg = signedMessage(keys.t, s.role, gh.name, st.peerName);
-      // Signing may wait for ssh-agent or a hardware touch: other lines of the chat go on.
-      void gh.sign(msg).then(
-        (sig) => {
-          if (!this.current(serverId, s) || s.keys !== keys) return;
-          const b64 = Buffer.from(sig).toString("base64url");
-          const max = Math.max(32, Math.floor((maxPlainBytes(this.host.room(serverId, peer)) - 8) / 4) * 4);
-          for (let i = 0; i < b64.length; i += max) this.sendCtl(serverId, peer, s, `${i + max >= b64.length ? "sig" : "sig+"} ${b64.slice(i, i + max)}`);
-        },
-        (e: unknown) => {
-          if (!this.current(serverId, s) || s.keys !== keys) return;
-          note(`honk could not sign with your SSH key: ${(e as Error).message}. Is it in ssh-agent (ssh-add)? Compare the code instead.`, "error");
-        },
-      );
+    if (word === "confirm" && s.state === "identify" && id.stage2 && arg) {
+      const myNick = this.host.fold(serverId, this.host.me?.(serverId) ?? "");
+      const ok = await checkConfirm(id.stage2, s.role === "a" ? "b" : "a", new Uint8Array(Buffer.from(arg, "base64url")), this.host.fold(serverId, peer), myNick);
+      if (!this.current(serverId, s) || s.state !== "identify") return;
+      if (!ok) {
+        return this.close(serverId, peer, s, `${peer}'s confirm line did not match. Someone may be passing this chat on under another nick, or a nick changed during the handshake. Type /secure to try again.`, "error");
+      }
+      s.state = "verify";
+      this.persist();
+      return this.decide(serverId, peer, s);
+    }
+    if (word === "vouch?" && (s.state === "verify" || s.state === "secure")) {
+      const v = this.host.github?.vouch();
+      if (!v) this.sendCtl(serverId, peer, s, "novouch");
+      else {
+        const max = Math.max(32, Math.floor((maxPlainBytes(this.host.room(serverId, peer)) - 8) / 4) * 4);
+        for (let i = 0; i < v.length; i += max) this.sendCtl(serverId, peer, s, `${i + max >= v.length ? "vouch" : "vouch+"} ${v.slice(i, i + max)}`);
+      }
+      if (s.state === "secure") note(`${peer}'s honk does not know you yet. If ${peer} asks, read this code to ${peer}: ${this.ownCode(s)}.`);
       return;
     }
-    const part = /^(sig\+?) ([A-Za-z0-9_-]+)$/.exec(text);
-    if (!part || !gh || !st.peerName) return;
-    st.parts += part[2]!;
-    if (st.parts.length > 8192) st.parts = "";
-    if (part[1] === "sig+") return;
-    const sig = new Uint8Array(Buffer.from(st.parts, "base64url"));
-    st.parts = "";
-    void this.checkGithub(serverId, peer, s, st.peerName, sig);
+    if (s.state !== "verify" || id.pending || id.verified) return;
+    if (word === "novouch") return this.fallback(serverId, peer, s, `${peer} has no GitHub vouch.`);
+    if ((word === "vouch+" || word === "vouch") && arg && /^[A-Za-z0-9_-]+$/.test(arg)) {
+      id.parts += arg;
+      if (id.parts.length > 8192) id.parts = "";
+      if (word === "vouch+") return;
+      const packed = id.parts;
+      id.parts = "";
+      if (id.lost) {
+        id.lost = false;
+        return this.fallback(serverId, peer, s, `A line of ${peer}'s GitHub vouch was lost on the way.`);
+      }
+      void this.checkVouch(serverId, peer, s, packed);
+    }
   }
 
-  private async checkGithub(serverId: string, peer: string, s: Sess, name: string, sig: Uint8Array<ArrayBuffer>): Promise<void> {
-    const gh = this.host.github!;
-    const keys = s.keys!;
-    const note = (t: string, kind?: "system" | "error") => this.host.note(serverId, peer, t, kind);
-    const still = () => this.current(serverId, s) && s.keys === keys && s.state === "verify";
-    const peerRole = s.role === "a" ? "b" : "a";
-    const signer = await verifySshsig(sig, signedMessage(keys.t, peerRole, name, gh.name));
+  /** Confirmed: is the peer's honk key one you trust? If not, ask for its vouch. */
+  private decide(serverId: string, peer: string, s: Sess): void {
+    const id = s.id!;
+    const file = this.trust.read();
+    const known = file.keys[b64(id.peerKey!)];
+    if (known) {
+      const before = file.seen[this.seenKey(serverId, peer)];
+      if (before && before !== known.person) this.host.note(serverId, peer, `Note: the nick ${peer} was someone else before. This honk key is ${known.name}'s.`);
+      file.seen[this.seenKey(serverId, peer)] = known.person;
+      this.trust.write(file);
+      const how = known.how === "github" ? `GitHub user ${known.name}, trusted ${known.since}` : `codes compared ${known.since}`;
+      return this.toSecure(serverId, peer, s, how, `Encrypted. ${peer}'s honk key is one you trusted on ${known.since} (${known.how === "github" ? `GitHub user ${known.name}` : "codes compared"}). No code needed.`);
+    }
+    this.host.note(serverId, peer, `Checking who ${peer} is...`);
+    this.sendCtl(serverId, peer, s, "vouch?");
+  }
+
+  /** No GitHub answer: the code, with a loud warning when this nick was someone known. */
+  private fallback(serverId: string, peer: string, s: Sess, why: string): void {
+    const id = s.id!;
+    const before = this.trust.read().seen[this.seenKey(serverId, peer)];
+    if (before) {
+      id.warning = true;
+      id.prompt = `Careful: ${peer} was ${this.personName(before)} before, and this is a honk key you do not know. ${why} This can mean someone else is using the nick ${peer}. Safest: call ${peer} and compare codes. ${this.codeText(peer, s)}`;
+      return this.host.note(serverId, peer, id.prompt, "error");
+    }
+    id.prompt = `${why} ${this.codeText(peer, s)}`;
+    this.host.note(serverId, peer, id.prompt);
+  }
+
+  private personName(person: string): string {
+    const k = Object.values(this.trust.read().keys).find((x) => x.person === person);
+    return k ? (k.how === "github" ? `GitHub user ${k.name}` : `the ${k.name} you compared codes with`) : person;
+  }
+
+  private async checkVouch(serverId: string, peer: string, s: Sess, packed: string): Promise<void> {
+    const id = s.id!;
+    const keys = s.keys;
+    const still = () => this.current(serverId, s) && s.keys === keys && s.state === "verify" && !id.verified;
+    const loud = (t: string) => {
+      id.warning = true;
+      id.prompt = `${t} ${this.codeText(peer, s)}`;
+      this.host.note(serverId, peer, id.prompt, "error");
+    };
+    const v = unpackVouch(packed);
+    if (!v || v.host !== "github.com") return loud(`${peer}'s GitHub vouch could not be read.`);
+    const signer = await verifySshsig(v.sig, vouchMessage(id.peerKey!, v.host, v.id));
     if (!still()) return;
-    if (!signer) return note(`${peer}'s GitHub signature did not verify. Someone may be in the middle. Compare the code by phone.`, "error");
-    let listed: GithubKeys;
+    if (!signer) return loud(`${peer}'s GitHub vouch is not signed for this honk key. Someone may be lying about who they are.`);
+    const gh = this.host.github;
+    let login: string;
+    let kind: "signing" | "login" | undefined;
     try {
-      listed = await (gh.keys ?? fetchGithubKeys)(name);
+      login = (await (gh?.userById ?? githubUserById)(v.id)).login;
+      kind = await (gh?.listsKey ?? githubListsKey)(login, signer);
     } catch (e) {
-      if (still()) note(`GitHub did not answer (${(e as Error).message}), so compare the code instead.`, "error");
+      if (still()) this.fallback(serverId, peer, s, `GitHub did not answer (${(e as Error).message}).`);
       return;
     }
     if (!still()) return;
-    const kind = findKey(listed, signer);
-    const key = keyLine(signer);
-    if (!kind) return note(`${peer} signed with a key that GitHub does not list for ${name}. Someone may be in the middle. Compare the code by phone.`, "error");
-    const what = `GitHub user ${name} (${kind === "signing" ? "signing key" : "login key"}, ${keyType(key)})`;
-    const file = gh.trust.read();
-    const full = `github:${name}`;
+    if (!kind) return loud(`GitHub user ${login} does not list the SSH key that signed ${peer}'s vouch. Someone may be lying about who they are.`);
+    const person = `github.com:${v.id}`;
+    id.vouched = { person, login };
+    id.pending = true;
+    const file = this.trust.read();
     const before = file.seen[this.seenKey(serverId, peer)];
-    const entry = file.names[full];
-    if (before && before !== full) {
-      note(`Careful: ${peer} was ${before.replace("github:", "GitHub user ")} before, and now proves to be GitHub user ${name}. Type /trust only if you know why. Or compare the code.`, "error");
-      s.gh!.pending = { name, key, what };
-      return;
+    const what = `GitHub user ${login} (github.com/${login}, ${kind} key)`;
+    if (before && before !== person) {
+      return loud(`Careful: ${peer} was ${this.personName(before)} before. Now ${peer}'s honk is vouched for by ${what}. This can mean someone else is using the nick ${peer}. Safest: call ${peer} and compare codes, even if ${peer} told you about a new account.`);
     }
-    if (entry) {
-      const allListed = new Set([...listed.signing, ...listed.login].map((l) => keyBody(l)));
-      if (!entry.keys.some((k) => keyBody(k) === keyBody(key))) {
-        if (!entry.keys.some((k) => allListed.has(keyBody(k)))) {
-          return note(`${name}'s key changed, and the key you trusted is no longer on GitHub. honk does not use GitHub for this chat. Compare the code by phone.`, "error");
-        }
-        entry.keys.push(key);
-        note(`${name} signed with a new key. The key you trusted is still on GitHub, so honk trusts this one too.`);
-      }
-      file.seen[this.seenKey(serverId, peer)] = full;
-      gh.trust.write(file);
-      return this.toSecure(serverId, peer, s, what, `Encrypted. ${peer} proved to be ${what}, whom you trusted before. No code needed.`);
+    const older = Object.values(file.keys).find((k) => k.person === person);
+    id.prompt = older
+      ? `${peer} has a new honk key (a new install?). ${what} vouches for it, as for the key you trusted on ${older.since}. Type /trust ${login}, or compare codes. ${this.codeText(peer, s)}`
+      : `${peer}'s honk is vouched for by ${what}. Is that the ${peer} you know? Type /trust ${login}, or compare codes. ${this.codeText(peer, s)}`;
+    this.host.note(serverId, peer, id.prompt);
+  }
+
+  /** /trust list and /untrust <name>, typed anywhere; notes go to `buffer`. */
+  trustCommand(serverId: string, buffer: string, arg: string): void {
+    const note = (t: string, kind?: "system" | "error") => this.host.note(serverId, buffer, t, kind);
+    const file = this.trust.read();
+    if (arg === "list") {
+      const rows = Object.entries(file.keys).map(([k, v]) => `${v.name}  ${v.how === "github" ? v.person : "code compared"}  key ${k.slice(0, 10)}...  since ${v.since}`);
+      return note(rows.length ? `Honk keys you trust:\n${rows.join("\n")}` : "You trust no honk keys yet.");
     }
-    s.gh!.pending = { name, key, what };
-    note(`${peer} proved to be ${what}. Is that the ${peer} you know? Type /trust, or compare the code.`);
+    const name = /^untrust\s+(\S+)$/.exec(arg)?.[1]?.toLowerCase();
+    if (!name) return note("Usage: /trust list, /untrust <name>", "error");
+    const gone = Object.entries(file.keys).filter(([, v]) => v.name.toLowerCase() === name);
+    if (!gone.length) return note(`You trust no honk key named ${name}. See /trust list.`, "error");
+    const people = new Set(gone.map(([, v]) => v.person));
+    for (const [k] of gone) delete file.keys[k];
+    for (const [k, v] of Object.entries(file.seen)) if (people.has(v)) delete file.seen[k];
+    this.trust.write(file);
+    note(`Removed ${gone.length} honk key${gone.length === 1 ? "" : "s"} of ${name}. The next chat with them needs a code or /trust again.`);
   }
 
   /**

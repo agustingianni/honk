@@ -22,13 +22,14 @@ function honk(me: string, relay: (from: string, to: string, text: string) => voi
     showChat: (_s, peer, _k, text, self) => seen.chat.push({ peer, text, self }),
     note: (_s, _p, text) => seen.notes.push(text),
     fold: (_s, n) => n.toLowerCase(),
+    me: () => me,
     save: (entries) => (seen.saved = entries),
   };
   return { dms: new SecureDms(host), seen };
 }
 
 type Honk = ReturnType<typeof honk>;
-const settle = () => new Promise((r) => setTimeout(r, 30));
+const settle = () => new Promise((r) => setTimeout(r, 80));
 const codeOf = (h: Honk) => h.seen.notes.map((n) => /: (\d{3} \d{3})\. Then type/.exec(n)?.[1]).filter(Boolean).at(-1);
 
 function pair() {
@@ -46,9 +47,9 @@ async function securePair() {
   await settle();
   p.bob.dms.command("srv", "alice", "");
   await settle();
-  const code = codeOf(p.alice)!;
-  p.alice.dms.command("srv", "bob", code);
-  p.bob.dms.command("srv", "alice", code);
+  const [ca, cb] = [codeOf(p.alice)!, codeOf(p.bob)!];
+  p.alice.dms.command("srv", "bob", cb);
+  p.bob.dms.command("srv", "alice", ca);
   return p;
 }
 
@@ -61,13 +62,17 @@ test("both sides get the same code, and the typed code turns encryption on", asy
   await settle();
   const ca = codeOf(alice);
   expect(ca).toBeDefined();
-  expect(codeOf(bob)).toBe(ca);
+  const cb = codeOf(bob)!;
+  expect(cb).toBeDefined();
+  expect(cb).not.toBe(ca); // each side reads its own code and types the other's
   expect(alice.dms.send("srv", "bob", "message", "too early")).toBe(false);
-  // "ok" is not enough, and a wrong code changes nothing.
+  // "ok" is not enough, your own code is refused, and a wrong code changes nothing.
   alice.dms.command("srv", "bob", "ok");
-  alice.dms.command("srv", "bob", "000000" === ca!.replace(" ", "") ? "111111" : "000000");
+  alice.dms.command("srv", "bob", ca!);
+  expect(alice.seen.notes.at(-1)).toContain("is YOUR code");
+  alice.dms.command("srv", "bob", ["000000", "111111", "222222"].find((c) => c !== ca!.replace(" ", "") && c !== cb.replace(" ", ""))!);
   expect(alice.dms.state("srv", "bob")).toBe("verify");
-  alice.dms.command("srv", "bob", ca!.replace(" ", ""));
+  alice.dms.command("srv", "bob", cb.replace(" ", ""));
   expect(alice.dms.state("srv", "bob")).toBe("secure");
   alice.dms.send("srv", "bob", "message", "hi bob");
   await settle();
@@ -119,9 +124,8 @@ test("a gap in the counter shows a note", async () => {
   await settle();
   bob.dms.command("srv", "alice", "");
   await settle();
-  const code = codeOf(alice)!;
-  alice.dms.command("srv", "bob", code);
-  bob.dms.command("srv", "alice", code);
+  alice.dms.command("srv", "bob", codeOf(bob)!);
+  bob.dms.command("srv", "alice", codeOf(alice)!);
   dropNext = true;
   alice.dms.send("srv", "bob", "message", "do NOT sell");
   alice.dms.send("srv", "bob", "message", "the shares");
@@ -148,14 +152,11 @@ test("a server in the middle gets two different codes", async () => {
   await settle();
   peers.bob.dms.command("srv", "alice", "");
   await settle();
-  const ca = codeOf(peers.alice!);
-  const cb = codeOf(peers.bob!);
-  expect(ca).toBeDefined();
-  expect(cb).toBeDefined();
-  expect(ca).not.toBe(cb);
-  // bob types the code alice reads aloud: refused.
-  peers.bob.dms.command("srv", "alice", ca!);
-  expect(peers.bob.dms.state("srv", "alice")).toBe("verify");
+  // Each side has different keys, so the honk-key lines cannot be read: neither side
+  // ever gets to a code, and no line is shown.
+  expect(peers.alice.dms.state("srv", "bob")).toBe("identify");
+  expect(peers.bob.dms.state("srv", "alice")).toBe("identify");
+  expect(peers.bob.seen.notes.some((n) => n.includes("could not be read"))).toBe(true);
 });
 
 test("an open that does not match the commit closes the chat, and plain text stays blocked", async () => {

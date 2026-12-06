@@ -1,11 +1,13 @@
 /**
- * PROTOTYPE, throwaway (branch prototype/e2e-dm). "Verify with GitHub" for encrypted DMs:
- * each side signs the chat's transcript with an SSH key that GitHub lists for its user,
- * so nobody has to read a code. See docs/research/encrypted-dms.md.
+ * PROTOTYPE, throwaway (branch prototype/e2e-dm). "Verify with GitHub" for encrypted DMs.
+ * Each honk has a honk key (honkKey.prototype.ts). `/secure github` signs it once with an
+ * SSH key that GitHub lists for you: the vouch. A peer that does not know your honk key
+ * asks for the vouch and checks it against GitHub. No chat is ever signed, so a chat
+ * stays deniable. See docs/research/encrypted-dms.md.
  *
- * What is signed (an sshsig, namespace "honk-e2e", made by `ssh-keygen -Y sign`):
+ * The vouch is an sshsig (namespace "honk-e2e", made by `ssh-keygen -Y sign`) of
  *
- *   "honk-e2e v1 github\0" | t | role ("a" or "b") | 0 | my GitHub name | 0 | peer's GitHub name
+ *   "honk-e2e v1 vouch\0" | honk key (32) | host | 0 | numeric GitHub user id
  *
  * Checked here with WebCrypto only: ssh-ed25519, ssh-rsa (rsa-sha2-256/512), and
  * ecdsa-sha2-nistp256/384/521. sk- keys (FIDO, such as a YubiKey) are not supported yet.
@@ -33,9 +35,9 @@ function concat(...parts: Bytes[]): Bytes {
   return out;
 }
 
-/** The bytes each side signs. `role` is the signer's. */
-export function signedMessage(t: Bytes, role: "a" | "b", signer: string, peer: string): Bytes {
-  return concat(enc.encode("honk-e2e v1 github\0"), t, enc.encode(`${role}\0${signer.toLowerCase()}\0${peer.toLowerCase()}`));
+/** What the vouch signs: "honk key K belongs to user `id` on `host`". */
+export function vouchMessage(honkKey: Bytes, host: string, id: number): Bytes {
+  return concat(enc.encode("honk-e2e v1 vouch\0"), honkKey, enc.encode(`${host}\0${id}`));
 }
 
 // ---------------------------------------------------------------- SSH wire format
@@ -128,7 +130,7 @@ async function verifyRaw(keyBlob: Bytes, sigBlob: Bytes, data: Bytes): Promise<b
     if (!hash) return false;
     const e = unsigned(k.str());
     const n = unsigned(k.str());
-    if (n.length * 8 < 2048) return false;
+    if (n.length === 0 || (n.length - 1) * 8 + (32 - Math.clz32(n[0]!)) < 2048) return false;
     const pub = await crypto.subtle.importKey("jwk", { kty: "RSA", e: b64url(e), n: b64url(n) }, { name: "RSASSA-PKCS1-v1_5", hash }, false, ["verify"]);
     return crypto.subtle.verify({ name: "RSASSA-PKCS1-v1_5" }, pub, sig, data);
   }
@@ -219,53 +221,131 @@ export function sshSign(keyPath: string, message: Bytes, timeoutMs = 30_000): Pr
 
 // ---------------------------------------------------------------- GitHub
 
-export interface GithubKeys {
-  /** "ssh-ed25519 AAAA..." lines from /users/NAME/ssh_signing_keys. */
-  signing: string[];
-  /** The same, from github.com/NAME.keys. */
-  login: string[];
-}
-
-/** For tests and the fake GitHub: HONK_E2E_GITHUB_API and HONK_E2E_GITHUB_WEB. */
+/**
+ * Where GitHub is. HONK_E2E_GITHUB_API and HONK_E2E_GITHUB_WEB point at a fake GitHub for
+ * tests, but only when honk runs from source: a built honk (files under /$bunfs/) never
+ * lets an environment variable change where keys come from.
+ */
 export function githubUrls(env = process.env): { api: string; web: string } {
-  return { api: env.HONK_E2E_GITHUB_API ?? "https://api.github.com", web: env.HONK_E2E_GITHUB_WEB ?? "https://github.com" };
-}
-
-/** Both of `name`'s key lists. Throws a short reason when either cannot be read. */
-export async function fetchGithubKeys(name: string, urls = githubUrls(), timeoutMs = 10_000): Promise<GithubKeys> {
-  if (!GITHUB_NAME_RE.test(name)) throw new Error(`"${name}" is not a GitHub user name`);
-  const get = async (url: string, accept: string) => {
-    const res = await fetch(url, { headers: { accept, "user-agent": "honk" }, signal: AbortSignal.timeout(timeoutMs) });
-    if (res.status === 404) throw new Error(`GitHub has no user ${name}`);
-    if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was reached");
-    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-    return res;
+  const fromSource = !Bun.main.startsWith("/$bunfs/") && !/^[A-Z]:\\~BUN\\/.test(Bun.main);
+  return {
+    api: (fromSource && env.HONK_E2E_GITHUB_API) || "https://api.github.com",
+    web: (fromSource && env.HONK_E2E_GITHUB_WEB) || "https://github.com",
   };
-  const [signingRes, loginRes] = await Promise.all([
-    get(`${urls.api}/users/${name}/ssh_signing_keys`, "application/vnd.github+json"),
-    get(`${urls.web}/${name}.keys`, "text/plain"),
-  ]);
-  const signingJson = (await signingRes.json()) as unknown;
-  const signing = Array.isArray(signingJson)
-    ? signingJson.flatMap((k) => (k && typeof k === "object" && typeof (k as { key?: unknown }).key === "string" ? [(k as { key: string }).key] : []))
-    : [];
-  const login = (await loginRes.text()).split("\n").map((l) => l.trim()).filter(Boolean);
-  return { signing, login };
 }
 
-/** Which of `keys` holds `blob`, signing keys first. */
-export function findKey(keys: GithubKeys, blob: Bytes): "signing" | "login" | undefined {
+async function get(url: string, accept: string, who: string, timeoutMs: number): Promise<Response> {
+  const res = await fetch(url, {
+    headers: { accept, "user-agent": "honk", "x-github-api-version": "2022-11-28" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (res.status === 404) throw new Error(`GitHub has no user ${who}`);
+  if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was reached");
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  return res;
+}
+
+/** The user `name`'s numeric id and the name as GitHub spells it. */
+export async function githubUserByName(name: string, urls = githubUrls(), timeoutMs = 10_000): Promise<{ id: number; login: string }> {
+  if (!GITHUB_NAME_RE.test(name)) throw new Error(`"${name}" is not a GitHub user name`);
+  const j = (await (await get(`${urls.api}/users/${name}`, "application/vnd.github+json", name, timeoutMs)).json()) as { id?: unknown; login?: unknown };
+  if (typeof j.id !== "number" || typeof j.login !== "string") throw new Error("GitHub's answer was not a user");
+  return { id: j.id, login: j.login };
+}
+
+/** The user with numeric id `id`, by its name today: a rename does not change the id. */
+export async function githubUserById(id: number, urls = githubUrls(), timeoutMs = 10_000): Promise<{ id: number; login: string }> {
+  const j = (await (await get(`${urls.api}/user/${id}`, "application/vnd.github+json", `#${id}`, timeoutMs)).json()) as { id?: unknown; login?: unknown };
+  if (j.id !== id || typeof j.login !== "string" || !GITHUB_NAME_RE.test(j.login)) throw new Error("GitHub's answer was not that user");
+  return { id, login: j.login };
+}
+
+function holds(lines: string[], blob: Bytes): boolean {
   const want = Buffer.from(blob).toString("base64");
-  const has = (list: string[]) => list.some((l) => parseAuthorizedKey(l) && Buffer.from(parseAuthorizedKey(l)!.blob).toString("base64") === want);
-  return has(keys.signing) ? "signing" : has(keys.login) ? "login" : undefined;
+  return lines.some((l) => {
+    const k = parseAuthorizedKey(l);
+    return k !== undefined && Buffer.from(k.blob).toString("base64") === want;
+  });
+}
+
+/**
+ * Whether GitHub lists `blob` for `login`: as a signing key (asked first), as a login key
+ * (USER.keys, asked only when needed), or not at all. Throws a short reason when GitHub
+ * cannot answer.
+ */
+export async function githubListsKey(login: string, blob: Bytes, urls = githubUrls(), timeoutMs = 10_000): Promise<"signing" | "login" | undefined> {
+  let signingError: unknown;
+  try {
+    const res = await get(`${urls.api}/users/${login}/ssh_signing_keys?per_page=100`, "application/vnd.github+json", login, timeoutMs);
+    const j = (await res.json()) as unknown;
+    const lines = Array.isArray(j) ? j.flatMap((k) => (k && typeof k === "object" && typeof (k as { key?: unknown }).key === "string" ? [(k as { key: string }).key] : [])) : [];
+    if (holds(lines, blob)) return "signing";
+  } catch (e) {
+    signingError = e;
+  }
+  try {
+    const lines = (await (await get(`${urls.web}/${login}.keys`, "text/plain", login, timeoutMs)).text()).split("\n");
+    if (holds(lines, blob)) return "login";
+  } catch (e) {
+    throw signingError ?? e;
+  }
+  return undefined;
+}
+
+/** OpenSSH 8.1 added `ssh-keygen -Y sign`. Throws a short reason when ssh is older or missing. */
+export function checkOpenSsh(): void {
+  const r = Bun.spawnSync(["ssh", "-V"]);
+  const v = /OpenSSH_(\d+)\.(\d+)/.exec(r.stderr.toString() + r.stdout.toString());
+  if (!v) throw new Error("honk could not find OpenSSH (ssh -V)");
+  const [major, minor] = [Number(v[1]), Number(v[2])];
+  if (major < 8 || (major === 8 && minor < 1)) throw new Error(`OpenSSH ${major}.${minor} is too old: signing needs 8.1 or newer`);
+}
+
+// ---------------------------------------------------------------- the vouch
+
+/** vouch.json: your honk key's vouch, made once by /secure github. */
+export interface Vouch {
+  host: string;
+  id: number;
+  /** The name when it was made, for messages only: the id is what counts. */
+  login: string;
+  /** base64url of the sshsig. */
+  sig: string;
+}
+
+/** The vouch on the wire: host, id and the sshsig, without the login (a peer looks it up). */
+export function packVouch(v: Vouch): string {
+  return Buffer.from(concat(enc.encode(`${v.host}\0${v.id}\0`), new Uint8Array(Buffer.from(v.sig, "base64url")))).toString("base64url");
+}
+
+export function unpackVouch(b64: string): { host: string; id: number; sig: Bytes } | undefined {
+  const b = new Uint8Array(Buffer.from(b64, "base64url"));
+  const z1 = b.indexOf(0);
+  const z2 = z1 < 0 ? -1 : b.indexOf(0, z1 + 1);
+  if (z2 < 0) return undefined;
+  const host = new TextDecoder().decode(b.slice(0, z1));
+  const idText = new TextDecoder().decode(b.slice(z1 + 1, z2));
+  if (!/^[1-9]\d{0,15}$/.test(idText)) return undefined;
+  return { host, id: Number(idText), sig: b.slice(z2 + 1) };
 }
 
 // ---------------------------------------------------------------- trust
 
+/** One honk key you trust, and whose it is. */
+export interface TrustedKey {
+  /** "github.com:12345" (vouched), or "code:<serverId>:<nick>" (only a code was compared). */
+  person: string;
+  /** The GitHub name when trusted, or the nick: for messages. */
+  name: string;
+  /** YYYY-MM-DD. */
+  since: string;
+  how: "github" | "code";
+}
+
 export interface TrustFile {
-  /** "github:bob-gh" -> the keys you trusted for that name, as "ssh-ed25519 AAAA..." lines. */
-  names: Record<string, { keys: string[] }>;
-  /** "<serverId> <folded nick>" -> the GitHub name last verified for that nick. */
+  /** base64url honk key -> whose it is. */
+  keys: Record<string, TrustedKey>;
+  /** "<serverId> <folded nick>" -> the person last verified behind that nick. */
   seen: Record<string, string>;
 }
 
@@ -275,19 +355,19 @@ export interface TrustStore {
 }
 
 export function memoryTrust(): TrustStore {
-  let file: TrustFile = { names: {}, seen: {} };
+  let file: TrustFile = { keys: {}, seen: {} };
   return { read: () => structuredClone(file), write: (f) => (file = structuredClone(f)) };
 }
 
-/** trusted-github.json, mode 0600 like secure-dms.json. */
+/** trusted-keys.json, mode 0600 like secure-dms.json. */
 export function fileTrust(path: string, onError: (msg: string) => void): TrustStore {
   return {
     read() {
       try {
         const f = JSON.parse(readFileSync(path, "utf8")) as TrustFile;
-        return { names: f.names ?? {}, seen: f.seen ?? {} };
+        return { keys: f.keys ?? {}, seen: f.seen ?? {} };
       } catch {
-        return { names: {}, seen: {} };
+        return { keys: {}, seen: {} };
       }
     },
     write(file) {

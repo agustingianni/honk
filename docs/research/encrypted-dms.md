@@ -727,6 +727,87 @@ At startup, check the setup and say exactly what to do: "Your key SHA256:ab12...
 is not on GitHub user agust1n. Add it at github.com/settings/keys." Or: "No SSH
 key in your agent. Run: ssh-add ~/.ssh/id_ed25519".
 
+### The redesign: a honk key, vouched for once
+
+Built on 2026-12-06 after a second grilling session, to fix R1 to R5 together. It
+replaces the per-chat GitHub signature described above.
+
+**Keys.** Each honk install has one long-lived X25519 key, the honk key, in
+`identity.key` (mode 0600, in the state folder). `/secure github` signs it once
+with your SSH key, as `"honk-e2e v1 vouch" | honk key | github.com | 102623`, using
+your numeric GitHub id, not your name (fixes R2). The result goes in `vouch.json`.
+
+**Each chat.** The plan A handshake runs as before. Then:
+
+```
+each side   "id K"           its honk key, encrypted with the first chat keys
+both        chat keys = HKDF( DH(A,B) | DH(A,K_b) | DH(K_a,B) )      (as in Signal's X3DH)
+each side   "confirm MAC"    HMAC over the role and both nicks (fixes R3)
+if the peer's honk key is unknown:
+            "vouch?"  ->  "vouch+ ..." "vouch ..."   or  "novouch"
+```
+
+Nothing in a chat is signed, so a chat leaves no proof of who talked to whom
+(fixes R5). Only the vouch is signed, and it says only "this honk key belongs to
+GitHub user 102623".
+
+**Two codes.** Plan A showed the same code on both screens, so a user could type
+the code from their own screen without comparing anything. Now each screen shows
+its own code and the user types the other's. Typing your own gets: "435 758 is
+YOUR code: read it to ben. Type the code ben reads to you."
+
+**Trust** is kept in `trusted-keys.json`, keyed by honk key:
+
+| Case | What honk does |
+|---|---|
+| A honk key you trust | "Encrypted. ben's honk key is one you trusted on 2026-12-06 (GitHub user agustingianni). No code needed." |
+| Unknown key, good vouch | "ben's honk is vouched for by GitHub user X (github.com/X, login key). Is that the ben you know? Type /trust X, or compare codes." The code is shown here, and only here (fixes G2) |
+| Unknown key, vouched by the GitHub id you trusted before | "ben has a new honk key (a new install?)..." A prompt, never a quiet accept (fixes R1) |
+| A nick you know, with an unknown key and no vouch, or a vouch from another id | A loud "Careful:" warning. `/trust` is refused, and only the code works (fixes R4) |
+| The codes match | The key is trusted from now on, so the next chat needs no code (fixes G1) |
+| Only one side knows the other | The known side is verified at once and told: "ben's honk does not know you yet. If ben asks, read this code to ben: ..." |
+
+Also new: `/trust <name>` needs the name typed out (U6), plus `/trust list` and
+`/untrust <name>`. GitHub is asked only about keys that honk does not know (fixes
+R7). The small fixes are in: the RSA bit length, `per_page=100`, signing keys
+first and `USER.keys` only when needed, the lost-line message, no URL override
+in a built honk, the OpenSSH version check, and a hint about ssh-agent.
+
+**Tests.** 11 new tests: first contact by code and then no code, first contact by
+GitHub, a new install, the two loud warnings, a vouch signed by an unlisted key,
+GitHub down, Eve relaying under the nick "ben" (caught by the confirm line), one
+side knowing the other, and `/trust list` and `/untrust`. All 163 tests in the
+touched files pass, three runs in a row.
+
+**Live run** (fakeircd, ann and ben, the real GitHub, your `id_rsa` through
+ssh-agent):
+
+- `/secure github` made the vouch: "Vouch saved: this honk's key belongs to GitHub
+  user agustingianni (102623), signed by SHA256:... (login key). A signing key is
+  better: GitHub deletes login keys that go unused for a year."
+- The first chat showed the vouch prompt on both sides, with a different code on
+  each. Ann used `/trust agustingianni`, and Ben typed Ann's code. Both work.
+- Ben restarted honk and started a new chat: "Encrypted. ann's honk key is one you
+  trusted on 2026-12-06 (GitHub user agustingianni). No code needed."
+- The wire log has no GitHub name and no vouch in clear.
+- A bug that the tests missed: at first start, the state folder does not exist yet,
+  so saving `identity.key` failed. It is fixed: honk now creates the folder.
+
+**New findings:**
+
+- **H1. A restart still confuses the other side**, as people found with OTR. Ben
+  restarted, and his honk said "ann sent an encrypted line from another chat". The
+  sender is never told that its lines were lost. Fix idea: answer a line from an
+  unknown chat with "I do not have that chat", so the sender can say "ben's honk
+  lost the chat; your last 3 lines were not read". Since a new chat between trusted
+  keys needs no code now, honk could also start the new chat by itself.
+- **H2. A man in the middle who only swaps the one-time keys stops the chat before
+  any code appears.** The honk-key lines cannot be decrypted, so both sides wait in
+  "Checking who ben is..." and see "could not be read". That is safe, but honk
+  should time out and say plainly that someone may be in the middle.
+- **H3. The honk key is a file.** Anyone who can read it can pass as you to people
+  who trust it. The Keychain is still an open item.
+
 ### Log in with Google or Microsoft: only for organizations
 
 "Log in with" uses OpenID Connect (OIDC). The provider signs an ID token that names
@@ -792,11 +873,11 @@ for the name.
 6. **A second Codex review**, if wanted: its safety filter refused the round-2
    prompt. It mentions applying for "Daybreak" access for security work.
 7. **Verify with GitHub**: the spike works (see "The Verify with GitHub spike").
-   Before it ships: R1 to R4 (new keys need a signature from an old one, store
-   the GitHub id, sign the nicks, warn on a downgrade), U1 to U6, and the small
-   code fixes (see "What research found about Verify with GitHub"). To decide: R5,
-   a long-lived honk key signed once by the SSH key, which also fixes deniability.
-   Still open: YubiKey `sk-` keys, and a Core on a VPS, which needs its own key.
+   The redesign (a honk key, vouched for once) fixes R1 to R5, R7, G1, G2, U3 to
+   U6 and the small code fixes. Still open: H1 (restarts), H2 (a timeout when the
+   honk-key lines cannot be read), H3 (the Keychain), U1 and U2 (marks a peer
+   cannot type, the state in the header), YubiKey `sk-` keys, device linking,
+   revoking a stolen honk key, and a Core on a VPS.
 8. **Later:** identity keys (check once per person), then maybe CPace. OpenID
    Connect only if an organization asks.
 

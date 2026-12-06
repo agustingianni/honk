@@ -88,8 +88,11 @@ import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
 import { isSecureLine, type SavedSession, SecureDms } from "./secureDm.prototype.ts";
-import { fileTrust, sshSign } from "./githubVerify.prototype.ts";
+import { checkOpenSsh, fileTrust, githubListsKey, githubUserByName, packVouch, parseAuthorizedKey, sshSign, type Vouch, verifySshsig, vouchMessage } from "./githubVerify.prototype.ts";
+import { type HonkKey, loadHonkKey } from "./honkKey.prototype.ts";
 import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import {
   dmTargets,
   targetsOf,
@@ -716,6 +719,7 @@ export class IrcManager {
       this.emit();
     },
     fold: (serverId, nick) => this.key(serverId, nick),
+    me: (serverId) => this.servers.get(serverId)?.nick ?? "",
     save: (entries) => this.secureStore?.save(entries),
   });
   /** PROTOTYPE e2e: where the DMs that must stay encrypted are kept. See useSecureStore. */
@@ -4893,7 +4897,7 @@ export class IrcManager {
     if (!trimmed) return this.joinOnEnter();
 
     // PROTOTYPE e2e: /secure and /trust in a DM.
-    if (this.active && /^\/(secure|trust)(\s|$)/i.test(trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
+    if (this.active && /^\/(secure|trust|untrust)(\s|$)/i.test(trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
@@ -5101,24 +5105,79 @@ export class IrcManager {
 
   /** PROTOTYPE e2e: "/secure", "/secure 045433" or "/secure off", typed in `buffer`. */
   private secureCommand(serverId: string, buffer: string, line: string): "refused" | void {
+    const arg = /^\/(trust|untrust)(\s|$)/i.test(line) ? line.slice(1).trim().toLowerCase() : line.replace(/^\/secure\s*/i, "").trim().toLowerCase();
+    if (arg === "github") {
+      void this.makeVouch(serverId, buffer);
+      return;
+    }
+    if (arg === "trust list" || arg.startsWith("untrust")) {
+      this.secure.trustCommand(serverId, buffer, arg.replace(/^trust /, ""));
+      this.emit();
+      return;
+    }
     const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)];
     if (buf?.kind !== "dm") {
-      this.pushMessage(serverId, buffer, makeMessage("error", "/secure works in a DM."));
+      this.pushMessage(serverId, buffer, makeMessage("error", "/secure works in a DM. /secure github, /trust list and /untrust work anywhere."));
       return "refused";
     }
-    const arg = /^\/trust(\s|$)/i.test(line) ? "trust" : line.replace(/^\/secure\s*/i, "").trim().toLowerCase();
     this.secure.command(serverId, buf.name, arg);
     this.emit();
   }
 
-  /** PROTOTYPE e2e: "Verify with GitHub" with the config's "e2e", trust kept in `trustPath`. */
-  useGithubVerify(e2e: { github: string; signingKey: string } | undefined, trustPath: string): void {
-    if (!e2e) return;
-    this.secure.setGithub({
-      name: e2e.github,
-      sign: (message) => sshSign(e2e.signingKey, message),
-      trust: fileTrust(trustPath, (msg) => this.addAppNotice(msg)),
+  /** PROTOTYPE e2e: the config's "e2e" and where the honk key, vouch and trust live. */
+  private identity?: { e2e?: { github: string; signingKey: string }; honkKey: Promise<HonkKey>; vouchPath: string };
+
+  /** PROTOTYPE e2e: honk key, trust file and GitHub vouch, kept in `dir`. */
+  useIdentity(e2e: { github: string; signingKey: string } | undefined, dir: string): void {
+    const honkKey = loadHonkKey(join(dir, "identity.key"));
+    const vouchPath = join(dir, "vouch.json");
+    this.identity = { e2e, honkKey, vouchPath };
+    const readVouch = (): Vouch | undefined => {
+      try {
+        return JSON.parse(readFileSync(vouchPath, "utf8")) as Vouch;
+      } catch {
+        return undefined;
+      }
+    };
+    this.secure.setIdentity(honkKey, fileTrust(join(dir, "trusted-keys.json"), (msg) => this.addAppNotice(msg)), {
+      vouch: () => {
+        const v = readVouch();
+        return v ? packVouch(v) : undefined;
+      },
     });
+    if (e2e && !readVouch()) this.addAppNotice(`Your config has "e2e" "github", but there is no GitHub vouch yet. Type /secure github once to make it.`);
+  }
+
+  /** PROTOTYPE e2e: /secure github. Signs this honk's key once with the config's SSH key. */
+  private async makeVouch(serverId: string, buffer: string): Promise<void> {
+    const say = (text: string, kind: "system" | "error" = "system") => {
+      this.pushMessage(serverId, buffer, makeMessage(kind, text, { secureNote: true }));
+      this.emit();
+    };
+    const id = this.identity;
+    if (!id?.e2e) return say('Add "e2e": {"github": "your-name", "signingKey": "~/.ssh/id_ed25519.pub"} to the config first.', "error");
+    const { github, signingKey } = id.e2e;
+    try {
+      checkOpenSsh();
+      const pub = parseAuthorizedKey(readFileSync(signingKey, "utf8"));
+      if (!pub) throw new Error(`${signingKey} is not an SSH public key`);
+      const fingerprint = `SHA256:${createHash("sha256").update(pub.blob).digest("base64").replace(/=+$/, "")}`;
+      say(`Asking GitHub about user ${github}...`);
+      const user = await githubUserByName(github);
+      const kind = await githubListsKey(user.login, pub.blob);
+      if (!kind) {
+        return say(`Your key ${fingerprint} is not on GitHub user ${user.login}. Add it at github.com/settings/keys, as a signing key, then type /secure github again.`, "error");
+      }
+      const me = await id.honkKey;
+      const message = vouchMessage(me.pub, "github.com", user.id);
+      const sig = await sshSign(signingKey, message);
+      if (!(await verifySshsig(sig, message))) throw new Error("the signature did not check out");
+      const vouch: Vouch = { host: "github.com", id: user.id, login: user.login, sig: Buffer.from(sig).toString("base64url") };
+      writeFileSync(id.vouchPath, JSON.stringify(vouch, null, 2), { mode: 0o600 });
+      say(`Vouch saved: this honk's key belongs to GitHub user ${user.login} (${user.id}), signed by ${fingerprint} (${kind} key).${kind === "login" ? " A signing key is better: GitHub deletes login keys that go unused for a year." : ""}`);
+    } catch (e) {
+      say(`No vouch made: ${(e as Error).message}.${/passphrase|agent/i.test((e as Error).message) ? ` Is the key in ssh-agent? Run: ssh-add ${signingKey.replace(/\.pub$/, "")}` : ""}`, "error");
+    }
   }
 
   /**
@@ -5173,7 +5232,7 @@ export class IrcManager {
    */
   runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
-    if (/^\/(secure|trust)(\s|$)/i.test(line)) return this.secureCommand(serverId, buffer, line);
+    if (/^\/(secure|trust|untrust)(\s|$)/i.test(line)) return this.secureCommand(serverId, buffer, line);
     return this.commands.run(line.slice(1), { serverId, buffer });
   }
 

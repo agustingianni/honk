@@ -221,7 +221,7 @@ if (!g.__ircHot) {
   });
   // PROTOTYPE e2e: the DMs that must stay encrypted, next to state.json.
   manager.useSecureStore(join(dirname(statePath), "secure-dms.json"));
-  manager.useGithubVerify(config.e2e, join(dirname(statePath), "trusted-github.json"));
+  manager.useIdentity(config.e2e, dirname(statePath));
 
   // The servers you added with /connect or --server come back after the config's ones,
   // unless the config has them now (docs/adr/0006). Each config file has its own. A
