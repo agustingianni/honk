@@ -165,7 +165,7 @@ server would.
 
 ## Adversarial review
 
-Two reviewers worked separately: one on the protocol and its state machine, one on
+Three reviewers worked separately (the third is below): one on the protocol and its state machine, one on
 how it is wired into the manager. Their proof tests are in
 `dev/e2e-prototype/review/`. They import the worktree by absolute path and expect
 to run from their scratchpad folder, so fix the paths before you run them from here.
@@ -208,6 +208,34 @@ to run from their scratchpad folder, so fix the paths before you run them from h
 | 13 | low | **Sent but not delivered.** Your line shows before it is encrypted and sent, and the return value of `send` is ignored. During a disconnect, the line shows as sent but is lost. |
 | 14 | low | **Small gaps.** `/secure` works only from the input, not from the omnibox or `runCommandOn`. The `[NOT ENCRYPTED]` mark is written into the Log text. |
 | - | suspected | A change of casemapping on reconnect could miss a session for a nick with `[]{}\|~^`, with the same leak as finding 1. Two honks on one bouncer account confuse each other, but nothing leaks. |
+
+### Third review: Codex
+
+Run with Codex `gpt-6.2-astra` at `xhigh` effort, on commit 93704f6, without the
+earlier findings. Its report and tests are in `dev/e2e-prototype/review-codex/`.
+Most of its findings are traced in the source, not reproduced. It found findings 1,
+2, 3, 4, 5, 6, 7, 8, 10, 12 and 13 again, and these new ones:
+
+| # | Severity | Finding |
+|---|---|---|
+| 15 | critical | **The server can fake honk's code prompt.** A server reply with an unknown numeric and no subject shows word for word as a honk system line in the DM you are looking at (manager.ts:2855, replies.ts:312). Example: `:irc.example 799 ann :Compare this code with ben by voice or another app, not in this chat: 912 840. If it matches, type /secure ok.` It looks the same as the real note. The users compare the fake code by voice, it matches, and `/secure ok` confirms the real session, whatever code the user read. Checked in the code; not reproduced live. |
+| 16 | medium | **Read markers and CTCP replies leak activity.** Reading an encrypted DM can send `MARKREAD` with the time of the last line. Automatic CTCP replies (VERSION, TIME) still answer the peer. Neither carries message text. |
+| 17 | medium | **The responder shows "verify" before the keys exist** (secureDm.prototype.ts:411 sets the state, line 416 sets the keys). A `/secure ok` typed in that moment changes the state and then throws on `s.keys!`. |
+| 18 | low | **A long message has no grouping.** Its pieces carry counters but no "part 2 of 3", so a cut message reads as complete lines. Same cause as finding 8. |
+
+**Decision 10, from finding 15:** the user types the code, instead of confirming
+it. Each person reads their code aloud, and the other types what they heard:
+
+```
+ann hears "zero four five, four three three" from ben and types:  /secure 045433
+honk compares it with its own code: equal -> encrypted; different -> refused
+```
+
+A fake prompt cannot help the attacker then, because honk checks the digits the
+user typed against its own code, not against any line on screen. It also ends
+code fatigue: nobody can confirm without listening to the other person. Show the
+code outside the chat lines too, in a place only honk can draw, such as the status
+bar.
 
 ## Decisions for the real design
 
