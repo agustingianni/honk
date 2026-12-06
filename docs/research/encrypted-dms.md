@@ -985,6 +985,70 @@ days, and there is no `TAGMSG` path. Sources:
 - The key listings honk reads did not change. The docs now show API version
   `2026-03-10`; the prototype sends `2022-11-28`, to update before shipping.
 
+### The hybrid handshake and the short code (checked 2026-12-06)
+
+The question: does adding ML-KEM to the handshake keep the commitment and the
+6-digit code sound? Yes, with one rule. This is our own analysis plus a test of
+Bun 1.4.5, not a formal proof.
+
+**The order of the lines.** An ML-KEM ciphertext can only be made after the other
+side's ML-KEM key is known, so it always comes last:
+
+```
+alice -> bob    commit  SHA-256(label | A | ek)     A = X25519 key, ek = ML-KEM key
+bob   -> alice  key     B
+alice -> bob    open    A, ek                        bob checks them against the commit
+bob   -> alice  ct      ML-KEM ciphertext to ek      sent with bob's confirm line
+```
+
+There is no extra round trip: bob makes `ct`, derives the keys, and sends `ct`
+with his confirm line.
+
+**The rule: the code must not cover the ciphertext.** The commitment works because
+every value the code covers is fixed before the other side's value is seen: `A` and
+`ek` before `B`, and `B` before `A` is opened. `ct` is chosen after all of them. If
+the code covered `ct`, a man in the middle could try new ciphertexts until his two
+codes match:
+
+```
+alice <-> mallory: code from (A, ek, B', ct')   mallory picks ct' last
+mallory <-> bob:   code from (A', ek', B, ct)
+mallory makes ct' again and again until code 1 == code 2
+```
+
+Measured on this Mac: one encapsulation plus a hash takes 25.7 microseconds, so a
+million tries (one 6-digit code) take about 26 seconds on one core, and about one
+second on 32 cores. Each person checks the other's code on their own, so matching
+only bob's code already fools alice. That is fast enough to do live.
+
+So:
+
+- the code comes from `sid`, `A`, `ek` and `B` only;
+- the chat keys come from both secrets and everything else: `HKDF(ss_x25519 |
+  ss_mlkem | honk-key DHs, info = label | t | ct)`, as X-Wing also hashes the
+  ciphertext and the public keys;
+- the confirm line uses a key from that same HKDF, so both sides must agree on
+  `ct`.
+
+**What a swapped ciphertext does then.** Mallory can replace `ct` with one of his
+own. Alice and bob then have different keys, the confirm line fails, and the chat
+does not start. That is the same as dropping lines, which he can always do. ML-KEM
+does not report a bad ciphertext (it returns a different key, by design; checked in
+Bun), so the confirm line is the only place this shows up. Its failure note must
+say so: "The handshake failed. Someone may be changing the lines. Try again."
+
+Only an attacker who can break X25519 live gains anything: he could then talk to
+alice as bob. That is the "authentication stays classical" decision, not a new
+hole.
+
+**Bun's ML-KEM input checks.** FIPS 203 section 7.2 asks for a check of the
+encapsulation key before use. Bun 1.4.5 does it: a key with a 12-bit value of 4095
+(above q = 3329) and a key of the wrong length are both refused with "Invalid
+keyData". Sizes: `ek` 1184 bytes, `ct` 1088 bytes, shared secret 32 bytes.
+
+Still open: a machine-checked model (ProVerif or Tamarin) of the whole handshake
+before it ships, and a read of Bun's ML-KEM code (item 4 of the research list).
+
 ### Where the keys live after the split (ADR 0008)
 
 ADR 0008 splits honk into a Core that stays connected and Clients (the TUI, the
@@ -1497,8 +1561,8 @@ for the name.
    becomes a directory and mailbox, and devices join by a signed device list (see
    "Where the keys live after the split" to "Who could steal the keys"). First
    step: grill and write an ADR for honk.cloud accounts. Not researched yet:
-   flood limits on real networks for a longer handshake, and export rules for
-   shipping crypto.
+   Libera's and OFTC's real flood settings, export rules for shipping crypto, a
+   machine-checked model of the hybrid handshake, and a read of Bun's ML-KEM code.
 
 The prototype hacks (`PROTOTYPE e2e`) should not go to main as they are. The real
 version would make SecureDms a module of the Core with its own state file, put the

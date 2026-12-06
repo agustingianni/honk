@@ -100,9 +100,14 @@ attached, and a request waits in the mailbox until then.
   keys in X3DH style, the confirm line with both nicks), but its secrecy is hybrid
   from version 1: X25519 plus ML-KEM-768. The side that starts sends a one-time
   ML-KEM key with its one-time X25519 key, and the commitment covers both. The
-  other side answers with an ML-KEM ciphertext. The chat keys come from both
-  secrets together, as X-Wing combines them, so a chat stays secret if either half
-  holds. This costs about 8 more IRC lines per handshake. Wire version 2 adds the
+  other side answers with an ML-KEM ciphertext, sent with its confirm line, after
+  the open. The chat keys come from both secrets together, as X-Wing combines
+  them, so a chat stays secret if either half holds. The code covers only `sid`,
+  both X25519 keys and the ML-KEM key, never the ciphertext: the ciphertext is
+  chosen last, so a man in the middle could make new ones until the codes match
+  (a million tries take about 26 seconds on one core). The ciphertext goes into
+  the chat keys and the confirm line instead, so a swapped one makes the
+  handshake fail. This costs about 8 more IRC lines per handshake. Wire version 2 adds the
   device id:
 
   ```
@@ -168,7 +173,8 @@ Apple's PQ3:
   device list, the honk key proof and the vouch together.
 - **A compared code does not depend on the curves.** With the commitment, a man in
   the middle gets two different transcripts and two different codes, whatever
-  math he can do. Only the paths with no code depend on curve hardness: a trusted
+  math he can do, as long as the code covers only values fixed by the commit
+  order (above). Only the paths with no code depend on curve hardness: a trusted
   honk key, the GitHub vouch, and the device list.
 - **`"e2e": { "requireCode": true }`** turns every path with no code off, so each
   new chat needs a code. Anyone can set it at once; a signed release flips the
@@ -241,4 +247,5 @@ Encryption cannot protect you from the program doing the encrypting, so:
 - Open before building: Libera's and OFTC's real flood settings (not published;
   the numbers above are code defaults), export rules for shipping crypto, the honk.cloud accounts ADR
   (passkey signup, the "what we can see" notice, pairing from a web session),
-  and where iOS and Android keep these keys.
+  where iOS and Android keep these keys, and a machine-checked model (ProVerif or
+  Tamarin) of the hybrid handshake.
