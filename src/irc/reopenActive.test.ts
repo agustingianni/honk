@@ -70,6 +70,11 @@ test("a saved pin or DM opens at once", async () => {
   expect(active()).toEqual(at("beta", "erin"));
 });
 
+test("a saved DM that opens at once is saved again, before the focus moves", async () => {
+  await start(at("beta", "erin"), { betaDms: ["erin"] });
+  expect(m.activeToSave()).toEqual(at("beta", "erin"));
+});
+
 test("a saved *status opens at once, and the first channel then takes the focus, as before", async () => {
   await start(at("beta", STATUS_BUFFER));
   expect(active()).toEqual(at("beta", STATUS_BUFFER));
@@ -98,6 +103,28 @@ test("a saved channel that cannot be joined: honk stops waiting and shows the fi
   await until(() => active()?.buffer === "#go");
   expect(active()).toEqual(at("beta", "#go"));
   expect(m.activeToSave()).toEqual(at("beta", "#go"));
+});
+
+test("a saved channel past the server's CHANLIMIT: honk stops waiting and shows the first channel", async () => {
+  // CHANLIMIT=#:1: honk joins #go, and never sends the JOIN for #rust.
+  beta.chanlimit = "#:1";
+  await start(at("beta", "#rust"));
+  await m.connectServer("beta");
+  await until(() => active()?.buffer === "#go");
+  expect(active()).toEqual(at("beta", "#go"));
+  expect(m.activeToSave()).toEqual(at("beta", "#go"));
+});
+
+test("a saved channel that cannot be joined, with no other channel: the *status on screen is saved", async () => {
+  beta.ban("#rust");
+  m = new IrcManager();
+  m.restoreActive(at("beta", "#rust"));
+  m.addServer(config("beta", beta, { channels: ["#rust"] }));
+  await settle();
+  expect(m.activeToSave()).toEqual(at("beta", "#rust"));
+  await m.connectServer("beta");
+  await until(() => m.activeToSave()?.buffer !== "#rust");
+  expect(m.activeToSave()).toEqual(at("beta", STATUS_BUFFER));
 });
 
 test("a saved channel the server forwards opens as the channel it forwards to", async () => {

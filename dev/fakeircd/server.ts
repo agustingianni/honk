@@ -290,6 +290,8 @@ export class FakeIrcd {
   chanmodes: string | null = null;
   /** CLIENTTAGDENY in 005, such as "*" or "*,-typing". Null: none sent. */
   clientTagDeny: string | null = null;
+  /** CHANLIMIT in 005, such as "#:1": honk sends no JOIN past it. Null: none sent. */
+  chanlimit: string | null = null;
   /** False: the welcome sends no 005, and a test sends its own with sendRaw. */
   sendIsupport = true;
   /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
@@ -1618,6 +1620,7 @@ export class FakeIrcd {
         ...(this.whox ? ["WHOX"] : []),
         ...(this.botMode ? ["BOT=B"] : []),
         ...(this.clientTagDeny === null ? [] : [`CLIENTTAGDENY=${this.clientTagDeny}`]),
+        ...(this.chanlimit === null ? [] : [`CHANLIMIT=${this.chanlimit}`]),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
