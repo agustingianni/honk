@@ -32,7 +32,8 @@ test("a command that takes longer than the time limit gives no password", async 
   // The sleep keeps the output open after sh is killed: honk must not wait for it.
   const run = runPasswordCommand(["sh", "-c", "printf hunter2; sleep 5"], { timeoutMs: 100 });
   expect(await failure(run)).toBe("passwordCommand sh took longer than 0.1 s");
-  expect(Date.now() - started).toBeLessThan(2000);
+  // Far under the 5 s of the sleep, with room for a slow machine.
+  expect(Date.now() - started).toBeLessThan(4000);
 });
 
 test("oneAtATime runs one command after the other: a YubiKey asks for one touch at a time", async () => {

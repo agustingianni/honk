@@ -1035,7 +1035,7 @@ describe("which config file honk reads", () => {
   function loadFrom(cwd: string, home: string, argv: string[] = []): { theme?: string; path?: string } {
     const script = `import { loadConfig } from ${JSON.stringify(join(import.meta.dir, "config.ts"))};
 const c = loadConfig(${JSON.stringify(argv)}); console.log(JSON.stringify({ theme: c.theme, path: c.path }));`;
-    const run = Bun.spawnSync([process.execPath, "-e", script], { cwd, env: { ...process.env, HOME: home } });
+    const run = Bun.spawnSync([process.execPath, "-e", script], { cwd, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config") } });
     if (run.exitCode !== 0) throw new Error(run.stderr.toString());
     return JSON.parse(run.stdout.toString());
   }

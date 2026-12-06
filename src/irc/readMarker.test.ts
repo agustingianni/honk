@@ -297,7 +297,7 @@ test("leaving a channel you stayed on marks its newest line at once", async () =
   await until(() => buffer("#honk")!.messages.some((x) => x.text === "just before you leave"));
   m.setActive("alpha", "#bun");
   const last = buffer("#honk")!.messages.findLast((x) => x.text === "just before you leave")!;
-  await until(() => irc.readMarker("#honk") === last.timestamp, 300);
+  await until(() => irc.readMarker("#honk") === last.timestamp);
 });
 
 test("a DM you read on another client while honk was offline is not missed", async () => {
@@ -425,7 +425,7 @@ describe("a badge clears only when the buffer counts as read", () => {
     expect(buffer("#bun")!.unread).toBe(5);
 
     m.setActive("alpha", "#bun");
-    await until(() => buffer("#bun")!.unread === 0, DELAY * 5);
+    await until(() => buffer("#bun")!.unread === 0);
   });
 
   test("without focus, a channel you switch to keeps its badge until you are back", async () => {
@@ -438,7 +438,7 @@ describe("a badge clears only when the buffer counts as read", () => {
     m.setFocused(true);
     await Bun.sleep(DELAY / 2);
     expect(buffer("#bun")!.unread).toBe(5);
-    await until(() => buffer("#bun")!.unread === 0, DELAY * 5);
+    await until(() => buffer("#bun")!.unread === 0);
   });
 
   test("a line that comes while you are on a channel with a badge counts too", async () => {

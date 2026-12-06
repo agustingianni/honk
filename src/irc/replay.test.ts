@@ -269,8 +269,9 @@ describe("through the manager", () => {
     });
     await m.connectServer("alpha");
     await until(() => lines().some((l) => l.kind === "join"));
-    // Let the History that honk asks for after the join arrive first.
-    await Bun.sleep(100);
+    // The History that honk asks for after the join comes first.
+    await until(() => irc.received.some((l) => l.command === "CHATHISTORY"));
+    await irc.synced();
   }
 
   /** Sends `batchLines` as one CHATHISTORY batch, then a live line to know it arrived. */

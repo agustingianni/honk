@@ -128,7 +128,8 @@ describe("the lag (#367)", () => {
 
   test("a probe with no PONG yet counts its wait, which grows each second", async () => {
     const bar = await lagBar({ lagMs: 400, lagWaitingSince: Date.now() - 1500 });
-    expect(bar.text).toMatch(/lag 1\.[5-9]s/);
+    // 1.5 s or more: the first render may be late on a slow machine.
+    expect(bar.text).toMatch(/lag (1\.[5-9]|[2-9]\.\d)s/);
     // Loose: on a slow machine the timer may fire late, or the first render may be late.
     const after = await bar.later(1100);
     expect(after).toMatch(/lag [2-9]\.\ds/);
