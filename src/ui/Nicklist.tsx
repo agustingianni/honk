@@ -132,7 +132,7 @@ export const Nicklist = memo(function Nicklist({
         style={scrollboxStyle(theme.bgNicklist)}
       >
         <box flexDirection="column" paddingBottom={1}>
-          {users.length === 0 ? (
+          {people.length === 0 ? (
             <box paddingLeft={2}>
               <text fg={theme.fgDim}>No users</text>
             </box>
@@ -140,8 +140,10 @@ export const Nicklist = memo(function Nicklist({
             people.map(row)
           )}
           {bots.length > 0 && (
-            // The bots, under the people (#378): one blank row, then their own header.
-            <box paddingTop={people.length > 0 ? 1 : 0} paddingLeft={HEADER_PAD_LEFT} paddingRight={HEADER_PAD_RIGHT}>
+            // The bots, under the people (#378): one blank row, then their own header. It
+            // scrolls with the rows: pinned under USERS, it would take a row from the
+            // people in every channel with a bot. Ops bots sort here too, not with the ops.
+            <box paddingTop={1} paddingLeft={HEADER_PAD_LEFT} paddingRight={HEADER_PAD_RIGHT}>
               <text fg={theme.fgMuted}>
                 <strong>{botsHeader(bots.length)}</strong>
               </text>

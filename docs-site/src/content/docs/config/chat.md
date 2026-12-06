@@ -55,12 +55,25 @@ honk when someone comes back, so it dims no one but you.
 
 A nick is a bot when its message or notice carries the IRCv3 `bot` tag, when
 `/whois` says it is one, or when the WHO that honk sends after it joins a
-channel has the server's bot flag for it. honk then draws a gear before the nick, on its
-lines and in the user list (`[b]` in ASCII mode):
+channel has the server's bot flag for it. honk then draws a gear before the nick on its
+lines (`[b]` in ASCII mode):
 
 ```text
 14:02     ⚙︎ ci │ build passed
 14:02    alice │ nice
+```
+
+In the user list, bots get their own section under the people, so they need no gear
+there. A bot keeps its mode prefix, such as `@` for an op, and the title bar counts
+the two apart, as in "2 users, 1 bot":
+
+```text
+USERS (2)
+ @alice
+  goose
+
+BOTS (1)
+ @ci
 ```
 
 honk keeps the mark for each server until the bot quits. A nick change keeps

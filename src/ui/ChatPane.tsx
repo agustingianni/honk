@@ -114,6 +114,17 @@ interface ChatPaneProps {
 }
 
 /** What App asks of the pane, for Ctrl+C. */
+/**
+ * The user count of a channel's title bar: "3 users", or "2 users, 1 bot" when some are
+ * bots, so it matches the USERS and BOTS headers of the user list (#378).
+ */
+export function usersCount(users: readonly { bot?: boolean }[]): string {
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const bots = users.filter((u) => u.bot).length;
+  const people = count(users.length - bots, "user");
+  return bots === 0 ? people : `${people}, ${count(bots, "bot")}`;
+}
+
 export interface ChatPaneHandle {
   /** Clears the input and keeps its text for Up. False when the input was empty. */
   putAway: () => boolean;
@@ -980,7 +991,7 @@ export function ChatPane({
   // the separator with a space on each side, and the count with its margin).
   // FormattedText cuts it after it parses it, so a cut link still opens the
   // whole URL.
-  const usersText = buffer?.kind === "channel" ? `${buffer.users.length} users` : "";
+  const usersText = buffer?.kind === "channel" ? usersCount(buffer.users) : "";
   const separator = ` ${glyphs.topicSeparator} `;
   const topicRoom =
     paneWidth - 4 - cellWidth(title) - cellWidth(separator) - (usersText ? cellWidth(usersText) + 2 : 0);
