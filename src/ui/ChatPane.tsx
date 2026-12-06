@@ -420,8 +420,12 @@ export const MessageRow = memo(function MessageRow({
       shown = colorRanges(parsed, ranges);
     }
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
-    return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...shown] : shown;
-  }, [parsed, msg.kind, msg.clickableNames, sender, senderColor, names, colorNames, nicksKnown, unconfirmed]);
+    const withSender = msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...shown] : shown;
+    // PROTOTYPE e2e: drawn by honk, not part of the text, so the server can't fake it.
+    if (msg.encrypted) return [{ text: "[encrypted] ", fg: theme.green }, ...withSender];
+    if (msg.unencrypted) return [{ text: "[NOT ENCRYPTED] ", fg: theme.red }, ...withSender];
+    return withSender;
+  }, [parsed, msg.kind, msg.clickableNames, msg.encrypted, msg.unencrypted, sender, senderColor, names, colorNames, nicksKnown, unconfirmed]);
   // The image links get a placeholder line each, from the segments parsed above.
   const imageHrefs = useImageLinks(msg.text, segments);
   let textFg = theme.fgPrimary;
@@ -450,14 +454,14 @@ export const MessageRow = memo(function MessageRow({
       textFg = theme.yellow;
       break;
     case "error":
-      label = "!";
+      label = msg.secureNote ? "[e]" : "!";
       labelFg = theme.red;
       body = <LinkedText text={msg.text} fg={theme.red} />;
       break;
     default: {
       // join, part, system
-      label = eventGlyph ?? (msg.kind === "join" ? glyphs.join : msg.kind === "part" ? glyphs.part : glyphs.system);
-      labelFg = theme.fgDim;
+      label = msg.secureNote ? "[e]" : (eventGlyph ?? (msg.kind === "join" ? glyphs.join : msg.kind === "part" ? glyphs.part : glyphs.system));
+      labelFg = msg.secureNote ? theme.green : theme.fgDim;
       // For a system line with clickable names, drawn from its segments.
       textFg = msg.kind === "system" ? theme.fgSecondary : theme.fgMuted;
       body = msg.modeChange ? (

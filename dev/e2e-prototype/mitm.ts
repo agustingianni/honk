@@ -30,7 +30,7 @@ Bun.listen<{ up?: import("bun").Socket; buf: string }>({
       client.data.up = await Bun.connect({
         hostname: "127.0.0.1",
         port: upstream,
-        socket: { data: (_s, d) => void client.write(d), close: () => client.end() },
+        socket: { data: (_s, d) => void client.write(d), close: () => void client.end() },
       });
     },
     data(client, d) {
@@ -42,7 +42,7 @@ Bun.listen<{ up?: import("bun").Socket; buf: string }>({
         client.data.up?.write(rewrite(line) + "\r\n");
       }
     },
-    close: (client) => client.data.up?.end(),
+    close: (client) => void client.data.up?.end(),
   },
 });
 console.log(`mitm on ${listen} -> ${upstream}`);

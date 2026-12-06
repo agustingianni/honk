@@ -87,7 +87,8 @@ import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
-import { isSecureLine, SecureDms } from "./secureDm.prototype.ts";
+import { isSecureLine, type SavedSession, SecureDms } from "./secureDm.prototype.ts";
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   dmTargets,
   targetsOf,
@@ -706,15 +707,18 @@ export class IrcManager {
     showChat: (serverId, peer, kind, text, self) => {
       const server = this.servers.get(serverId);
       const from = self ? (server?.nick ?? "") : peer;
-      this.pushMessage(serverId, peer, makeMessage(kind, text, { from, isSelf: self, isMention: !self, isHistory: false }));
+      this.pushMessage(serverId, peer, makeMessage(kind, text, { from, isSelf: self, isMention: !self, isHistory: false, encrypted: true }));
       this.emit();
     },
     note: (serverId, peer, text, kind = "system") => {
-      this.pushMessage(serverId, peer, makeMessage(kind, text));
+      this.pushMessage(serverId, peer, makeMessage(kind, text, { secureNote: true }));
       this.emit();
     },
     fold: (serverId, nick) => this.key(serverId, nick),
+    save: (entries) => this.secureStore?.save(entries),
   });
+  /** PROTOTYPE e2e: where the DMs that must stay encrypted are kept. See useSecureStore. */
+  private secureStore?: { save(entries: SavedSession[]): void };
   /** PRIVMSG, actions and NOTICE as they arrive. See chat.ts. */
   private chat = new Chat({
     server: (serverId) => this.servers.get(serverId),
@@ -1522,6 +1526,7 @@ export class IrcManager {
     const socks = proxy !== undefined ? socksProxy(proxy, serverId) : undefined;
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
+      blockLine: (body) => this.blocksLine(serverId, body),
       ...login,
       ...(socks ? { proxy: socks } : {}),
       ...(passwordCommand
@@ -2235,12 +2240,13 @@ export class IrcManager {
         // PROTOTYPE e2e: a protocol line never shows as text. Only a fresh one to you counts:
         // a bouncer's playback of an old handshake must not start one.
         if (!v.ctcp && isSecureLine(v.text)) {
-          if (fresh && !this.hidingLine && !isChannelName(v.target, chantypesOf(this.servers.get(serverId)))) {
+          const me = this.servers.get(serverId)?.nick ?? "";
+          if (fresh && !this.hidingLine && this.same(serverId, v.target, me)) {
             this.secure.incoming(serverId, v.from, v.text, this.same(serverId, v.from, this.servers.get(serverId)?.nick ?? ""));
           }
           return this.typingEnds(serverId, v.from, v.target);
         }
-        this.chat.privmsg(serverId, this.markPlain(serverId, v), tags);
+        this.chat.privmsg(serverId, v, tags);
         return this.typingEnds(serverId, v.from, v.target);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
@@ -2253,7 +2259,7 @@ export class IrcManager {
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
-        this.chat.notice(serverId, this.markPlain(serverId, v), tags);
+        this.chat.notice(serverId, v, tags);
         return this.typingEnds(serverId, v.from, v.target);
       case "tagmsg":
         return this.onTagmsg(serverId, v, msg.tags, fresh);
@@ -3205,7 +3211,16 @@ export class IrcManager {
 
   /** The last Lines of Buffer `name` in the Log, from before this run, as a new Buffer starts. */
   private logScrollback(serverId: string, name: string): ChatMessage[] {
-    return this.log ? storedMessages(name, this.shownScrollback(this.log, serverId, name)) : [];
+    return this.log ? this.markStored(serverId, name, storedMessages(name, this.shownScrollback(this.log, serverId, name))) : [];
+  }
+
+  /**
+   * PROTOTYPE e2e: Lines from the Log are plain text by definition (encrypted ones are
+   * never logged), so in a DM that must stay encrypted they get the warning too.
+   */
+  private markStored(serverId: string, name: string, lines: ChatMessage[]): ChatMessage[] {
+    if (!this.secure.required(serverId, name)) return lines;
+    return lines.map((m) => (m.kind === "message" || m.kind === "action" || m.kind === "notice" ? { ...m, unencrypted: true } : m));
   }
 
   /**
@@ -3277,7 +3292,7 @@ export class IrcManager {
     limit: number,
   ): ChatMessage[] {
     const before = oldestCursor(messages)!;
-    const older = storedMessages(name, this.shownScrollback(this.log!, serverId, name, before, limit));
+    const older = this.markStored(serverId, name, storedMessages(name, this.shownScrollback(this.log!, serverId, name, before, limit)));
     if (messages[0]!.logId !== undefined) return older;
     // Only Lines near that time can match.
     const kept = messages.filter((m) => m.timestamp <= before.time + LOCAL_CLOCK_WINDOW_MS);
@@ -3437,6 +3452,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
+    this.secure.rename(serverId, from, to);
     this.bufferKeyChanged(serverId, old, to);
     this.emit();
   }
@@ -3447,6 +3463,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
+    this.secure.rename(serverId, from, into);
     this.bufferKeyChanged(serverId, merged.from, merged.into);
     this.emit();
   }
@@ -3795,6 +3812,20 @@ export class IrcManager {
     // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
     // server: a server could send one "from =bob" to fake the chat.
     if (buf.kind === "dcc" && !message.dcc && message.kind !== "system" && message.kind !== "error") return false;
+    // PROTOTYPE e2e: the one gate for Lines shown. A protocol line never shows as text, and
+    // a plain Chat line in a DM that must stay encrypted gets the warning: live, multiline,
+    // History, the Log, yours or theirs.
+    const mustEncrypt = buf.kind === "dm" && this.secure.required(serverId, buf.name);
+    // Only SecureDms writes notes in such a DM: a server reply that would land here
+    // (a fake "Read this code" line) goes to *status instead.
+    if (mustEncrypt && !message.secureNote && (message.kind === "system" || message.kind === "error")) {
+      return this.pushMessage(serverId, STATUS_BUFFER, message, batch, beforeLineId);
+    }
+    const chatLine = message.kind === "message" || message.kind === "action" || message.kind === "notice";
+    if (chatLine && !message.encrypted) {
+      if (isSecureLine(message.text)) return false;
+      if (mustEncrypt) message = { ...message, unencrypted: true };
+    }
 
     // Your login to NickServ shows as the Log keeps it: "IDENTIFY (hidden)" (#427).
     // Before the Replay check, so a History copy matches the hidden line it repeats.
@@ -3879,7 +3910,8 @@ export class IrcManager {
       bufferKind: buf.kind,
       kind: message.kind,
       from: message.from ?? "",
-      text: message.text,
+      // PROTOTYPE e2e: a notification never carries the text of an encrypted line.
+      text: message.encrypted ? "(encrypted message)" : message.text,
       seen,
     };
     if (!message.isHistory && !message.isSelf) {
@@ -4859,36 +4891,15 @@ export class IrcManager {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 
-    // PROTOTYPE e2e: /secure, /secure ok, /secure off in a DM.
-    const secureCmd = /^\/secure(?:\s+(\S*))?\s*$/i.exec(trimmed);
-    if (secureCmd && this.active) {
-      const { serverId, buffer } = this.active;
-      const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)];
-      if (buf?.kind !== "dm") {
-        this.pushMessage(serverId, buffer, makeMessage("error", "/secure works in a DM."));
-        return "refused";
-      }
-      this.secure.command(serverId, buf.name, (secureCmd[1] ?? "").toLowerCase());
-      this.emit();
-      return;
-    }
+    // PROTOTYPE e2e: /secure in a DM.
+    if (this.active && /^\/secure(\s|$)/i.test(trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
     if (!this.sendText(raw)) return "refused";
   }
 
-  /**
-   * PROTOTYPE e2e: a plain-text line from someone you have an encrypted chat with gets a
-   * mark, so a server can't slip in a line that looks encrypted.
-   */
-  private markPlain<T extends { from: string; target: string; text: string; ctcp?: { command: string; text: string } }>(serverId: string, v: T): T {
-    const server = this.servers.get(serverId);
-    if (isChannelName(v.target, chantypesOf(server)) || this.same(serverId, v.from, server?.nick ?? "")) return v;
-    if (!this.secure.has(serverId, v.from)) return v;
-    const mark = (t: string) => this.secure.markPlain(serverId, v.from, t);
-    return { ...v, text: mark(v.text), ...(v.ctcp && { ctcp: { ...v.ctcp, text: mark(v.ctcp.text) } }) };
-  }
+
 
   /**
    * Sends pasted lines to the active buffer. With draft/multiline they go out in as few
@@ -4987,7 +4998,7 @@ export class IrcManager {
 
     this.clearReadDivider(serverId, buffer);
     // PROTOTYPE e2e: an encrypted DM takes every line, or sends none. Never plain text.
-    if (this.secure.has(serverId, buffer)) {
+    if (this.secure.required(serverId, buffer)) {
       const sent = this.secure.send(serverId, buffer, "message", raw);
       if (sent) this.typing.sentMessage(serverId, buffer);
       return sent;
@@ -5018,7 +5029,7 @@ export class IrcManager {
       return false;
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
-    if (this.secure.has(serverId, buffer)) return this.secure.send(serverId, buffer, "message", text);
+    if (this.secure.required(serverId, buffer)) return this.secure.send(serverId, buffer, "message", text);
     for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
     this.typing.sentMessage(serverId, buffer);
     return true;
@@ -5046,7 +5057,7 @@ export class IrcManager {
   ): boolean {
     if (!this.mayTalkIn(serverId, target)) return false;
     // PROTOTYPE e2e: /me, /msg and /notice to an encrypted DM too.
-    if (this.secure.has(serverId, target)) return this.secure.send(serverId, target, kind === "notice" ? "notice" : kind, text);
+    if (this.secure.required(serverId, target)) return this.secure.send(serverId, target, kind === "notice" ? "notice" : kind, text);
     this.outbox.send(serverId, session, target, kind, text, parts);
     this.typing.sentMessage(serverId, target);
     return true;
@@ -5087,6 +5098,61 @@ export class IrcManager {
     return undefined;
   }
 
+  /** PROTOTYPE e2e: "/secure", "/secure 045433" or "/secure off", typed in `buffer`. */
+  private secureCommand(serverId: string, buffer: string, line: string): "refused" | void {
+    const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)];
+    if (buf?.kind !== "dm") {
+      this.pushMessage(serverId, buffer, makeMessage("error", "/secure works in a DM."));
+      return "refused";
+    }
+    this.secure.command(serverId, buf.name, line.replace(/^\/secure\s*/i, "").trim().toLowerCase());
+    this.emit();
+  }
+
+  /**
+   * PROTOTYPE e2e: keep the DMs that must stay encrypted in `path` (never keys), and
+   * restore the ones already there: they refuse plain text until /secure or /secure off.
+   */
+  useSecureStore(path: string): void {
+    try {
+      const saved = JSON.parse(readFileSync(path, "utf8")) as SavedSession[];
+      if (Array.isArray(saved)) this.secure.restore(saved);
+    } catch {
+      // No file yet.
+    }
+    this.secureStore = {
+      save: (entries) => {
+        try {
+          writeFileSync(path, JSON.stringify(entries, null, 2), { mode: 0o600 });
+        } catch (err) {
+          this.addAppNotice(`could not save ${path}: ${(err as Error).message}`);
+        }
+      },
+    };
+  }
+
+  /**
+   * PROTOTYPE e2e: the one gate every outgoing line passes (Session's blockLine). Plain
+   * PRIVMSG, NOTICE, TAGMSG (typing) and MARKREAD to a nick whose DM must stay encrypted
+   * never go out; only SecureDms' own lines do. "ben,carol" is checked per target.
+   */
+  private blocksLine(serverId: string, body: string): boolean {
+    if (this.secure.sending) return false;
+    const m = /^(PRIVMSG|NOTICE|TAGMSG|MARKREAD) (\S+)/i.exec(body);
+    if (!m) return false;
+    const targets = m[2]!.split(",").filter((t) => this.secure.required(serverId, t));
+    if (!targets.length) return false;
+    const command = m[1]!.toUpperCase();
+    // A typing notice, a read marker or a CTCP reply goes quietly; a line you wrote says why.
+    if ((command === "PRIVMSG" || command === "NOTICE") && !body.includes(" :\x01")) {
+      for (const t of targets) {
+        this.pushMessage(serverId, t, makeMessage("error", `Not sent: the DM with ${t} is encrypted, and this would go in plain text. Type /secure off in that DM first.`, { secureNote: true }));
+      }
+      this.emit();
+    }
+    return true;
+  }
+
   /**
    * Runs a slash command ("/join #x", "/connect") on a server that may not be the active
    * one, as if typed in its `buffer` (its *status when left out). The omnibox uses it for
@@ -5095,6 +5161,7 @@ export class IrcManager {
    */
   runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
+    if (/^\/secure(\s|$)/i.test(line)) return this.secureCommand(serverId, buffer, line);
     return this.commands.run(line.slice(1), { serverId, buffer });
   }
 

@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 import { test } from "bun:test";
 import { commitTo, formatWire, newKeyPair, SecureDms, type SecureHost } from "/Users/goose/workspace/honk-e2e-proto/src/irc/secureDm.prototype.ts";
 const settle = () => new Promise((r) => setTimeout(r, 30));

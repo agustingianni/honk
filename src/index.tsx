@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
@@ -218,6 +219,8 @@ if (!g.__ircHot) {
           },
         }),
   });
+  // PROTOTYPE e2e: the DMs that must stay encrypted, next to state.json.
+  manager.useSecureStore(join(dirname(statePath), "secure-dms.json"));
 
   // The servers you added with /connect or --server come back after the config's ones,
   // unless the config has them now (docs/adr/0006). Each config file has its own. A

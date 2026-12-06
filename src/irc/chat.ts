@@ -12,6 +12,7 @@
  */
 
 import { bufferKey, makeMessage } from "./buffers.ts";
+import { isSecureLine } from "./secureDm.prototype.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
@@ -83,6 +84,9 @@ export class Chat {
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
   privmsg(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("privmsg", v.ctcp)) return;
+    // PROTOTYPE e2e: a protocol line that came another way (multiline, an ACTION) is
+    // never shown or logged. Live ones went to SecureDms before this.
+    if (isSecureLine(v.ctcp ? v.ctcp.text : v.text)) return;
     const kind = v.ctcp ? "action" : "message";
     this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags);
   }
@@ -95,6 +99,7 @@ export class Chat {
    */
   notice(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("notice", v.ctcp)) return;
+    if (isSecureLine(v.text)) return; // PROTOTYPE e2e: see privmsg
     const server = this.host.server(serverId);
     const from = v.from || "server";
     const self = sameNick(from, server?.nick, casemappingOf(server));

@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";

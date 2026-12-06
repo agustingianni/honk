@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 // Adversarial checks of the e2e prototype wiring. Run from the worktree:
 //   cd /Users/goose/workspace/honk-e2e-proto && bun test <this file>
 import { afterEach, beforeEach, expect, test } from "bun:test";

@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 import { test } from "bun:test";
 import { parseWire, SecureDms, type SecureHost } from "/Users/goose/workspace/honk-e2e-proto/src/irc/secureDm.prototype.ts";
 function honk(me: string, relay: (f: string, t: string, x: string) => void) {

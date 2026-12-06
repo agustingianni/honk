@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 import { afterEach, expect, test } from "bun:test";
 const W = "/Users/goose/workspace/honk-e2e-proto";
 const { FakeIrcd } = await import(`${W}/dev/fakeircd/server.ts`);

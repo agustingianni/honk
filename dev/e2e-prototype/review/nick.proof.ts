@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 // A NICK line (real or forged by the server) moves the DM buffer to a nick with no
 // session, so the next line goose types goes out in plain text.
 import { afterEach, expect, test } from "bun:test";

@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 import { afterEach, test } from "bun:test";
 import { FakeIrcd } from "/Users/goose/workspace/honk-e2e-proto/dev/fakeircd/server.ts";
 import { until } from "/Users/goose/workspace/honk-e2e-proto/dev/fakeircd/testing.ts";

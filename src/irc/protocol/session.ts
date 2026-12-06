@@ -299,6 +299,11 @@ export const DEFAULT_CAPS: readonly string[] = [
 //   honk-replay-<n>   the fence after a Bouncer's replay (#51)
 
 export interface SessionOptions {
+  /**
+   * PROTOTYPE e2e: called with each line before it goes out (without tags). True stops
+   * it: the send returns false. One gate for every path, so none can skip it.
+   */
+  readonly blockLine?: (body: string) => boolean;
   readonly host: string;
   readonly port: number;
   readonly tls: boolean;
@@ -722,6 +727,7 @@ export class Session implements Disposable {
   sendGroup(lines: readonly string[]): boolean {
     for (const line of lines) checkLength(bodyOf(line), "line");
     if (this.st.kind !== "registered") return false;
+    if (lines.some((line) => this.o.blockLine?.(bodyOf(line)))) return false;
     this.attempt?.queue.pushGroup(lines, "user");
     return true;
   }
@@ -730,6 +736,7 @@ export class Session implements Disposable {
   private sendLine(line: string, body: string, what: string, lane: Lane): boolean {
     checkLength(body, what);
     if (this.st.kind !== "registered") return false;
+    if (this.o.blockLine?.(body)) return false;
     this.write(line, lane);
     return true;
   }

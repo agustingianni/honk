@@ -1,3 +1,4 @@
+// @ts-nocheck -- PROTOTYPE review proof, copied as it ran
 import { deriveKeys, newKeyPair, parseWire, maxPlainBytes } from "/Users/goose/workspace/honk-e2e-proto/src/irc/secureDm.prototype.ts";
 const hex = (h: string) => new Uint8Array(Buffer.from(h, "hex"));
 const le = (n: bigint) => { const b = new Uint8Array(32); for (let i = 0; i < 32; i++) { b[i] = Number(n & 0xffn); n >>= 8n; } return b; };

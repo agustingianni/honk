@@ -1,16 +1,17 @@
 // PROTOTYPE tests for secureDm.prototype.ts: two honks wired through a fake server.
 import { expect, test } from "bun:test";
-import { commitTo, formatWire, maxPlainBytes, newKeyPair, parseWire, SecureDms, type SecureHost } from "./secureDm.prototype.ts";
+import { commitTo, formatWire, maxPlainBytes, newKeyPair, parseWire, type SavedSession, SecureDms, type SecureHost } from "./secureDm.prototype.ts";
 
 interface Seen {
   chat: { peer: string; text: string; self: boolean }[];
   notes: string[];
   sent: { to: string; text: string }[];
+  saved: SavedSession[];
 }
 
 /** One honk, nick `me`. `relay` decides what the "server" does with each line it sends. */
 function honk(me: string, relay: (from: string, to: string, text: string) => void) {
-  const seen: Seen = { chat: [], notes: [], sent: [] };
+  const seen: Seen = { chat: [], notes: [], sent: [], saved: [] };
   const host: SecureHost = {
     sendRaw: (_s, peer, text) => {
       seen.sent.push({ to: peer, text });
@@ -21,54 +22,66 @@ function honk(me: string, relay: (from: string, to: string, text: string) => voi
     showChat: (_s, peer, _k, text, self) => seen.chat.push({ peer, text, self }),
     note: (_s, _p, text) => seen.notes.push(text),
     fold: (_s, n) => n.toLowerCase(),
+    save: (entries) => (seen.saved = entries),
   };
   return { dms: new SecureDms(host), seen };
 }
 
+type Honk = ReturnType<typeof honk>;
 const settle = () => new Promise((r) => setTimeout(r, 30));
-const codeOf = (notes: string[]) => notes.map((n) => /: (\d{3} \d{3})\. If it matches/.exec(n)?.[1]).filter(Boolean).at(-1);
+const codeOf = (h: Honk) => h.seen.notes.map((n) => /: (\d{3} \d{3})\. Then type/.exec(n)?.[1]).filter(Boolean).at(-1);
 
 function pair() {
-  const peers: Record<string, ReturnType<typeof honk>> = {};
+  const peers: Record<string, Honk> = {};
   const relay = (from: string, to: string, text: string) => queueMicrotask(() => peers[to]?.dms.incoming("srv", from, text, false));
   peers.alice = honk("alice", relay);
   peers.bob = honk("bob", relay);
-  return peers as { alice: ReturnType<typeof honk>; bob: ReturnType<typeof honk> };
+  return peers as { alice: Honk; bob: Honk };
 }
 
-test("both sides get the same code, and messages go both ways after /secure ok", async () => {
+/** A handshake, then each side types the code the other reads aloud. */
+async function securePair() {
+  const p = pair();
+  p.alice.dms.command("srv", "bob", "");
+  await settle();
+  p.bob.dms.command("srv", "alice", "");
+  await settle();
+  const code = codeOf(p.alice)!;
+  p.alice.dms.command("srv", "bob", code);
+  p.bob.dms.command("srv", "alice", code);
+  return p;
+}
+
+test("both sides get the same code, and the typed code turns encryption on", async () => {
   const { alice, bob } = pair();
   alice.dms.command("srv", "bob", "");
   await settle();
   expect(bob.dms.state("srv", "alice")).toBe("offered");
   bob.dms.command("srv", "alice", "");
   await settle();
-  const ca = codeOf(alice.seen.notes);
+  const ca = codeOf(alice);
   expect(ca).toBeDefined();
-  expect(codeOf(bob.seen.notes)).toBe(ca);
-  // Not sent before the check.
+  expect(codeOf(bob)).toBe(ca);
   expect(alice.dms.send("srv", "bob", "message", "too early")).toBe(false);
+  // "ok" is not enough, and a wrong code changes nothing.
   alice.dms.command("srv", "bob", "ok");
+  alice.dms.command("srv", "bob", "000000" === ca!.replace(" ", "") ? "111111" : "000000");
+  expect(alice.dms.state("srv", "bob")).toBe("verify");
+  alice.dms.command("srv", "bob", ca!.replace(" ", ""));
+  expect(alice.dms.state("srv", "bob")).toBe("secure");
   alice.dms.send("srv", "bob", "message", "hi bob");
   await settle();
-  expect(bob.seen.chat).toEqual([]); // held until bob confirms
-  bob.dms.command("srv", "alice", "ok");
+  expect(bob.seen.chat).toEqual([]); // held until bob types the code
+  bob.dms.command("srv", "alice", ca!);
   expect(bob.seen.chat).toEqual([{ peer: "alice", text: "hi bob", self: false }]);
-  bob.dms.send("srv", "alice", "message", "hi alice ✓ ünïcode");
+  bob.dms.send("srv", "alice", "message", "hi alice, ünïcode");
   await settle();
-  expect(alice.seen.chat.at(-1)).toEqual({ peer: "bob", text: "hi alice ✓ ünïcode", self: false });
-  // No plain text on the wire.
+  expect(alice.seen.chat.at(-1)).toEqual({ peer: "bob", text: "hi alice, ünïcode", self: false });
   for (const s of [...alice.seen.sent, ...bob.seen.sent]) expect(s.text).not.toContain("hi");
 });
 
 test("a long message is cut into lines that fit", async () => {
-  const { alice, bob } = pair();
-  alice.dms.command("srv", "bob", "");
-  await settle();
-  bob.dms.command("srv", "alice", "");
-  await settle();
-  alice.dms.command("srv", "bob", "ok");
-  bob.dms.command("srv", "alice", "ok");
+  const { alice, bob } = await securePair();
   const long = "é".repeat(500);
   alice.dms.send("srv", "bob", "message", long);
   await settle();
@@ -77,14 +90,8 @@ test("a long message is cut into lines that fit", async () => {
   expect(maxPlainBytes(400)).toBeGreaterThan(200);
 });
 
-test("a replayed message is refused", async () => {
-  const { alice, bob } = pair();
-  alice.dms.command("srv", "bob", "");
-  await settle();
-  bob.dms.command("srv", "alice", "");
-  await settle();
-  alice.dms.command("srv", "bob", "ok");
-  bob.dms.command("srv", "alice", "ok");
+test("a replayed line is refused", async () => {
+  const { alice, bob } = await securePair();
   alice.dms.send("srv", "bob", "message", "once");
   await settle();
   const wire = alice.seen.sent.at(-1)!.text;
@@ -94,13 +101,41 @@ test("a replayed message is refused", async () => {
   expect(bob.seen.notes.at(-1)).toContain("could not be read");
 });
 
+test("a gap in the counter shows a note", async () => {
+  const peers: Record<string, Honk> = {};
+  let dropNext = false;
+  const relay = (from: string, to: string, text: string) =>
+    queueMicrotask(() => {
+      if (dropNext && parseWire(text)?.op === "m") {
+        dropNext = false;
+        return;
+      }
+      peers[to]?.dms.incoming("srv", from, text, false);
+    });
+  peers.alice = honk("alice", relay);
+  peers.bob = honk("bob", relay);
+  const { alice, bob } = peers as { alice: Honk; bob: Honk };
+  alice.dms.command("srv", "bob", "");
+  await settle();
+  bob.dms.command("srv", "alice", "");
+  await settle();
+  const code = codeOf(alice)!;
+  alice.dms.command("srv", "bob", code);
+  bob.dms.command("srv", "alice", code);
+  dropNext = true;
+  alice.dms.send("srv", "bob", "message", "do NOT sell");
+  alice.dms.send("srv", "bob", "message", "the shares");
+  await settle();
+  expect(bob.seen.chat.map((c) => c.text)).toEqual(["the shares"]);
+  expect(bob.seen.notes.some((n) => n.includes("1 encrypted line from alice never arrived"))).toBe(true);
+});
+
 test("a server in the middle gets two different codes", async () => {
-  // The server answers each side with its own keys, honestly following the protocol.
-  const peers: Record<string, ReturnType<typeof honk>> = {};
+  const peers: Record<string, Honk> = {};
   const mitm = await newKeyPair();
   const mitmCommit = await commitTo(mitm.pub);
   const relay = (from: string, to: string, text: string) =>
-    queueMicrotask(async () => {
+    queueMicrotask(() => {
       const w = parseWire(text)!;
       let out = text;
       if (w.op === "commit") out = formatWire({ op: "commit", sid: w.sid, data: mitmCommit });
@@ -113,16 +148,18 @@ test("a server in the middle gets two different codes", async () => {
   await settle();
   peers.bob.dms.command("srv", "alice", "");
   await settle();
-  const ca = codeOf(peers.alice.seen.notes);
-  const cb = codeOf(peers.bob.seen.notes);
+  const ca = codeOf(peers.alice!);
+  const cb = codeOf(peers.bob!);
   expect(ca).toBeDefined();
   expect(cb).toBeDefined();
   expect(ca).not.toBe(cb);
+  // bob types the code alice reads aloud: refused.
+  peers.bob.dms.command("srv", "alice", ca!);
+  expect(peers.bob.dms.state("srv", "alice")).toBe("verify");
 });
 
-test("an open that does not match the commit aborts", async () => {
-  const { alice, bob } = pair();
-  // bob gets a commit, then an open for another key.
+test("an open that does not match the commit closes the chat, and plain text stays blocked", async () => {
+  const { bob } = pair();
   const kp = await newKeyPair();
   const other = await newKeyPair();
   bob.dms.incoming("srv", "alice", formatWire({ op: "commit", sid: "AAAAAAAAAAAA", data: await commitTo(kp.pub) }), false);
@@ -131,13 +168,70 @@ test("an open that does not match the commit aborts", async () => {
   bob.dms.incoming("srv", "alice", formatWire({ op: "open", sid: "AAAAAAAAAAAA", data: other.pub }), false);
   await settle();
   expect(bob.seen.notes.at(-1)).toContain("does not match");
+  expect(bob.dms.required("srv", "alice")).toBe(true);
   expect(bob.dms.send("srv", "alice", "message", "x")).toBe(false);
-  void alice;
+});
+
+test("a nick change moves the chat, and both nicks stay blocked for plain text", async () => {
+  const { alice } = await securePair();
+  alice.dms.rename("srv", "bob", "bob2");
+  expect(alice.dms.state("srv", "bob2")).toBe("secure");
+  expect(alice.dms.required("srv", "bob")).toBe(true);
+  expect(alice.dms.send("srv", "bob2", "message", "still encrypted")).toBe(true);
+  expect(alice.dms.send("srv", "bob", "message", "to the old nick")).toBe(false);
+});
+
+test("after a restart the DM refuses plain text until /secure or /secure off", async () => {
+  const { alice } = await securePair();
+  expect(alice.seen.saved).toEqual([{ serverId: "srv", nick: "bob", sid: expect.any(String) }]);
+  const after = honk("alice", () => {});
+  after.dms.restore(alice.seen.saved);
+  expect(after.dms.required("srv", "bob")).toBe(true);
+  expect(after.dms.send("srv", "bob", "message", "x")).toBe(false);
+  expect(after.seen.notes.at(-1)).toContain("before honk restarted");
+  after.dms.command("srv", "bob", "off");
+  expect(after.dms.required("srv", "bob")).toBe(false);
+});
+
+test("a forged plain end does not close an encrypted chat; the real end does", async () => {
+  const { alice, bob } = await securePair();
+  const sid = parseWire(alice.seen.sent[0]!.text)!.sid;
+  bob.dms.incoming("srv", "alice", formatWire({ op: "end", sid }), false);
+  await settle();
+  expect(bob.dms.state("srv", "alice")).toBe("secure");
+  alice.dms.command("srv", "bob", "off");
+  await settle();
+  expect(bob.dms.state("srv", "alice")).toBe("closed");
+  expect(bob.dms.send("srv", "alice", "message", "x")).toBe(false);
+});
+
+test("a new request does not end an encrypted chat", async () => {
+  const { bob } = await securePair();
+  const kp = await newKeyPair();
+  bob.dms.incoming("srv", "alice", formatWire({ op: "commit", sid: "BBBBBBBBBBBB", data: await commitTo(kp.pub) }), false);
+  expect(bob.dms.state("srv", "alice")).toBe("secure");
+  expect(bob.seen.notes.at(-1)).toContain("This one goes on");
+});
+
+test("your own commit sent back to you closes the chat", async () => {
+  const a = honk("alice", () => {});
+  a.dms.command("srv", "bob", "");
+  await settle();
+  a.dms.incoming("srv", "bob", a.seen.sent[0]!.text, false);
+  expect(a.dms.state("srv", "bob")).toBe("closed");
+});
+
+test("requests from strangers are limited", async () => {
+  const a = honk("alice", () => {});
+  const kp = await newKeyPair();
+  const line = formatWire({ op: "commit", sid: "CCCCCCCCCCCC", data: await commitTo(kp.pub) });
+  for (let i = 0; i < 100; i++) a.dms.incoming("srv", `x${i}`, line, false);
+  expect(a.seen.notes.length).toBe(20);
 });
 
 test("the parser is strict", () => {
   expect(parseWire("+honk-e2e 1 end AAAAAAAAAAAA")).toEqual({ op: "end", sid: "AAAAAAAAAAAA" });
   expect(parseWire("+honk-e2e 1 end AAAAAAAAAAAA ")).toBeUndefined();
-  expect(parseWire("+honk-e2e 1 key AAAAAAAAAAAA AAAA")).toBeUndefined(); // not 32 bytes
+  expect(parseWire("+honk-e2e 1 key AAAAAAAAAAAA AAAA")).toBeUndefined();
   expect(parseWire("+honk-e2e 2 end AAAAAAAAAAAA")).toBeUndefined();
 });

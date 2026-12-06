@@ -132,8 +132,9 @@ export async function deriveKeys(sid: string, priv: CryptoKey, pubA: Bytes, pubB
   return { a2b: await aes("honk-e2e v1 a2b"), b2a: await aes("honk-e2e v1 b2a"), code: `${digits.slice(0, 3)} ${digits.slice(3)}` };
 }
 
-export type PlainKind = "message" | "action";
-const KIND_BYTE: Record<PlainKind, number> = { message: 0, action: 1 };
+/** "end" is the authenticated close: an encrypted line, so the server can't forge it. */
+export type PlainKind = "message" | "action" | "end";
+const KIND_BYTE: Record<PlainKind, number> = { message: 0, action: 1, end: 2 };
 
 function nonce(counter: bigint): Bytes {
   const iv = new Uint8Array(12);
@@ -163,7 +164,7 @@ export async function open(key: CryptoKey, sid: string, dir: "a2b" | "b2a", data
   } catch {
     return undefined;
   }
-  const kind = plain[0] === 0 ? "message" : plain[0] === 1 ? "action" : undefined;
+  const kind = plain[0] === 0 ? "message" : plain[0] === 1 ? "action" : plain[0] === 2 ? "end" : undefined;
   if (!kind) return undefined;
   try {
     return { counter, kind, text: dec.decode(plain.slice(1)) };
@@ -199,67 +200,153 @@ export function cutUtf8(text: string, max: number): string[] {
 
 // ---------------------------------------------------------------- sessions
 
+/**
+ * The state of the chat with one nick. Every state blocks plain text to that nick:
+ * a DM that has a session never sends plain text until /secure off.
+ */
 type State =
-  | "offered" // b: got a commit, waiting for the user to accept
-  | "sent-commit" // a
-  | "sent-key" // b
-  | "verify" // both: keys ready, the code is not checked yet
+  | "offered" // b: got a commit; waiting for the user to accept
+  | "sent-commit" // a: waiting for the key
+  | "sent-key" // b: waiting for the open
+  | "deriving" // both: computing keys; nothing may be confirmed yet
+  | "verify" // both: keys ready; the user must type the code the peer reads aloud
   | "secure"
-  | "closed"; // the peer ended it: nothing goes out until /secure off or /secure
+  | "closed"; // ended, failed, or restored after a restart: waiting for /secure or /secure off
 
 interface Sess {
+  /** The peer's nick as it is now. It follows a nick change (rename). */
+  nick: string;
   role: "a" | "b";
   sid: string;
   state: State;
   kp?: KeyPair;
-  peerCommit?: Bytes;
-  ownCommit?: Bytes;
+  peerCommit?: Uint8Array<ArrayBuffer>;
+  ownCommit?: Uint8Array<ArrayBuffer>;
   keys?: Keys;
   sendCtr: bigint;
   recvCtr: bigint; // the last one accepted, -1 before any
-  held: { kind: PlainKind; text: string }[];
+  held: { kind: "message" | "action"; text: string }[];
   queue: Promise<void>;
+  /** When an offer came: an offer expires (OFFER_TTL_MS). */
+  at: number;
+  /** A new request while this chat is encrypted: kept apart, so it can't end the chat. */
+  pendingOffer?: { sid: string; commit: Uint8Array<ArrayBuffer>; at: number };
+  /** Why the chat is closed, for the refusal note. */
+  closedWhy?: string;
+  /** True for a session made by someone else's line, not by the user: it counts toward MAX_UNASKED. */
+  unasked?: boolean;
   unknownSidNoted?: string;
 }
 
 /** What the sessions need from the manager. */
 export interface SecureHost {
-  /** Sends one PRIVMSG with `text` to `peer`. */
+  /** Sends one PRIVMSG with `text` to `peer`. False when it could not go out. */
   sendRaw(serverId: string, peer: string, text: string): boolean;
   /** Bytes of text a PRIVMSG to `peer` can hold. */
   room(serverId: string, peer: string): number;
-  /** A Line from the peer (self false) or from you (self true), never written to the Log. */
-  showChat(serverId: string, peer: string, kind: PlainKind, text: string, self: boolean): void;
+  /** A Line from the peer (self false) or from you (self true), flagged encrypted, never logged. */
+  showChat(serverId: string, peer: string, kind: "message" | "action", text: string, self: boolean): void;
   /** A honk note in the DM. */
   note(serverId: string, peer: string, text: string, kind?: "system" | "error"): void;
-  /** `nick` folded with the server's casemapping. */
+  /** `nick` folded with the server's casemapping as it is now. */
   fold(serverId: string, nick: string): string;
+  /** The DMs that must stay encrypted, to keep across a restart. Never keys. */
+  save?(entries: SavedSession[]): void;
+  now?(): number;
+}
+
+/** What is kept on disk: which DMs must stay encrypted. */
+export interface SavedSession {
+  serverId: string;
+  nick: string;
+  sid: string;
 }
 
 const MAX_HELD = 100;
+/** Sessions that other people started, per server, before more requests are dropped. */
+const MAX_UNASKED = 20;
+const OFFER_TTL_MS = 10 * 60_000;
 
 function newSid(): string {
   return b64(crypto.getRandomValues(new Uint8Array(9)));
 }
 
-function compare(a: Bytes, b: Bytes): number {
+function compare(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return a.length - b.length;
 }
 
+/** "045 433", "045433" or "045-433" -> "045433"; anything else -> undefined. */
+export function typedCode(arg: string): string | undefined {
+  const digits = arg.replace(/[\s-]/g, "");
+  return /^\d{6}$/.test(digits) ? digits : undefined;
+}
+
 export class SecureDms {
-  private sessions = new Map<string, Sess>();
+  /** Per server. Looked up by folding each nick now, so a casemapping change can't lose one. */
+  private sessions = new Map<string, Sess[]>();
+  /** True only while this module sends its own line, so the send gate lets it through. */
+  sending = false;
   /** The last error a job threw, for tests. */
   lastError: unknown;
 
   constructor(private readonly host: SecureHost) {}
 
-  private k(serverId: string, peer: string): string {
-    return `${serverId}\n${this.host.fold(serverId, peer)}`;
+  private now(): number {
+    return this.host.now?.() ?? Date.now();
+  }
+
+  private list(serverId: string): Sess[] {
+    let l = this.sessions.get(serverId);
+    if (!l) this.sessions.set(serverId, (l = []));
+    return l;
   }
 
   private get(serverId: string, peer: string): Sess | undefined {
-    return this.sessions.get(this.k(serverId, peer));
+    const key = this.host.fold(serverId, peer);
+    return this.sessions.get(serverId)?.find((s) => this.host.fold(serverId, s.nick) === key);
+  }
+
+  private put(serverId: string, s: Sess): void {
+    const l = this.list(serverId);
+    const key = this.host.fold(serverId, s.nick);
+    const i = l.findIndex((x) => this.host.fold(serverId, x.nick) === key);
+    if (i >= 0) l[i] = s;
+    else l.push(s);
+    this.persist();
+  }
+
+  private drop(serverId: string, s: Sess): void {
+    const l = this.list(serverId);
+    const i = l.indexOf(s);
+    if (i >= 0) l.splice(i, 1);
+    this.persist();
+  }
+
+  private current(serverId: string, s: Sess): boolean {
+    return this.sessions.get(serverId)?.includes(s) === true;
+  }
+
+  private persist(): void {
+    if (!this.host.save) return;
+    const out: SavedSession[] = [];
+    for (const [serverId, l] of this.sessions) {
+      // Only chats that had keys: an unanswered request leaves nothing behind.
+      for (const s of l) if (s.state === "verify" || s.state === "secure" || (s.state === "closed" && !s.unasked)) out.push({ serverId, nick: s.nick, sid: s.sid });
+    }
+    this.host.save(out);
+  }
+
+  /** After a restart: these DMs refuse plain text until /secure or /secure off. */
+  restore(entries: readonly SavedSession[]): void {
+    for (const e of entries) {
+      if (this.get(e.serverId, e.nick)) continue;
+      this.list(e.serverId).push(this.fresh(e.nick, "a", e.sid, "closed", { closedWhy: "This chat was encrypted before honk restarted, and its keys are gone." }));
+    }
+  }
+
+  private fresh(nick: string, role: "a" | "b", sid: string, state: State, extra: Partial<Sess> = {}): Sess {
+    return { nick, role, sid, state, sendCtr: 0n, recvCtr: -1n, held: [], queue: Promise.resolve(), at: this.now(), ...extra };
   }
 
   /** Runs `job` after the earlier jobs of this chat, so lines go and come in order. */
@@ -269,8 +356,18 @@ export class SecureDms {
     });
   }
 
-  /** True when the DM with `peer` has a session: plain text must not go there. */
-  has(serverId: string, peer: string): boolean {
+  /** Sends a protocol line through the gate. */
+  private raw(serverId: string, peer: string, text: string): boolean {
+    this.sending = true;
+    try {
+      return this.host.sendRaw(serverId, peer, text);
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  /** True when plain text must not go to `peer`: the DM has a session in any state. */
+  required(serverId: string, peer: string): boolean {
     return this.get(serverId, peer) !== undefined;
   }
 
@@ -279,75 +376,140 @@ export class SecureDms {
     return this.get(serverId, peer)?.state;
   }
 
-  /** /secure, /secure ok, /secure off, typed in the DM with `peer`. */
+  /** The peer changed nick (or the DM was renamed): the chat and its rule follow. */
+  rename(serverId: string, from: string, to: string): void {
+    const s = this.get(serverId, from);
+    if (!s) return;
+    const samePerson = this.host.fold(serverId, from) === this.host.fold(serverId, to);
+    const other = samePerson ? undefined : this.get(serverId, to);
+    if (other) this.drop(serverId, other);
+    s.nick = to;
+    if (!samePerson) {
+      // The old nick may now belong to someone else: plain text to it stays blocked too,
+      // until the user decides.
+      this.list(serverId).push(this.fresh(from, "a", s.sid, "closed", { closedWhy: `${from} is now ${to}. The encrypted chat moved with them.` }));
+      if (s.state === "secure" || s.state === "verify") this.host.note(serverId, to, `${from} is now ${to}. The encrypted chat goes on: only the person with the keys can read it.`);
+    }
+    this.persist();
+  }
+
+  /** /secure, /secure 045433, /secure off, typed in the DM with `peer`. */
   command(serverId: string, peer: string, arg: string): void {
-    const key = this.k(serverId, peer);
-    const s = this.sessions.get(key);
+    const s = this.get(serverId, peer);
     const note = (t: string, kind?: "system" | "error") => this.host.note(serverId, peer, t, kind);
     if (arg === "off") {
       if (!s) return note("This chat is not encrypted.");
-      this.sessions.delete(key);
-      if (s.state !== "closed") this.host.sendRaw(serverId, peer, formatWire({ op: "end", sid: s.sid }));
+      this.drop(serverId, s);
+      this.sendEnd(serverId, peer, s);
       return note("Encryption is off. Lines you type here now go in plain text.");
     }
     if (arg === "ok") {
-      if (!s || s.state !== "verify") return note("There is no code to confirm. Type /secure to start.", "error");
+      return note(`Type the code ${peer} reads to you, such as /secure 045433. honk checks it against its own.`, "error");
+    }
+    const code = typedCode(arg);
+    if (code !== undefined) {
+      if (!s || s.state !== "verify" || !s.keys) return note("There is no code to check now. Type /secure to start.", "error");
+      if (code !== s.keys.code.replace(" ", "")) {
+        return note(`That is not the code honk made for this chat. Nothing changed. If ${peer} reads a different code, someone may be in the middle: type /secure off.`, "error");
+      }
       s.state = "secure";
-      note(`Encrypted. You confirmed the code ${s.keys!.code} with ${peer}.`);
+      this.persist();
+      note(`Encrypted. The codes match. Lines marked [encrypted] are from ${peer}'s honk.`);
       for (const h of s.held.splice(0)) this.host.showChat(serverId, peer, h.kind, h.text, false);
       return;
     }
-    if (arg !== "") return note("Usage: /secure, /secure ok, /secure off", "error");
-    if (s?.state === "offered") return this.accept(serverId, peer, s);
+    if (arg !== "") return note("Usage: /secure, /secure <code>, /secure off", "error");
+    if (s?.pendingOffer && (s.state === "secure" || s.state === "verify")) {
+      const offer = s.pendingOffer;
+      this.sendEnd(serverId, peer, s);
+      const b = this.fresh(peer, "b", offer.sid, "offered", { peerCommit: offer.commit, queue: s.queue });
+      this.put(serverId, b);
+      return this.accept(serverId, peer, b);
+    }
+    if (s?.state === "offered") {
+      if (this.now() - s.at > OFFER_TTL_MS) {
+        this.drop(serverId, s);
+        note(`${peer}'s request expired. Starting a new one.`);
+        return this.start(serverId, peer);
+      }
+      return this.accept(serverId, peer, s);
+    }
     if (s && s.state !== "closed") return note(this.describe(peer, s));
     this.start(serverId, peer);
   }
 
+  /** Ends the chat on the peer's side too: encrypted when there are keys, so it can't be forged. */
+  private sendEnd(serverId: string, peer: string, s: Sess): void {
+    if (s.keys && (s.state === "secure" || s.state === "verify")) {
+      const keys = s.keys;
+      const dir = s.role === "a" ? "a2b" : "b2a";
+      const ctr = s.sendCtr++;
+      this.run(s, async () => {
+        const data = await seal(dir === "a2b" ? keys.a2b : keys.b2a, s.sid, dir, ctr, "end", "");
+        this.raw(serverId, peer, formatWire({ op: "m", sid: s.sid, data }));
+      });
+    } else if (s.state !== "closed") {
+      this.raw(serverId, peer, formatWire({ op: "end", sid: s.sid }));
+    }
+  }
+
   private describe(peer: string, s: Sess): string {
     switch (s.state) {
+      case "offered":
+        return `${peer} asks for an encrypted chat. Type /secure to accept, or /secure off to say no.`;
       case "sent-commit":
         return `Waiting for ${peer} to accept. They type /secure in this chat.`;
       case "sent-key":
+      case "deriving":
         return `Waiting for ${peer}'s honk to answer.`;
       case "verify":
-        return `Compare this code with ${peer} by voice or another app, not in this chat: ${s.keys!.code}. If it matches, type /secure ok. If not, type /secure off.`;
+        return `Read this code to ${peer} by voice or another app, not in this chat: ${s.keys!.code}. Then type the code ${peer} reads to you: /secure <code>.`;
       case "secure":
-        return `Encrypted, code ${s.keys!.code}.`;
-      default:
-        return s.state;
+        return `Encrypted. Lines marked [encrypted] are from ${peer}'s honk.`;
+      case "closed":
+        return `${s.closedWhy ?? "The encrypted chat ended."} Nothing you type here is sent until you type /secure (start again) or /secure off (plain text).`;
     }
   }
 
   private start(serverId: string, peer: string): void {
-    const s: Sess = { role: "a", sid: newSid(), state: "sent-commit", sendCtr: 0n, recvCtr: -1n, held: [], queue: Promise.resolve() };
-    this.sessions.set(this.k(serverId, peer), s);
+    const s = this.fresh(peer, "a", newSid(), "sent-commit");
+    this.put(serverId, s);
     this.run(s, async () => {
-      s.kp = await newKeyPair();
-      s.ownCommit = await commitTo(s.kp.pub);
-      this.host.sendRaw(serverId, peer, formatWire({ op: "commit", sid: s.sid, data: s.ownCommit }));
+      const kp = await newKeyPair();
+      const commit = await commitTo(kp.pub);
+      if (!this.current(serverId, s) || s.state !== "sent-commit") return;
+      s.kp = kp;
+      s.ownCommit = commit;
+      this.raw(serverId, peer, formatWire({ op: "commit", sid: s.sid, data: commit }));
       this.host.note(serverId, peer, `Asked ${peer} for an encrypted chat. They accept with /secure.`);
     });
   }
 
   private accept(serverId: string, peer: string, s: Sess): void {
     s.state = "sent-key";
+    s.unasked = false;
     this.run(s, async () => {
-      s.kp = await newKeyPair();
-      this.host.sendRaw(serverId, peer, formatWire({ op: "key", sid: s.sid, data: s.kp.pub }));
+      const kp = await newKeyPair();
+      if (!this.current(serverId, s) || s.state !== "sent-key") return;
+      s.kp = kp;
+      this.raw(serverId, peer, formatWire({ op: "key", sid: s.sid, data: kp.pub }));
       this.host.note(serverId, peer, `Accepted. Waiting for ${peer}'s honk.`);
     });
   }
 
-  private toVerify(serverId: string, peer: string, s: Sess): void {
-    s.state = "verify";
-    this.host.note(serverId, peer, this.describe(peer, s));
+  private close(serverId: string, peer: string, s: Sess, why: string, kind: "system" | "error" = "system"): void {
+    s.state = "closed";
+    s.closedWhy = why;
+    s.keys = undefined;
+    s.kp = undefined;
+    s.held = [];
+    s.pendingOffer = undefined;
+    this.persist();
+    this.host.note(serverId, peer, this.describe(peer, s), kind);
   }
 
-  private abort(serverId: string, peer: string, s: Sess, why: string): void {
-    this.sessions.delete(this.k(serverId, peer));
-    this.host.note(serverId, peer, `Encryption failed: ${why} Nothing was sent. Type /secure to try again.`, "error");
-    // Keep plain text out until the user decides, as for a closed chat.
-    this.sessions.set(this.k(serverId, peer), { ...s, state: "closed", keys: undefined, kp: undefined, held: [] });
+  private unaskedCount(serverId: string): number {
+    return this.list(serverId).filter((s) => s.unasked).length;
   }
 
   /**
@@ -358,104 +520,135 @@ export class SecureDms {
     if (self) return;
     const w = parseWire(text);
     if (!w) return; // Not a line honk understands: dropped, never shown as text.
-    const key = this.k(serverId, from);
-    const s = this.sessions.get(key);
+    const s = this.get(serverId, from);
     const note = (t: string, kind?: "system" | "error") => this.host.note(serverId, from, t, kind);
 
     if (w.op === "commit") {
-      if (s?.state === "sent-commit" && s.ownCommit) {
-        // Both asked at once: the smaller commit stays "a".
-        if (compare(s.ownCommit, w.data) < 0) return;
-        const b: Sess = { role: "b", sid: w.sid, state: "offered", peerCommit: w.data, sendCtr: 0n, recvCtr: -1n, held: [], queue: s.queue };
-        this.sessions.set(key, b);
-        return this.accept(serverId, from, b);
+      if (!s) {
+        if (this.unaskedCount(serverId) >= MAX_UNASKED) return;
+        this.put(serverId, this.fresh(from, "b", w.sid, "offered", { peerCommit: w.data, unasked: true }));
+        return note(`${from} asks for an encrypted chat. Type /secure to accept, or /secure off to say no.`);
       }
-      if (s && s.state !== "offered" && s.state !== "closed") {
-        note(`${from} asked for a new encrypted chat, so the old one ended. Type /secure to accept.`);
-      } else {
-        note(`${from} asks for an encrypted chat. Type /secure to accept, or ignore this.`);
+      switch (s.state) {
+        case "sent-commit": {
+          if (!s.ownCommit) return; // ours is not out yet; theirs is dropped, ours goes first
+          const c = compare(s.ownCommit, w.data);
+          if (c === 0) return this.close(serverId, from, s, `${from}'s request repeated yours exactly. Someone may be replaying lines.`, "error");
+          if (c < 0) return; // both asked at once: the smaller commit stays "a"
+          const b = this.fresh(from, "b", w.sid, "offered", { peerCommit: w.data, queue: s.queue });
+          this.put(serverId, b);
+          return this.accept(serverId, from, b);
+        }
+        case "secure":
+        case "verify":
+          s.pendingOffer = { sid: w.sid, commit: w.data, at: this.now() };
+          return note(`${from} asks for a new encrypted chat. This one goes on. Type /secure to replace it.`);
+        default: {
+          // offered, sent-key, deriving, closed: the new request replaces it. Plain text stays blocked.
+          const b = this.fresh(from, "b", w.sid, "offered", { peerCommit: w.data, queue: s.queue, unasked: s.unasked });
+          this.put(serverId, b);
+          return note(`${from} asks for an encrypted chat. Type /secure to accept, or /secure off to say no.`);
+        }
       }
-      this.sessions.set(key, { role: "b", sid: w.sid, state: "offered", peerCommit: w.data, sendCtr: 0n, recvCtr: -1n, held: [], queue: s?.queue ?? Promise.resolve() });
-      return;
     }
+
     if (!s || s.sid !== w.sid) {
-      if (w.op === "m" && s?.unknownSidNoted !== w.sid) {
-        // The peer thinks this chat is encrypted (this honk restarted, say): plain text
-        // must not go out by surprise, so the DM closes until the user decides.
-        const closed: Sess = s ?? { role: "a", sid: w.sid, state: "closed", sendCtr: 0n, recvCtr: -1n, held: [], queue: Promise.resolve() };
-        closed.unknownSidNoted = w.sid;
-        if (!s) this.sessions.set(key, closed);
-        note(`${from} sent an encrypted line from a chat this honk does not have. Nothing you type here is sent until you type /secure (start again) or /secure off (plain text).`, "error");
+      if (w.op !== "m") return;
+      if (!s) {
+        if (this.unaskedCount(serverId) >= MAX_UNASKED) return;
+        const closed = this.fresh(from, "a", w.sid, "closed", { unasked: true, unknownSidNoted: w.sid, closedWhy: `${from} sent an encrypted line from a chat this honk does not have.` });
+        this.put(serverId, closed);
+        return note(this.describe(from, closed), "error");
       }
-      return;
+      if (s.unknownSidNoted === w.sid) return;
+      s.unknownSidNoted = w.sid;
+      return note(`${from} sent an encrypted line from another chat, which this honk cannot read. If ${from} restarted honk, type /secure to start again.`, "error");
     }
+
     switch (w.op) {
       case "key":
-        if (s.role !== "a" || s.state !== "sent-commit") return;
+        if (s.role !== "a" || s.state !== "sent-commit" || !s.kp) return;
+        s.state = "deriving";
         this.run(s, async () => {
-          if (s.state !== "sent-commit" || !s.kp) return;
-          s.state = "sent-key"; // one key only
+          let keys: Keys;
           try {
-            s.keys = await deriveKeys(s.sid, s.kp.priv, s.kp.pub, w.data, w.data);
+            keys = await deriveKeys(s.sid, s.kp!.priv, s.kp!.pub, w.data, w.data);
           } catch {
-            return this.abort(serverId, from, s, `${from}'s key is not valid.`);
+            if (this.current(serverId, s) && s.state === "deriving") this.close(serverId, from, s, `${from}'s key is not valid.`, "error");
+            return;
           }
-          this.host.sendRaw(serverId, from, formatWire({ op: "open", sid: s.sid, data: s.kp.pub }));
-          this.toVerify(serverId, from, s);
+          if (!this.current(serverId, s) || s.state !== "deriving") return;
+          this.raw(serverId, from, formatWire({ op: "open", sid: s.sid, data: s.kp!.pub }));
+          this.toVerify(serverId, from, s, keys);
         });
         return;
       case "open":
-        if (s.role !== "b" || s.state !== "sent-key") return;
+        if (s.role !== "b" || s.state !== "sent-key" || !s.kp || !s.peerCommit) return;
+        s.state = "deriving";
         this.run(s, async () => {
-          if (s.state !== "sent-key" || !s.kp || !s.peerCommit) return;
-          s.state = "verify";
-          if (!equal(await commitTo(w.data), s.peerCommit)) {
-            return this.abort(serverId, from, s, `${from}'s key does not match what it promised. Someone may be in the middle.`);
-          }
+          const ok = equal(await commitTo(w.data), s.peerCommit!);
+          if (!this.current(serverId, s) || s.state !== "deriving") return;
+          if (!ok) return this.close(serverId, from, s, `${from}'s key does not match what it promised. Someone may be in the middle.`, "error");
+          let keys: Keys;
           try {
-            s.keys = await deriveKeys(s.sid, s.kp.priv, w.data, s.kp.pub, w.data);
+            keys = await deriveKeys(s.sid, s.kp!.priv, w.data, s.kp!.pub, w.data);
           } catch {
-            return this.abort(serverId, from, s, `${from}'s key is not valid.`);
+            if (this.current(serverId, s) && s.state === "deriving") this.close(serverId, from, s, `${from}'s key is not valid.`, "error");
+            return;
           }
-          this.toVerify(serverId, from, s);
+          if (!this.current(serverId, s) || s.state !== "deriving") return;
+          this.toVerify(serverId, from, s, keys);
         });
         return;
       case "m":
         this.run(s, async () => {
           if (!s.keys || (s.state !== "verify" && s.state !== "secure")) return;
+          const keys = s.keys;
           const dir = s.role === "a" ? "b2a" : "a2b";
-          const got = await open(dir === "a2b" ? s.keys.a2b : s.keys.b2a, s.sid, dir, w.data);
+          const got = await open(dir === "a2b" ? keys.a2b : keys.b2a, s.sid, dir, w.data);
+          // The chat may have ended or been replaced while this line was decrypted.
+          if (!this.current(serverId, s) || s.keys !== keys || (s.state !== "verify" && s.state !== "secure")) return;
           if (!got || got.counter <= s.recvCtr) {
-            return note(`A message from ${from} could not be read: it was changed, repeated, or out of order. It is not shown.`, "error");
+            return note(`A line from ${from} could not be read: it was changed, repeated, or out of order. It is not shown.`, "error");
           }
+          const missing = got.counter - s.recvCtr - 1n;
           s.recvCtr = got.counter;
+          if (missing > 0n) note(`${missing} encrypted line${missing === 1n ? "" : "s"} from ${from} never arrived. The server may have dropped ${missing === 1n ? "it" : "them"}.`, "error");
+          if (got.kind === "end") return this.close(serverId, from, s, `${from} ended the encrypted chat.`);
           if (s.state === "verify") {
-            if (s.held.length < MAX_HELD) s.held.push(got);
-            else note(`${from} sent more than ${MAX_HELD} lines before you confirmed the code. The rest are dropped.`, "error");
+            if (s.held.length < MAX_HELD) s.held.push({ kind: got.kind, text: got.text });
+            else note(`${from} sent more than ${MAX_HELD} lines before you checked the code. The rest are dropped.`, "error");
             return;
           }
           this.host.showChat(serverId, from, got.kind, got.text, false);
         });
         return;
       case "end":
-        s.state = "closed";
-        s.keys = undefined;
-        s.kp = undefined;
-        s.held = [];
-        note(`${from} ended the encrypted chat. Nothing you type here is sent until you type /secure (start again) or /secure off (plain text).`);
+        // A plain end is not authenticated: it only cancels a request that has no keys yet.
+        if (s.keys) return;
+        if (s.state === "offered" || s.state === "sent-commit" || s.state === "sent-key" || s.state === "deriving") {
+          this.close(serverId, from, s, `${from} said no to the encrypted chat.`);
+        }
         return;
     }
   }
 
+  private toVerify(serverId: string, peer: string, s: Sess, keys: Keys): void {
+    s.keys = keys;
+    s.state = "verify";
+    this.persist();
+    this.host.note(serverId, peer, this.describe(peer, s));
+  }
+
   /**
-   * Text you typed in the DM with `peer`. Sends it encrypted when the chat is secure;
-   * otherwise says why and sends nothing. Never plain text.
+   * Text you typed for `peer`. Sends it encrypted when the chat is secure; otherwise says
+   * why and sends nothing. Never plain text.
    */
-  send(serverId: string, peer: string, kind: PlainKind | "notice", text: string): boolean {
+  send(serverId: string, peer: string, kind: "message" | "action" | "notice", text: string): boolean {
     const s = this.get(serverId, peer);
     if (!s) return false;
     if (s.state !== "secure" || !s.keys) {
-      this.host.note(serverId, peer, `Not sent. ${s.state === "closed" ? `${peer} ended the encrypted chat. Type /secure or /secure off.` : this.describe(peer, s)}`, "error");
+      this.host.note(serverId, peer, `Not sent. ${this.describe(peer, s)}`, "error");
       return false;
     }
     if (kind === "notice") {
@@ -471,14 +664,11 @@ export class SecureDms {
       this.host.showChat(serverId, peer, kind, piece, true);
       this.run(s, async () => {
         const data = await seal(dir === "a2b" ? keys.a2b : keys.b2a, s.sid, dir, ctr, kind, piece);
-        this.host.sendRaw(serverId, peer, formatWire({ op: "m", sid: s.sid, data }));
+        if (!this.raw(serverId, peer, formatWire({ op: "m", sid: s.sid, data }))) {
+          this.host.note(serverId, peer, `Not sent: "${piece.slice(0, 40)}". honk is not connected.`, "error");
+        }
       });
     }
     return true;
-  }
-
-  /** The peer's plain-text line in a DM that has a session: it gets a mark the peer can't fake. */
-  markPlain(serverId: string, peer: string, text: string): string {
-    return this.has(serverId, peer) ? `[NOT ENCRYPTED] ${text}` : text;
   }
 }

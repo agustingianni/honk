@@ -349,6 +349,22 @@ export interface ChatMessage {
    * DCC chat Buffer, so a server can't fake one. See IrcManager.pushMessage.
    */
   dcc?: boolean;
+  /**
+   * PROTOTYPE e2e: a Chat line honk decrypted and checked (secureDm.prototype.ts), or
+   * one you sent encrypted. Only that code sets it. It shows a lock.
+   */
+  encrypted?: boolean;
+  /**
+   * PROTOTYPE e2e: a Chat line that came in plain text in a DM that must be encrypted.
+   * It shows a warning. Set by IrcManager.pushMessage, never by the server's text.
+   */
+  unencrypted?: boolean;
+  /**
+   * PROTOTYPE e2e: a note from SecureDms, such as the code to compare. Only honk sets
+   * it, and it shows "[e]" in the nick column. In a DM that must stay encrypted, every
+   * other system or error line goes to *status, so the server can't fake a note there.
+   */
+  secureNote?: boolean;
   /** A Chat line of a bot: its nick was a bot when it came (#378). It shows a mark. */
   bot?: boolean;
   /**
