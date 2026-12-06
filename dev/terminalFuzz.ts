@@ -423,7 +423,9 @@ export async function fuzzArgs(seed: number, rounds = 30): Promise<FuzzResult> {
   try {
     const outputs = await Promise.all(
       runs.map(async (args) => {
-        const honk = spawnHonk(home, ["--config", missing, ...args]);
+        // Each run its own home: runs that start at once on one new Log can see it half
+        // made, and one of them then says it upgrades the Log, in its output.
+        const honk = spawnHonk(mkdtempSync(join(home, "run-")), ["--config", missing, ...args]);
         // A good link starts the TUI: stop it once it has drawn.
         const tui = until(() => honk.output().includes("\x1b[?1049h"), 3000).then(() => settle(honk.output, 500));
         await Promise.race([honk.proc.exited, tui.catch(() => {})]);

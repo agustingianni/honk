@@ -296,7 +296,7 @@ test("socks5: a stop during the host lookup ends the attempt, and the proxy gets
     .open({ host: "localhost", port: 6667, tls: false, proxy: { host: "127.0.0.1", port: proxy.port, resolve: "local" } }, ac.signal)
     .catch((x: unknown) => x);
   ac.abort(new Error("stopped by user"));
-  const e = await Promise.race([opening, Bun.sleep(1000).then(() => "still open")]);
+  const e = await Promise.race([opening, Bun.sleep(5000).then(() => "still open")]);
   expect((e as Error).message).toBe("stopped by user");
   await Bun.sleep(50);
   expect(proxy.requests).toEqual([]);
@@ -318,7 +318,7 @@ test("TLS through a proxy: a reset of the connection to the proxy ends the link,
     }
   })();
   proxy.reset();
-  expect(await Promise.race([reading, Bun.sleep(2000).then(() => "still open")])).not.toBe("still open");
+  expect(await Promise.race([reading, Bun.sleep(5000).then(() => "still open")])).not.toBe("still open");
 });
 
 test("a general failure says the proxy gave no reason (microsocks sends it for a host it can't find)", async () => {

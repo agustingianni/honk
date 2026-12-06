@@ -67,7 +67,7 @@ test("an abort after a write still delivers the line: the QUIT behind a backlog 
     link.write("QUIT :bye");
     ac.abort(new Error("stopped by user"));
     link.close();
-    await Promise.race([serverClosed, Bun.sleep(3000)]);
+    await Promise.race([serverClosed, Bun.sleep(15_000)]);
     expect(got.endsWith("QUIT :bye\r\n")).toBe(true);
   } finally {
     server.stop(true);

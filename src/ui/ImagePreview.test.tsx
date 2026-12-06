@@ -10,7 +10,7 @@ import { renderApp } from "../testApp.tsx";
 import { buffer, cellOf } from "../testFixtures.ts";
 import type { ChatMessage } from "../types.ts";
 import { ChatPane } from "./ChatPane.tsx";
-import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
+import { DOUBLE_CLICK_MS, stopClickClock } from "./Clickable.tsx";
 import {
   ImageOverlay,
   ImagePreviewProvider,
@@ -192,16 +192,20 @@ const loadPng = (width: number, height: number) => async (): Promise<FetchedImag
 const okLoad = loadPng(4, 3);
 
 test("the box ignores the click that comes right after it opens, the second half of a double-click", async () => {
+  // Right after, also when the first renders take longer than DOUBLE_CLICK_MS.
+  const startClock = stopClickClock();
   const overlay = await renderOverlay(okLoad);
   try {
     await overlay.screen();
     await act(() => overlay.mockMouse.click(50, 12));
     expect(overlay.closed).toEqual([]);
+    startClock();
     await Bun.sleep(DOUBLE_CLICK_MS + 20);
     // A click outside the box, on the backdrop, closes it too.
     await act(() => overlay.mockMouse.click(1, 1));
     expect(overlay.closed).toEqual([1]);
   } finally {
+    startClock();
     await overlay.destroy();
   }
 });

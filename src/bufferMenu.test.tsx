@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, onTestFinished, test } from "bun:test";
 import { type MouseButton, MouseButtons } from "@opentui/core/testing";
 import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
@@ -6,7 +6,7 @@ import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
-import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
+import { DOUBLE_CLICK_MS, stopClickClock } from "./ui/Clickable.tsx";
 
 /** A right-click on a sidebar row, or on a channel name in a message, opens its actions (#497). */
 
@@ -200,6 +200,8 @@ test("a click in the omnibox, but not on a row, leaves it open", async () => {
 test("a click right after the omnibox opens leaves it open: the second half of a double-click", async () => {
   const app = await inRust();
   const go = await sidebarCell(app, "#go");
+  // Right after, also when the renders in between take longer than DOUBLE_CLICK_MS.
+  onTestFinished(stopClickClock());
   await openOmnibox(app, 0);
 
   expect(await clickAt(app, go, MouseButtons.LEFT)).toContain(OPEN);
