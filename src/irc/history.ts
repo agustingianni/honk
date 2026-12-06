@@ -3,7 +3,7 @@
  * one batch, or a FAIL. This module sends the requests of a /history (older Lines) and
  * of the Log (a fill, see logSync.ts), and matches each answer to its request. The
  * manager sends the other requests with requestHistory: the latest Lines on your own
- * JOIN (onOwnJoin), and those of the DMs you missed (loadMissedDms).
+ * JOIN (onOwnJoin). MissedDms sends those of the DMs you missed (see missedDms.ts).
  *
  * The lines of a batch also stream live, marked History, and change nothing there.
  * They go to the screen and the Log once the batch closes (History.batchEnd):

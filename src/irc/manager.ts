@@ -1373,7 +1373,7 @@ export class IrcManager {
    * Adds a server from the config, and connects unless `autoConnect` is false.
    * `openDms` are the nicks of the DMs that were open when honk quit (see state.ts):
    * they open again with their Lines from the Log. On connect they ask for their read
-   * marker and History (loadMissedDms, or loadOpenDms with no Sync marker). Its
+   * marker and History (see missedDms.ts). Its
    * Pinned buffers (see restorePins) open too, so its first connection joins the
    * pinned channels, as it joins every open channel. `renames` are its channels the
    * server renamed in an earlier run: the config's old names join the new ones.
@@ -1926,7 +1926,7 @@ export class IrcManager {
     }
     this.hintSasl(serverId, conn);
     this.autojoin(serverId, conn, restored);
-    this.getControl(serverId).missedDms.ask(conn.session);
+    this.getControl(serverId).missedDms.askTargets(conn.session);
     this.restoreAway(serverId, conn.session);
     conn.nickWatch.start();
   }

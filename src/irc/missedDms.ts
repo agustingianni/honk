@@ -71,14 +71,14 @@ export class MissedDms {
   /** True once this connection asked who wrote to you while it was down (TARGETS). */
   private targetsAsked = false;
   /** The TARGETS pages for the DMs you missed, while their reply is coming. */
-  private missedTargets?: MissedTargetsPaging;
+  private paging?: MissedTargetsPaging;
 
   constructor(private readonly host: MissedDmsHost) {}
 
   /** A new login (001): this connection has asked nothing yet. */
   startLogin(): void {
     this.targetsAsked = false;
-    this.missedTargets = undefined;
+    this.paging = undefined;
   }
 
   /**
@@ -87,7 +87,7 @@ export class MissedDms {
    * reply is handled in the TARGETS batch_end. Once per connection: /motd ends with the
    * same reply.
    */
-  ask(session: Session): void {
+  askTargets(session: Session): void {
     const server = this.host.server();
     if (!server || this.targetsAsked || !session.caps.has("draft/chathistory")) return;
     this.targetsAsked = true;
@@ -102,8 +102,8 @@ export class MissedDms {
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
     const limit = clampLimit(MISSED_TARGETS, session.chathistoryLimit);
-    this.missedTargets = { from, to: Date.now(), limit, pages: 1, lines: [] };
-    requestTargets(session, from, this.missedTargets.to, limit);
+    this.paging = { from, to: Date.now(), limit, pages: 1, lines: [] };
+    requestTargets(session, from, this.paging.to, limit);
     this.host.askedTargets();
   }
 
@@ -113,8 +113,8 @@ export class MissedDms {
    * (see nextTargetsFrom). The DMs of every page load once the last one came.
    */
   targetsCame(session: Session, lines: readonly Message[]): void {
-    const paging = this.missedTargets;
-    // Not a reply to `ask`, or one that came after its last page.
+    const paging = this.paging;
+    // Not a reply to `askTargets`, or one that came after its last page.
     if (!paging) return;
     paging.lines.push(...lines);
     const next = nextTargetsFrom(targetsOf(lines), paging);
@@ -131,18 +131,17 @@ export class MissedDms {
    * pages named, and the ones open on screen, still ask.
    */
   targetsFailed(session: Session): void {
-    this.loadMissedDms(session, this.missedTargets?.lines ?? []);
+    this.loadMissedDms(session, this.paging?.lines ?? []);
   }
 
   /**
    * The reply to TARGETS came (`lines`, of every page), or a FAIL (the lines of the
-   * pages before it). Loads each DM that wrote
-   * to you since the missed window began: the missed-line checks in pushMessage then
-   * badge and notify it. See missed.ts.
+   * pages before it). Loads each DM that wrote to you since the missed window began:
+   * the missed-line checks in pushMessage then badge and notify it. See missed.ts.
    */
   private loadMissedDms(session: Session, lines: readonly TargetsLine[]): void {
     const server = this.host.server();
-    this.missedTargets = undefined;
+    this.paging = undefined;
     const missed = this.host.missed();
     if (!server || !missed) return;
     const casemapping = casemappingOf(server);
