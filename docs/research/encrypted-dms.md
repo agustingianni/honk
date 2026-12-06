@@ -16,7 +16,7 @@ prototype; only the decisions here should reach main.
   then gets one guess in a million per chat.
 - The lock sits in honk's **Core**, so every Client of one honk (TUI, web, a
   future phone app) shares the chat.
-- A prototype works. Five reviews (three by Claude Opus, one by Codex, one by
+- A prototype works. Four reviews (two by Claude Opus, one by Codex, one by
   Claude Fable) found no flaw in the crypto, but many in how it was wired into
   honk. Those are fixed, except four small items (see "What is still open").
 - Most bugs were not crypto bugs. They were places where plain text could still
@@ -153,7 +153,7 @@ a key is stolen, and history kept in the bouncer.
 
 ## The recommendation
 
-**Build plan A.** It uses only WebCrypto, it is small (about 500 lines in the
+**Build plan A.** It uses only WebCrypto, it is small (about 700 lines in the
 prototype), and its pattern is proven.
 
 **Plan B, later:** a PAKE such as CPace. Both people type the same short phrase,
