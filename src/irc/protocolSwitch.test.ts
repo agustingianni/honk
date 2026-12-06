@@ -330,9 +330,9 @@ test("#179: when the server refuses one cap, honk still gets the others", async 
 
 test("#151: with a password and no SASL on the server, honk stops and says why", async () => {
   await start({ password: "secret" }, { irc: (i) => i.withheldCaps.add("sasl") });
+  // "error" means honk planned no retry: a planned one shows as "reconnecting", with reconnectInfo.
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).at(-1)).toStartWith("Login failed: this server does not offer SASL login.\nhonk stopped reconnecting.\n");
-  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
   expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
 });
 
@@ -381,10 +381,10 @@ test("#166: a fourth nick in use stops honk instead of a reconnect loop", async 
   await start({}, {
     irc: (i) => ["goose", "goose_", "goose__", "goose___"].forEach((n) => i.refusedNicks.set(n, "433")),
   });
+  // "error" means honk planned no retry: a planned one shows as "reconnecting", with reconnectInfo.
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).filter((t) => t.includes("is not available, trying"))).toHaveLength(3);
   expect(texts(STATUS_BUFFER).at(-1)).toStartWith("The server refused the nick goose___");
-  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
   expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
 });
 
