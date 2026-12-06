@@ -3,6 +3,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { cellWidth } from "../ui/display.ts";
 import { DEMO_NETWORKS } from "./demo.ts";
 import { IrcManager } from "./manager.ts";
+import { STATUS_BUFFER } from "./names.ts";
 
 let m: IrcManager | undefined;
 afterEach(() => m?.disconnectAll());
@@ -25,6 +26,20 @@ test("/whois in the demo is worded as a real WHOIS reply", async () => {
     "alice is on libera.chat",
     "alice has been idle 2 minutes",
   ]);
+});
+
+test("a demo server has no host, so connecting it does nothing", async () => {
+  m = new IrcManager();
+  m.startDemo();
+  const libera = () => m!.getSnapshot().servers.find((s) => s.id === "demo-libera");
+  await until(() => libera() !== undefined);
+  const seen = () => ({ status: libera()!.status, lines: libera()!.buffers[STATUS_BUFFER]!.messages.length });
+  const before = seen();
+  await m.connectServer("demo-libera");
+  // A Session would say "connecting" at once. A change of Buffer renders the state now.
+  m.setActive("demo-libera", STATUS_BUFFER);
+  await until(() => m!.getSnapshot().active?.buffer === STATUS_BUFFER);
+  expect(seen()).toEqual(before);
 });
 
 test("the demo has wide characters to show how honk measures them", () => {
