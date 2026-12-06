@@ -1,6 +1,7 @@
 # Encrypted DMs keep their keys on installed devices, never in a Core
 
-Status: proposed (grilled 2026-12-06, updated the same day for the post-quantum news). Research and the prototype:
+Status: proposed (grilled 2026-12-06, updated the same day for the post-quantum news
+and the flood-limit research). Research and the prototype:
 `docs/research/encrypted-dms.md`, branch `prototype/e2e-dm`.
 
 honk encrypts DMs between honk users end to end. A Core may be run by someone
@@ -33,9 +34,9 @@ is not one: the web UI never holds encryption keys.
   deniable. Signatures are checked strictly: small-order keys are refused, and a
   signature has one valid byte form.
 - A person has at most 3 devices for now (desk, laptop, phone). The sender runs
-  one chat per device of the receiver and sends each line once per device. The cap
-  may rise after the flood-limit research; lowering a cap later would remove
-  someone's device, so it starts low.
+  one chat per device of the receiver, but encrypts each message only once (see
+  "Chats"). The cap may rise later; lowering a cap would remove someone's device,
+  so it starts low.
 - The **device list** is one signed list with a version number and an end date:
 
   ```
@@ -109,18 +110,48 @@ attached, and a request waits in the mailbox until then.
   ```
 
   Version 1 is dropped; it never shipped.
+- A handshake is about 12 lines, sent as numbered parts ("part 3 of 8"). The
+  receiver collects them for up to 60 seconds and asks for a missing part with
+  `again <sid> <part>`, at most 3 times, then fails with a clear note. Libera
+  drops lines to a busy nick without telling the receiver, so this is needed. The
+  request needs no protection: the parts are public keys, and the commitment and
+  the code still catch tampering. Handshakes to several devices go one after
+  another.
+- A message is encrypted once, with a fresh 32-byte message key. That key is
+  wrapped (encrypted) under each receiving device's own chat key, about 60 bytes
+  per device. A short message and its wraps fit in one line; otherwise it takes
+  two. So a message costs 1 or 2 lines whatever the number of devices:
+
+  ```
+  +honk-e2e 2 m <sids> <ciphertext> | <dev1: wrapped key> <dev2: wrapped key> <dev3: wrapped key>
+  ```
+
+  Each device keeps its own chat keys and ratchet, so no device can read another
+  device's chat. Copies for your own devices reuse the same ciphertext with wraps
+  for them.
 - Chat keys are saved on the device, encrypted, so a restart does not end a chat.
   A hash ratchet moves each direction's key forward after every line and forgets
-  the old key. Devices make a new handshake by themselves every 7 days or 10000
-  lines; it needs no code, because the devices are already trusted.
+  the old key. It keeps the keys of skipped lines, up to 200 per chat for 7 days,
+  because a bouncer plays back lines after newer live ones. Devices make a new
+  handshake by themselves every 30 days or 10000 lines; it needs no code, because
+  the devices are already trusted.
+- Lines a bouncer plays back are decrypted when their chat still exists; the
+  counter refuses a line seen before, and a line too old for the ratchet is
+  ignored without a note. Played-back handshake lines never count, as today.
 - A device keeps the encrypted DMs it decrypted in its own local Log, in a
   separate table, never on a Core, with the normal retention rules. A new device
   does not get older history.
 - "nochat" stays as a repair tool for lost chat state. Only a device that had the
   chat answers with it.
-- Lines are paced, because one message to someone with 3 devices is 3 IRC lines,
-  and starting chats with all of them is about 36. The cap is final only after
-  flood limits on real networks are researched.
+- Encrypted lines go through honk's existing send queue (5 lines at once, then 1
+  per second, off when the server advertises SAFERATE), with no pacing of their
+  own. That fits Solanum's code defaults (Libera: 5 at once, then 2 per second,
+  "Excess Flood" past 20 waiting lines; at most 10 recent messages to one nick,
+  then drops) and oftc-hybrid's (disconnect past about 2.5 KB waiting). Through
+  soju, soju adds 1 line every 2 seconds, so a handshake takes about 4 seconds.
+- Plain PRIVMSG lines only. Libera strips client-only tags, OFTC has none, and
+  soju does not store `TAGMSG` in its history, so a `TAGMSG` path would help only
+  Ergo and InspIRCd.
 
 ## Post-quantum, and what depends on the curves
 
@@ -144,7 +175,9 @@ Apple's PQ3:
   default if the curves turn out to be weak. There is no remote switch: whoever
   ran it could turn trust off for everyone, or quietly leave it on.
 - **Vouch keys:** `ssh-ed25519`, RSA (2048 bits or more), and ECDSA P-384 and
-  P-521 are accepted. ECDSA P-256 is refused (Chrome stops trusting P-256
+  P-521 are accepted. GitHub refuses new RSA uploads under 3072 bits since
+  2026-10-14, but older 2048-bit keys keep working there, so they keep working
+  here. ECDSA P-256 is refused (Chrome stops trusting P-256
   certificate authorities on 2027-03-15). OpenSSH's hybrid `ssh-mldsa44-ed25519`
   is added once GitHub lists such keys; Bun 1.4.5 already has ML-DSA-44.
 
@@ -184,6 +217,12 @@ Encryption cannot protect you from the program doing the encrypting, so:
   OpenSSH and Signal do not use.
 - **A remote "codes only" switch.** It would give its operator control over
   everyone's trust.
+- **Each message sent once per device.** 3 lines per message for 3 devices, 6
+  seconds through soju.
+- **A `TAGMSG` path with big client tags, or `draft/multiline`.** Neither works on
+  Libera, OFTC or soju.
+- **A new handshake every 7 days.** About 12 lines per device each time, for
+  little gain over the per-line ratchet.
 - **Prekeys** (X3DH) for an offline start. A second handshake type, and first
   contact could not use the short code. Possible later without changing the rest.
 - **History on new devices** through an encrypted backup (Matrix). Another stored
@@ -199,7 +238,7 @@ Encryption cannot protect you from the program doing the encrypting, so:
   device-list cache.
 - A web-only user, on honk.cloud or a self-hosted Core, has no encrypted DMs.
 - The Log gains a table for decrypted encrypted DMs, local to each device.
-- Open before building: flood limits on real networks (the device cap, pacing,
-  and the longer hybrid handshake), export rules for shipping crypto, the honk.cloud accounts ADR
+- Open before building: Libera's and OFTC's real flood settings (not published;
+  the numbers above are code defaults), export rules for shipping crypto, the honk.cloud accounts ADR
   (passkey signup, the "what we can see" notice, pairing from a web session),
   and where iOS and Android keep these keys.

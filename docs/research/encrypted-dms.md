@@ -888,6 +888,10 @@ as [ADR 0010](../adr/0010-encrypted-dms-keys-on-devices.md) (proposed). In short
   lists) and moves to post-quantum later in one step. A compared code does not
   depend on the curves; `"requireCode": true` turns off every path with no code.
   Vouches refuse ECDSA P-256 keys.
+- After the flood-limit research: each message is encrypted once and its key
+  wrapped per device (1 or 2 lines for any number of devices), handshake parts are
+  numbered and can be asked for again, lines a bouncer plays back are decrypted,
+  rekeying is every 30 days, and only plain PRIVMSG lines are used.
 
 The sections below are the research that led there. Where they differ from the
 ADR, the ADR wins.
@@ -936,6 +940,50 @@ Checked against primary sources where they could be read:
 What changed in ADR 0010 because of it: the hybrid handshake now, `requireCode`,
 no ECDSA P-256 vouch keys, and a device cap of 3. X25519 and Ed25519 stay: no
 source says they are broken, and a hybrid stays safe if either half holds.
+
+### Flood limits and GitHub SSH (checked 2026-12-06)
+
+**Flood limits.** Read from the server code, not measured on live networks:
+
+| | Lines at once, then | Too fast | Per receiver | Client tags | multiline |
+|---|---|---|---|---|---|
+| Libera (Solanum) | 5, then 2 per second | "Excess Flood" past 20 waiting lines | 10 recent messages to one nick, from anyone; then dropped, the sender gets a notice | Stripped, except `+typing`, `+reply`, `+channel-context` | No |
+| OFTC (oftc-hybrid) | 5, then 2 per second | "Excess Flood" past about 2.5 KB waiting | Same idea, same server only | None | No |
+| soju (bouncer) | 10, then 1 every 2 seconds | Waits, never drops | - | Passed on; `TAGMSG` not stored in history | No |
+| Ergo | 5, then 2 per second | Slowed, never disconnected | - | Passed on | Yes |
+
+Libera's FAQ says "one message to be sent every two seconds" is typical; Libera
+and OFTC do not publish their real settings. About 380 bytes of PRIVMSG text per
+line is safe on Libera. honk's send queue already sends 5 lines at once, then 1
+per second (`src/irc/protocol/sendQueue.ts`).
+
+What it changed in ADR 0010: a message is encrypted once with its key wrapped per
+device (1 or 2 lines for any number of devices), handshake parts are numbered and
+can be asked for again, played-back lines are decrypted, rekeying is every 30
+days, and there is no `TAGMSG` path. Sources:
+[Solanum](https://github.com/solanum-ircd/solanum) (`ircd/packet.c`,
+`doc/reference.conf`, `modules/core/m_message.c`),
+[oftc-hybrid](https://github.com/oftc/oftc-hybrid),
+[soju](https://codeberg.org/emersion/soju) (`server.go`, `conn.go`),
+[Ergo](https://github.com/ergochat/ergo) (`default.yaml`),
+[Libera FAQ](https://libera.chat/guides/faq),
+[message-tags](https://ircv3.net/specs/extensions/message-tags),
+[multiline](https://ircv3.net/specs/extensions/multiline).
+
+**GitHub's "Security improvements for SSH" (2026-09-22)**
+([changelog](https://blog.github.com/changelog/2026-09-22-security-improvements-for-ssh/)):
+
+- New RSA keys uploaded after 2026-10-14 must be at least 3072 bits. Older keys
+  keep working. The prototype's live vouch key is 2048 bits, so honk keeps 2048
+  as its minimum.
+- The `ssh-rsa` (SHA-1) signature type goes away on 2027-01-13. The vouch check
+  never accepted SHA-1.
+- github.com added `mlkem768x25519-sha256` for Git over SSH. No post-quantum user
+  key types yet.
+- "All Ed25519 and ECDSA keys we support ... will continue to work for the
+  indefinite future." honk refusing P-256 vouch keys is stricter than GitHub.
+- The key listings honk reads did not change. The docs now show API version
+  `2026-03-10`; the prototype sends `2022-11-28`, to update before shipping.
 
 ### Where the keys live after the split (ADR 0008)
 
