@@ -234,6 +234,24 @@ describe("with fakeircd", () => {
     expect(monitorLines()).toEqual(["+ alice", "+ bob", "- alice", "+ carol"]);
   });
 
+  test("a full list (734) leaves the refused nick out, and the DMs opened after it", async () => {
+    await connect(100);
+    m.openDm("alpha", "alice");
+    m.openDm("alpha", "bob");
+    await until(() => monitorLines().length === 2);
+    irc.sendRaw(":fake.server 734 $NICK 1 bob :Monitor list is full");
+    irc.say("alice", "#honk", "before");
+    await until(() => texts("#honk").includes("before"));
+    m.openDm("alpha", "carol");
+    irc.say("alice", "#honk", "after");
+    await until(() => texts("#honk").includes("after"));
+    expect(monitorLines()).toEqual(["+ alice", "+ bob"]);
+    // Closing alice makes room for one: bob, the next open DM.
+    m.close("alpha", "alice");
+    await until(() => monitorLines().length === 4);
+    expect(monitorLines()).toEqual(["+ alice", "+ bob", "- alice", "+ bob"]);
+  });
+
   test("without MONITOR in 005, honk sends no MONITOR", async () => {
     await connect(null);
     m.openDm("alpha", "dave");
