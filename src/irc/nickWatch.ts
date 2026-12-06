@@ -33,8 +33,6 @@ const NICK_REFUSALS = ["432", "433", "435", "436", "437", "438", "447"];
 export interface NickWatchHost {
   /** The nick as the server compares nicks: see nameKey. */
   fold(nick: string): string;
-  /** True when the server sees `a` and `b` as one nick. See sameNick. */
-  same(a: string | undefined, b: string | undefined): boolean;
   /** True when a channel you are in has the nick, so its QUIT or NICK will come there too. */
   shared(nick: string): boolean;
   /** The nicks of the open DMs, in sidebar order. */
@@ -49,7 +47,7 @@ export class NickWatch {
   /** At this login the server refused the configured nick as taken (433, 436, 437). */
   private nickTaken?: string;
   /** honk sent NICK to take `monitor.self` back (#469), and its answer has not come. */
-  private regainAsked?: boolean;
+  private regainAsked = false;
 
   /** It sends MONITOR and NICK on `session` itself. */
   constructor(
@@ -108,7 +106,7 @@ export class NickWatch {
     const taken = this.nickTaken;
     const self =
       taken !== undefined &&
-      !this.host.same(session.nick, taken) &&
+      !this.same(session.nick, taken) &&
       !session.isBouncer &&
       this.host.regainWanted()
         ? taken
@@ -129,7 +127,7 @@ export class NickWatch {
     const asked = this.regainAsked;
     this.regainAsked = false;
     this.monitor.stopSelf();
-    return asked && this.host.same(to, nick) ? `You are ${to} again.` : undefined;
+    return asked && this.same(to, nick) ? `You are ${to} again.` : undefined;
   }
 
   /** The open DMs changed: MONITOR follows them. */
@@ -141,6 +139,11 @@ export class NickWatch {
   quit(nick: string): void {
     const offline = this.monitor.quit(nick);
     if (offline) this.host.showPresence(offline);
+  }
+
+  /** True when the server sees `a` and `b` as one nick. See sameNick. */
+  private same(a: string | undefined, b: string | undefined): boolean {
+    return a !== undefined && b !== undefined && this.host.fold(a) === this.host.fold(b);
   }
 
   /** 730 (online) or 731 (offline). */

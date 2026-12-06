@@ -1546,7 +1546,6 @@ export class IrcManager {
     });
     const nickWatch = new NickWatch(session, {
       fold: (nick) => this.key(serverId, nick),
-      same: (a, b) => this.same(serverId, a, b),
       shared: (nick) => users.channelsOf(nick).length > 0,
       openDms: () => this.openDmNicks(serverId),
       regainWanted: () => this.servers.get(serverId)?.config.regainNick !== false,
@@ -1984,11 +1983,6 @@ export class IrcManager {
       const buf = server.buffers[key];
       return buf?.kind === "dm" && !buf.name.startsWith("*") ? [buf.name] : [];
     });
-  }
-
-  /** The open DMs changed: MONITOR follows them. */
-  private syncMonitor(serverId: string): void {
-    this.conns.get(serverId)?.nickWatch.sync();
   }
 
   /** "dave is offline" or "dave is back online" in the dave DM, if it is still open. */
@@ -3138,7 +3132,7 @@ export class IrcManager {
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
     addBuffer(server, buf);
-    if (kind === "dm") this.syncMonitor(serverId);
+    if (kind === "dm") this.conns.get(serverId)?.nickWatch.sync();
     return buf;
   }
 
@@ -3279,7 +3273,7 @@ export class IrcManager {
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
     this.getControl(serverId).historyEdges.delete(this.key(serverId, from));
-    this.syncMonitor(serverId);
+    this.conns.get(serverId)?.nickWatch.sync();
   }
 
   /**
