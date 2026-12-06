@@ -35,8 +35,8 @@ test.each([false, true])("an untrusted proxy certificate stops the reconnects, w
       "If the network was in the way for a while, such as a hotel's login page, type:\n" +
       "  /connect",
   );
-  // FAST_RECONNECT would try again after about 200 ms.
-  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
+  // "error" means honk planned no retry: a planned one shows as "reconnecting", with reconnectInfo.
+  await until(() => m.getSnapshot().servers.find((s) => s.id === "fake")?.status === "error");
   expect(proxy.connections()).toBe(1);
   expect(irc.clientList()).toEqual([]);
 });

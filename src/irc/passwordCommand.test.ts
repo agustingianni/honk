@@ -128,7 +128,8 @@ test("a wrong password just read from the command stops honk: it does not run th
   const cmd = counted("wrong horse");
   await connect({ passwordCommand: cmd.command });
   await until(() => status().some((t) => t.startsWith("Login failed")));
-  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
+  // "error" means honk planned no retry: a planned one shows as "reconnecting", with reconnectInfo.
+  await until(() => m!.getSnapshot().servers.find((s) => s.id === "fake")?.status === "error");
   expect(cmd.runs()).toBe(1);
 });
 
