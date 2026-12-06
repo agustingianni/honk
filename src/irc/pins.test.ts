@@ -288,7 +288,7 @@ describe("after a restart", () => {
     alpha.replayChannels = ["#honk"];
     await restart({ channels: [] });
     await until(() => texts("alpha", STATUS_BUFFER).includes("Rejoined #honk (restored by the bouncer)."));
-    await Bun.sleep(200);
+    await alpha.synced();
     expect(inChannel(alpha, "#rust")).toBe(false);
     // The pin stays: the Bouncer owns the list of channels, not of pins.
     expect(m.getSnapshot().pins).toEqual([pin("alpha", "#rust")]);

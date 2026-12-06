@@ -87,7 +87,7 @@ test("someone away is said once in the DM, not on every message", async () => {
   await until(() => texts("alice").includes("alice is away: Gone fishing"));
   m.handleInput("/msg alice two");
   await until(() => irc.received.some((l) => l.command === "PRIVMSG" && l.params[1] === "two"));
-  await Bun.sleep(100);
+  await irc.synced();
   expect(texts("alice").filter((t) => t.includes("is away"))).toHaveLength(1);
 });
 
@@ -152,7 +152,7 @@ test("/notice to a channel shows once in it as your notice, also with echo-messa
   await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "#honk"));
   const mine = () => server().buffers["#honk"]!.messages.filter((x) => x.text === "the build is green");
   await until(() => mine()[0]?.delivery === undefined);
-  await Bun.sleep(50);
+  await irc.synced();
   expect(mine()).toHaveLength(1);
   expect(mine()[0]).toMatchObject({ kind: "notice", from: "goose", isSelf: true });
   expect(texts(STATUS_BUFFER)).not.toContain("the build is green");
@@ -164,7 +164,7 @@ test("/notice to a nick shows in the DM with that nick and puts it on screen, as
   m.handleInput("/notice alice ping");
   await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "alice"));
   await until(() => server().buffers["alice"]?.messages[0]?.delivery === undefined);
-  await Bun.sleep(50);
+  await irc.synced();
   expect(texts("alice")).toEqual(["ping"]);
   expect(texts(STATUS_BUFFER)).not.toContain("ping");
   expect(m.getSnapshot().active?.buffer).toBe("alice");
@@ -278,7 +278,7 @@ test("the topic on join shows without who set it", async () => {
   irc.setTopic("#rust", "Rust talk", "alice");
   m.handleInput("/join #rust");
   await until(() => texts("#rust").includes("Topic: Rust talk"));
-  await Bun.sleep(100);
+  await irc.synced();
   expect(texts("#rust").some((t) => t.startsWith("Set by"))).toBe(false);
 });
 
@@ -378,7 +378,7 @@ test("a rejected SASL login is one message that says what to do", async () => {
   irc.rejectSasl = true;
   await connect({ password: "wrong" });
   await until(() => server().status === "error");
-  await Bun.sleep(100);
+  await Bun.sleep(600);
   const errors = server().buffers["*status"]!.messages.filter((x) => x.kind === "error");
   expect(errors.map((x) => x.text)).toEqual([
     "Login failed: the server rejected the account name or password.\nhonk stopped reconnecting.\nCheck the account and password in your config, then start honk again.",
@@ -506,7 +506,7 @@ test.each([true, false])(
     // You switch away before the FAIL arrives.
     m.setActive("alpha", "#honk");
     await until(() => texts("#other").some((t) => t.startsWith("Could not load history")));
-    await Bun.sleep(100);
+    await irc.synced();
     expect(allTexts().filter((t) => t.startsWith("Could not load history"))).toHaveLength(1);
   },
 );
@@ -528,7 +528,7 @@ test.each([true, false])(
     m.setActive("alpha", "#honk");
     irc.releaseHistory();
     await until(() => allTexts().some((t) => t.startsWith("Could not load history")));
-    await Bun.sleep(100);
+    await irc.synced();
     expect(texts("#b").filter((t) => t.startsWith("Could not load history"))).toHaveLength(1);
     expect(texts("#honk").some((t) => t.startsWith("Could not load history"))).toBe(false);
   },
@@ -628,7 +628,7 @@ test("someone away with no away text is said once too", async () => {
     irc.sendRaw(":fake.irc 301 $NICK alice");
     await until(() => texts("alice").includes("alice is away."));
   }
-  await Bun.sleep(100);
+  await irc.synced();
   expect(texts("alice").filter((t) => t.startsWith("alice is away"))).toEqual(["alice is away."]);
 });
 
@@ -647,7 +647,7 @@ test.each([true, false])(
     await until(() => !server().buffers["#honk"]);
     m.handleInput("/join #honk");
     await until(() => irc.received.filter((l) => l.command === "CHATHISTORY").length >= 3);
-    await Bun.sleep(100);
+    await irc.synced();
     expect(texts("#honk").some((t) => t.includes("no older messages"))).toBe(false);
   },
 );
@@ -804,7 +804,7 @@ test("a click on a channel name joins it once, then only switches to it", async 
   m.setActive("alpha", "#honk");
   m.openChannel("alpha", "#RUST"); // channel names match without case
   expect(m.getSnapshot().active?.buffer).toBe("#rust");
-  await Bun.sleep(100);
+  await irc.synced();
   const joins = irc.received.filter((l) => l.command === "JOIN" && l.params[0] === "#rust");
   expect(joins.length).toBe(1);
 });

@@ -165,7 +165,7 @@ test("with countBotUnread: false, a read marker from another client does not cou
   // Another client read up to before these lines: honk counts again from the marker.
   irc.setReadMarker("#honk", before);
   irc.sendRaw(`:$NICK!g@h MARKREAD #honk timestamp=${new Date(before).toISOString()}`);
-  await Bun.sleep(100);
+  await irc.synced();
   expect(honk().unread).toBe(2);
 });
 

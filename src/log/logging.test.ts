@@ -73,6 +73,8 @@ async function connect(
     backfill?: boolean;
     /** Runs on the server before honk first connects, such as to give it History. */
     serverSetup?: (fake: FakeIrcd) => void;
+    /** How long you read a buffer before honk marks it read. See MARK_READ_DELAY_MS. */
+    markReadDelayMs?: number;
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
@@ -94,6 +96,7 @@ async function connect(
       log,
       protocol: opts.protocol,
       ...(opts.backfill && { backfillAfterMs: 0 }),
+      ...(opts.markReadDelayMs !== undefined && { markReadDelayMs: opts.markReadDelayMs }),
     });
     m = manager;
     manager.addServer({
@@ -269,7 +272,7 @@ test("your /notice enters the Log once as a notice, with or without echo-message
     manager.handleInput("/notice #honk to the channel");
     manager.handleInput("/notice alice to alice");
     await until(() => rows().filter((r) => r.text.startsWith("to ")).length === 2);
-    await Bun.sleep(50);
+    await fake.synced();
     expect(rows().filter((r) => r.text.startsWith("to ")).map((r) => [r.buffer, r.kind, r.nick, r.self])).toEqual([
       ["#honk", "notice", "goose", 1],
       ["alice", "notice", "goose", 1],
@@ -948,7 +951,7 @@ test("a line from a server clock far ahead shows once after a restart, and the L
   await start();
   const asked = () => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "#honk");
   await until(asked, HISTORY_WAIT_MS);
-  await Bun.sleep(300);
+  await fake.synced();
   const onScreen = shown(m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages);
   expect(onScreen.filter((t) => t === "from 2099")).toHaveLength(1);
   expect(texts().filter((t) => t === "from 2099")).toHaveLength(1);
@@ -973,7 +976,8 @@ test("load older does not show a line from a server clock far ahead a second tim
 });
 
 test("a live line from a server clock far ahead shows at the time it came, and moves no marker (#230)", async () => {
-  const { fake, manager, server, rows } = await connect();
+  const { fake, manager, server, rows } = await connect({ markReadDelayMs: 100 });
+  fake.say("alice", "#honk", "on time");
   fake.now = () => YEAR_2099;
   const before = Date.now();
   fake.say("alice", "#honk", "from 2099");
@@ -984,12 +988,15 @@ test("a live line from a server clock far ahead shows at the time it came, and m
   expect(line.timestamp).toBeGreaterThanOrEqual(before);
   expect(line.timestamp).toBeLessThan(YEAR_2099);
   expect(line.serverTime).toBe(YEAR_2099);
-  // Reading #honk sends no marker in 2099 (#142).
+  // Reading #honk marks it read up to "on time", the newest line with a time it can trust, not in 2099 (#142).
+  manager.setFocused(true);
   manager.setActive("net", "#honk");
+  await Bun.sleep(300);
   manager.setActive("net", "*status");
-  await Bun.sleep(100);
-  const marks = fake.received.filter((l) => l.command === "MARKREAD" && l.params[1]?.startsWith("timestamp=2099"));
-  expect(marks).toEqual([]);
+  await fake.synced();
+  const marks = fake.received.filter((l) => l.command === "MARKREAD").map((l) => l.params[1]);
+  const onTime = server().buffers["#honk"]!.messages.find((x) => x.text === "on time")!;
+  expect(marks).toEqual([`timestamp=${new Date(onTime.timestamp).toISOString()}`]);
   expect(rows().filter((r) => r.text === "from 2099")).toHaveLength(1);
 });
 
@@ -1095,7 +1102,7 @@ async function replayHistory(fake: FakeIrcd, manager: IrcManager, start: number,
   await whileAway(manager, () => {});
   const asked = () => fake.received.filter((l) => l.command === "CHATHISTORY" && l.params[1] === "#honk");
   await until(() => asked().length === requests, HISTORY_WAIT_MS);
-  await Bun.sleep(100);
+  await fake.synced();
 }
 
 /** Disconnects, lets `away` happen on the server, and connects again. */
