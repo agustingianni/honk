@@ -808,6 +808,62 @@ ssh-agent):
 - **H3. The honk key is a file.** Anyone who can read it can pass as you to people
   who trust it. The Keychain is still an open item.
 
+### Are the algorithms right? (review of 2026-12-06)
+
+Every primitive comes from Bun's own WebCrypto. Bun's WebCrypto is WebKit's code
+on top of BoringSSL, which Bun ships
+([source](https://github.com/oven-sh/bun/tree/main/src/jsc/bindings/webcrypto)).
+X25519, Ed25519 and AES-GCM in BoringSSL are constant time. Times measured in Bun
+1.4.5: X25519 deriveBits 42.5 us, AES-256-GCM on 300 bytes 9.2 us.
+
+| Choice | Verdict | Why |
+|---|---|---|
+| Commit = SHA-256(label \| A), no extra nonce | Keep | A has about 252 bits of entropy, and ZRTP does the same ([RFC 6189](https://www.rfc-editor.org/rfc/rfc6189#section-4.4.1.1)). Optional: add sid, so an old commit fails at once |
+| X25519, plus the honk key in X3DH style | Keep | The same terms as X3DH DH1 and DH2, or Noise "es" and "se". Bun already rejects an all-zero result. Our own check stays as a second guard |
+| Transcripts t and t2 | Keep | Every field has a fixed length, so the bytes cannot be read two ways |
+| HKDF with salt = transcript | **Change** | [RFC 5869 section 3.4](https://www.rfc-editor.org/rfc/rfc5869#section-3.4): an attacker must not choose the salt, and a man in the middle chooses B. Use a fixed salt and put t in `info`. Also use one version in all labels (today "v1" and "v2" are mixed) |
+| AES-256-GCM, nonce = 4 zero bytes \| 64-bit counter, one key per direction | Keep | The "deterministic construction" of NIST SP 800-38D section 8.2.1, byte for byte Noise's nonce. Key commitment ("invisible salamanders") does not matter with one shared key per direction |
+| ChaCha20-Poly1305 instead | No gain | Bun has it (WebCrypto only, about the same speed), but AES-GCM is already constant time in BoringSSL. XChaCha20 is not in Bun |
+| HMAC-SHA256 confirm over the role and both nicks | Keep | Bun compares in constant time |
+| Codes: 64 bits mod 10^6 | Keep | Bias about 5e-14. Reading 128 bits would match NIST's rule exactly |
+| sshsig: Ed25519, RSA PKCS#1 v1.5 (SHA-256/512, 2048 bits or more), ECDSA | Keep, plus one fix | Matches PROTOCOL.sshsig and [RFC 8332](https://www.rfc-editor.org/rfc/rfc8332). Fix below |
+
+**Problems found:**
+
+- **A1. Bun bug: a forged Ed25519 signature verifies.** With the identity point as
+  the public key (`01 00 ... 00`) and the signature `R = identity, S = 0`, Bun
+  1.4.5 returns true for any message. We reproduced it. The Bun issue
+  [#46252](https://github.com/oven-sh/bun/issues/46252) is closed, but the bug is
+  still there. The harm is small, because only the account owner can list a key
+  on GitHub. Fix: reject small-order Ed25519 public keys before verifying.
+- **A2. The HKDF salt** (see the table above).
+- **A3. `loadHonkKey` replaces the key on any error.** A permission error, or a
+  damaged file, makes honk write a new honk key without a word, so you lose
+  your identity. Fix: make a new key only when the file does not exist, write it
+  atomically (a temp file, then rename), and stop with an error otherwise.
+- **A4. Random values repeat in VMs restored from one snapshot**
+  ([Bun #47213](https://github.com/oven-sh/bun/issues/47213)). This matters for a
+  hosted honk on a cloned VPS: one-time keys could repeat.
+
+**Use Noise instead?** No, but describe our protocol in Noise terms. It is close to
+Noise XX. In plain XX, though, the responder sends its one-time key after seeing
+the initiator's, so a man in the middle could try about 2^20 keys until a 6-digit
+code matches. The commitment is what makes a short code safe, and plain Noise has
+none ([Noise spec](https://noiseprotocol.org/noise.html)). X3DH and PQXDH assume a
+server that stores prekeys, which IRC does not need. libsodium would be a new
+dependency, and it adds nothing we need.
+
+**Post-quantum: later.** Bun's WebCrypto has ML-KEM-768 (we checked), at 7.5 us
+per encapsulation. But a public key is 1184 bytes and a ciphertext 1088 bytes:
+about 4 IRC lines each, so the handshake grows from 4 lines to about 12. If added:
+commit to H(A | ek), derive the codes from A, B and ek only (never from the
+ciphertext), and mix the ML-KEM secret into the chat keys, as X-Wing does. It only
+protects against "record now, decrypt later".
+
+**Worth considering:** a symmetric ratchet inside a chat (`k_next = HKDF(k,
+"next")` after each line, then forget the old key) for forward secrecy within a
+chat (finding 20), and padding lines to a few sizes so the length does not show.
+
 ### Log in with Google or Microsoft: only for organizations
 
 "Log in with" uses OpenID Connect (OIDC). The provider signs an ID token that names
