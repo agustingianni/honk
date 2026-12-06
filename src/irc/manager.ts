@@ -1543,37 +1543,40 @@ export class IrcManager {
    * the passwords they gave, so a YubiKey needs no touch while you are away (#429).
    */
   async connectServer(serverId: string, { readPasswords = true } = {}): Promise<void> {
-    const server = this.servers.get(serverId);
-    if (!server || !server.config.host) return;
+    const h = this.handles.get(serverId);
+    if (!h || !h.state.config.host) return;
+    const server = h.state;
 
-    const ctrl = this.getControl(serverId);
+    const ctrl = h.control;
     ctrl.manualDisconnect = false;
     ctrl.fatalError = false;
     ctrl.stayOff = false;
-    this.noteConnectionLost(serverId, ctrl);
+    this.noteConnectionLost(h);
     ctrl.registered = false;
     stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
 
-    let conn = this.conns.get(serverId);
+    let conn = h.conn;
     // A Session keeps its login. A /connect with another nick needs a new one. Else the
     // Session stays, with the channels to rejoin and their keys.
     if (conn && (needsReconnect(conn.config, server.config) || this.proxyMoved(serverId, server.config))) {
-      this.closeConnection(serverId, "Reconnecting");
+      this.closeConnection(h, "Reconnecting");
       conn = undefined;
     }
     if (conn) conn.config = server.config;
     if (conn && readPasswords) conn.session.readPasswordsAgain();
-    conn ??= this.openConnection(serverId, server);
+    conn ??= this.openConnection(h);
     conn.users.clear();
     // "Connecting to ..." comes with the Session's "connecting" state.
     conn.session.connect();
   }
 
   /** A new Session for the server's config, with honk's listener on it. */
-  private openConnection(serverId: string, server: ServerState): Connection {
+  private openConnection(h: ServerHandle): Connection {
+    const serverId = h.state.id;
+    const server = h.state;
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
     const proxy = cfg.proxy ?? this.inEffect.proxy;
@@ -1591,8 +1594,8 @@ export class IrcManager {
       port,
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
-      away: () => this.servers.get(serverId)?.away || undefined,
-      altNicks: () => this.servers.get(serverId)?.config.altNicks,
+      away: () => h.state.away || undefined,
+      altNicks: () => h.state.config.altNicks,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       onReadBurst: (reading) => this.renders.burst(reading),
@@ -1607,7 +1610,7 @@ export class IrcManager {
       fold: (nick) => this.key(serverId, nick),
       shared: (nick) => users.channelsOf(nick).length > 0,
       openDms: () => this.openDmNicks(serverId),
-      regainWanted: () => this.servers.get(serverId)?.config.regainNick !== false,
+      regainWanted: () => h.state.config.regainNick !== false,
       showPresence: (change) => this.showPresence(serverId, change),
     });
     const conn: Connection = {
@@ -1624,7 +1627,7 @@ export class IrcManager {
       unsubscribe: session.subscribe((ev) => {
         this.inEvent++;
         try {
-          this.onEvent(serverId, conn, ev);
+          this.onEvent(h, conn, ev);
         } finally {
           this.inEvent--;
         }
@@ -1635,10 +1638,11 @@ export class IrcManager {
   }
 
   /** Stops and forgets the server's Session. Its events stop at once. */
-  private closeConnection(serverId: string, reason: string): void {
-    const conn = this.conns.get(serverId);
+  private closeConnection(h: ServerHandle, reason: string): void {
+    const serverId = h.state.id;
+    const conn = h.conn;
     if (!conn) return;
-    this.handle(serverId).conn = undefined;
+    h.conn = undefined;
     conn.unsubscribe();
     conn.session.stop(reason);
     // Its lists leave the screen now: the next Session starts with none.
@@ -1656,10 +1660,11 @@ export class IrcManager {
   }
 
   disconnectServer(serverId: string, reason = "Leaving"): void {
-    const ctrl = this.getControl(serverId);
+    const h = this.handle(serverId);
+    const ctrl = h.control;
     const wasTrying = this.isTrying(serverId);
     ctrl.manualDisconnect = true;
-    this.noteConnectionLost(serverId, ctrl);
+    this.noteConnectionLost(h);
     ctrl.registered = false;
     stopOnConnect(ctrl);
     ctrl.linkUp = false;
@@ -1667,22 +1672,20 @@ export class IrcManager {
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
 
-    const conn = this.conns.get(serverId);
+    const conn = h.conn;
     // Sends QUIT when registered. The Session stays, with the channels to rejoin and
     // their keys, for the next /connect.
     conn?.session.stop(reason);
     conn?.users.clear();
-    const server = this.servers.get(serverId);
-    if (server) {
-      server.status = "disconnected";
-      server.reconnectInfo = undefined;
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("system", "Disconnected."),
-      );
-      if (wasTrying) this.emptyUserLists(serverId);
-    }
+    const server = h.state;
+    server.status = "disconnected";
+    server.reconnectInfo = undefined;
+    this.pushMessage(
+      serverId,
+      STATUS_BUFFER,
+      makeMessage("system", "Disconnected."),
+    );
+    if (wasTrying) this.emptyUserLists(serverId);
   }
 
   disconnectAll(): void {
@@ -1703,7 +1706,8 @@ export class IrcManager {
    * changes. A bug in honk's handling of one is shown in *status (see reportBug), and
    * the next event goes on.
    */
-  private onEvent(serverId: string, conn: Connection, ev: ProtocolEvent): void {
+  private onEvent(h: ServerHandle, conn: Connection, ev: ProtocolEvent): void {
+    const serverId = h.state.id;
     try {
       switch (ev.kind) {
         case "message":
@@ -1711,13 +1715,13 @@ export class IrcManager {
         case "batch-end":
           return this.onBatchEnd(serverId, conn, ev.batch);
         case "state":
-          return this.onState(serverId, conn, ev.state);
+          return this.onState(h, conn, ev.state);
         case "registered":
-          return this.onRegistered(serverId, ev.nick);
+          return this.onRegistered(h, ev.nick);
         case "motd-end":
-          return this.onMotdEnd(serverId, conn.session);
+          return this.onMotdEnd(h, conn.session);
         case "ready":
-          return this.onReady(serverId, conn, ev.restored);
+          return this.onReady(h, conn, ev.restored);
         case "nick-retry":
           return this.onNickRetry(serverId, conn, ev.tried, ev.next, ev.numeric);
         case "identify-skipped":
@@ -1761,10 +1765,10 @@ export class IrcManager {
     this.emit();
   }
 
-  private onState(serverId: string, conn: Connection, st: SessionState): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.getControl(serverId);
-    if (!server) return;
+  private onState(h: ServerHandle, conn: Connection, st: SessionState): void {
+    const serverId = h.state.id;
+    const server = h.state;
+    const ctrl = h.control;
     // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
     if (st.kind !== "registered") conn.nickWatch.stop();
     // Your user modes are gone on any new login, also a second 001 on the same link
@@ -1814,11 +1818,11 @@ export class IrcManager {
         return;
       case "waiting":
         this.channelLists.disconnected(serverId);
-        return this.onAttemptEnded(serverId, conn, st);
+        return this.onAttemptEnded(h, conn, st);
       case "stopped":
         this.channelLists.disconnected(serverId);
         // After /disconnect, disconnectServer has said it.
-        if (!ctrl.manualDisconnect) this.onAttemptEnded(serverId, conn, st);
+        if (!ctrl.manualDisconnect) this.onAttemptEnded(h, conn, st);
         return;
       case "idle":
       case "registered":
@@ -1832,13 +1836,13 @@ export class IrcManager {
    * with `fatal`: a retry would get the same answer, so honk stops until /connect.
    */
   private onAttemptEnded(
-    serverId: string,
+    h: ServerHandle,
     conn: Connection,
     st: Extract<SessionState, { kind: "waiting" | "stopped" }>,
   ): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.getControl(serverId);
-    if (!server) return;
+    const serverId = h.state.id;
+    const server = h.state;
+    const ctrl = h.control;
     const wasUp = ctrl.linkUp;
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
@@ -1851,7 +1855,7 @@ export class IrcManager {
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
 
-    this.noteConnectionLost(serverId, ctrl);
+    this.noteConnectionLost(h);
     ctrl.registered = false;
     stopOnConnect(ctrl);
     this.forgetPendingRequests(serverId);
@@ -1888,10 +1892,10 @@ export class IrcManager {
   }
 
   /** 001: logged in. A second one on the same link means a Bouncer's network came back (ZNC). */
-  private onRegistered(serverId: string, nick: string): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
-    const ctrl = this.getControl(serverId);
+  private onRegistered(h: ServerHandle, nick: string): void {
+    const serverId = h.state.id;
+    const server = h.state;
+    const ctrl = h.control;
     ctrl.registered = true;
     const afterLogin = ctrl.afterLogin;
     ctrl.afterLogin = undefined;
@@ -1913,7 +1917,7 @@ export class IrcManager {
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
-    const conn = this.conns.get(serverId);
+    const conn = h.conn;
     const session = conn?.session;
     this.noteBouncer(server, session);
     // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
@@ -1944,11 +1948,12 @@ export class IrcManager {
    * casemapping, and settleCasemapping would forget what these lines wait for, such as
    * the Echo of a /msg. A line that fails says so in *status, and the next one still runs.
    */
-  private onMotdEnd(serverId: string, session: Session): void {
+  private onMotdEnd(h: ServerHandle, session: Session): void {
+    const serverId = h.state.id;
     this.settleCasemapping(serverId);
     // A second 001 on the same link starts the list over.
-    stopOnConnect(this.getControl(serverId));
-    this.runOnConnect(serverId, session, this.servers.get(serverId)?.config.onConnect ?? []);
+    stopOnConnect(h.control);
+    this.runOnConnect(h, session, h.state.config.onConnect ?? []);
   }
 
   /**
@@ -1960,12 +1965,13 @@ export class IrcManager {
    *   ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
    *   -> PRIVMSG BotServ, 3 s, PRIVMSG bot, then the JOINs
    */
-  private runOnConnect(serverId: string, session: Session, lines: readonly string[], release?: () => void): void {
-    const ctrl = this.getControl(serverId);
+  private runOnConnect(h: ServerHandle, session: Session, lines: readonly string[], release?: () => void): void {
+    const serverId = h.state.id;
+    const ctrl = h.control;
     for (const [i, line] of lines.entries()) {
       const ms = onConnectDelay(line);
       if (ms === undefined) {
-        const nick = this.servers.get(serverId)?.nick ?? "";
+        const nick = h.state.nick;
         this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_BUFFER }, true);
         continue;
       }
@@ -1974,7 +1980,7 @@ export class IrcManager {
       const held = release ?? session.holdRejoin();
       ctrl.onConnectTimer = setTimeout(() => {
         ctrl.onConnectTimer = undefined;
-        this.runOnConnect(serverId, session, lines.slice(i + 1), held);
+        this.runOnConnect(h, session, lines.slice(i + 1), held);
       }, ms);
       return;
     }
@@ -1986,8 +1992,9 @@ export class IrcManager {
    * channels: time to join. A server has sent all its 005 lines by now, so the
    * casemapping is final, and the Log knows the Network (and its Sync marker).
    */
-  private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
-    this.getControl(serverId).ready = true;
+  private onReady(h: ServerHandle, conn: Connection, restored: readonly string[]): void {
+    const serverId = h.state.id;
+    h.control.ready = true;
     this.settleCasemapping(serverId);
     this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
@@ -1999,8 +2006,8 @@ export class IrcManager {
       );
     }
     this.hintSasl(serverId, conn);
-    this.autojoin(serverId, conn, restored);
-    this.getControl(serverId).missedDms.askTargets(conn.session);
+    this.autojoin(h, conn, restored);
+    h.control.missedDms.askTargets(conn.session);
     this.restoreAway(serverId, conn.session);
     conn.nickWatch.start();
   }
@@ -2073,9 +2080,9 @@ export class IrcManager {
    * keys, so honk sends only what is missing: a config channel that failed to join, for
    * example. Through a Bouncer that restored channels, the Bouncer owns the list (#52).
    */
-  private autojoin(serverId: string, conn: Connection, restored: readonly string[]): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
+  private autojoin(h: ServerHandle, conn: Connection, restored: readonly string[]): void {
+    const serverId = h.state.id;
+    const server = h.state;
     const session = conn.session;
     const first = !conn.joined;
     conn.joined = true;
@@ -2084,7 +2091,7 @@ export class IrcManager {
       [...session.channels, ...session.rejoining].map((c) => this.key(serverId, c.name)),
     );
     const want: { name: string; key?: string }[] = [];
-    const joinKeys = this.getControl(serverId).joinKeys;
+    const joinKeys = h.control.joinKeys;
     for (const name of this.wantedChannels(serverId, server, first)) {
       const key = this.key(serverId, name);
       // A channel you were kicked from waits for your /join.
@@ -3457,7 +3464,7 @@ export class IrcManager {
     this.accountRegistrations.forget(serverId);
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
-    this.closeConnection(serverId, "Leaving"); // QUIT, when connected
+    this.closeConnection(this.handle(serverId), "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
     this.removeServer(serverId);
     if (this.serverOrder.length === 0) this.chosenNick = server.nick;
@@ -3893,10 +3900,12 @@ export class IrcManager {
    * offline time, which the chat pane shows as a marker in each channel and DM (#248),
    * and what it may miss (see missed.ts).
    */
-  private noteConnectionLost(serverId: string, ctrl: ServerControl): void {
+  private noteConnectionLost(h: ServerHandle): void {
+    const serverId = h.state.id;
+    const ctrl = h.control;
     this.logRecorder?.connectionLost(serverId);
-    const server = this.servers.get(serverId);
-    if (!server || !ctrl.registered) return;
+    const server = h.state;
+    if (!ctrl.registered) return;
     startOffline(server);
     if (ctrl.lastHeardAt === undefined) return;
     ctrl.missed = {
@@ -4225,7 +4234,7 @@ export class IrcManager {
       }
       done.updated.push(server.name);
       // A channel new in the file is joined now, not at the next login.
-      if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
+      if (conn?.joined && this.liveSession(entry.id)) this.autojoin(this.handle(entry.id), conn, []);
     }
     // A new top-level proxy moves each server that uses it, also one the file does not
     // have (added with /connect).
