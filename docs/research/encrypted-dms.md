@@ -873,7 +873,7 @@ as [ADR 0010](../adr/0010-encrypted-dms-keys-on-devices.md) (proposed). In short
 - The Core operator must not be able to read encrypted DMs. Keys live only on
   installed devices (the TUI, later phone apps), never in a Core, and never in the
   web UI.
-- Each device has its own keys, at most 5 per person, listed in a signed device
+- Each device has its own keys, at most 3 per person for now, listed in a signed device
   list with a version number that expires after 6 months unless a device renews
   it. Any linked device may link a new one; removing one needs another device.
 - Trust is per person: one code or GitHub vouch covers the whole device list.
@@ -883,9 +883,59 @@ as [ADR 0010](../adr/0010-encrypted-dms-keys-on-devices.md) (proposed). In short
   Decrypted DMs stay in the device's own Log.
 - No offline start, no history on new devices, no recovery code, no master key,
   in the first version.
+- After the crypto news of late 2026 (below): the handshake is hybrid, X25519
+  plus ML-KEM-768, from version 1. Authentication stays classical (Ed25519 device
+  lists) and moves to post-quantum later in one step. A compared code does not
+  depend on the curves; `"requireCode": true` turns off every path with no code.
+  Vouches refuse ECDSA P-256 keys.
 
 The sections below are the research that led there. Where they differ from the
 ADR, the ADR wins.
+
+### Crypto news of late 2026 (checked 2026-12-06)
+
+Checked against primary sources where they could be read:
+
+- **NIST IR 8547 is final (2026-10-27).** Its Table 2 lists ECDSA, EdDSA and RSA
+  signatures, and its Table 4 elliptic-curve and finite-field Diffie-Hellman and
+  RSA key establishment, all as "Deprecated after 2030, Disallowed after 2035".
+  The reason is quantum computers. "Deprecated" means still allowed, with risk
+  the owner accepts. Hybrid schemes are allowed and expected to be temporary.
+  [CSRC page](https://csrc.nist.gov/pubs/ir/8547/final),
+  [news release](https://www.nist.gov/news-events/news/2026/10/nist-report-provides-guidelines-transition-post-quantum-cryptography).
+- **Joint statement of ONCD, NSA and CISA, 2026-12-02**
+  ([PDF](https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf)):
+  frontier "Super Intelligence" models "have demonstrated the capability to solve
+  some of the most complex and previously unsolved problems in the field of
+  mathematics", and "American SI companies have disclosed discoveries that impact
+  the security of some cryptography currently in use". It names no algorithm, and
+  says the advances "do not present an immediate and widespread threat".
+- **Chrome stops trusting ECDSA P-256 certificate authorities on 2027-03-15**
+  ([Chrome security blog, 2026-12-03](https://blog.google/security/keeping-https-connections-safe-in-chrome/)),
+  and recommends hybrid X25519MLKEM768 for websites. Distrusting P-256 this early
+  suggests a worry about P-256 itself; Google's stated reason was not checked.
+- **US federal deadlines**
+  ([Executive Order 14412](https://www.whitehouse.gov/presidential-actions/2026/06/securing-the-nation-against-advanced-cryptographic-attacks/),
+  [OMB M-26-15](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf)):
+  the most sensitive federal systems move to post-quantum key establishment by
+  2030-12-31 and to post-quantum signatures by 2031-12-31.
+- **OpenSSH 10.6 (2026-10-06)** turned on the hybrid signature `ssh-mldsa44-ed25519`
+  ([release notes](https://www.openssh.org/releasenotes.html)). It deprecated no
+  `ssh-ed25519` or RSA keys. Its hybrid key exchange `mlkem768x25519-sha256` has
+  been the default since 10.0.
+- **GitHub**: nothing found about post-quantum SSH keys in the changelog entries
+  read.
+- **Only in blogs**: that NSA put X25519 on a "replace" list, and that "256-bit
+  curves are likely broken". The statements above name no algorithm.
+  [Symbolic Software](https://symbolic.software/blog/2026-12-02-post-quantum-transition/)
+  says there is "no public evidence that anyone can practically break P-256,
+  X25519 or Ed25519 today".
+- **Bun 1.4.5** (tested): ML-KEM-768 and 1024, and ML-DSA-44, 65 and 87, all in
+  WebCrypto. SLH-DSA is not there.
+
+What changed in ADR 0010 because of it: the hybrid handshake now, `requireCode`,
+no ECDSA P-256 vouch keys, and a device cap of 3. X25519 and Ed25519 stay: no
+source says they are broken, and a hybrid stays safe if either half holds.
 
 ### Where the keys live after the split (ADR 0008)
 

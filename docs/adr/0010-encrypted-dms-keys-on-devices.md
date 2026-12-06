@@ -1,6 +1,6 @@
 # Encrypted DMs keep their keys on installed devices, never in a Core
 
-Status: proposed (grilled 2026-12-06). Research and the prototype:
+Status: proposed (grilled 2026-12-06, updated the same day for the post-quantum news). Research and the prototype:
 `docs/research/encrypted-dms.md`, branch `prototype/e2e-dm`.
 
 honk encrypts DMs between honk users end to end. A Core may be run by someone
@@ -32,8 +32,10 @@ is not one: the web UI never holds encryption keys.
   signing key used only to sign device lists, never messages, so chats stay
   deniable. Signatures are checked strictly: small-order keys are refused, and a
   signature has one valid byte form.
-- A person has at most 5 devices. The sender runs one chat per device of the
-  receiver and sends each line once per device.
+- A person has at most 3 devices for now (desk, laptop, phone). The sender runs
+  one chat per device of the receiver and sends each line once per device. The cap
+  may rise after the flood-limit research; lowering a cap later would remove
+  someone's device, so it starts low.
 - The **device list** is one signed list with a version number and an end date:
 
   ```
@@ -93,8 +95,13 @@ attached, and a request waits in the mailbox until then.
 
 ## Chats
 
-- The handshake stays the prototype's: commit, then reveal, two codes, the honk
-  keys in X3DH style, the confirm line with both nicks. Wire version 2 adds the
+- The handshake stays the prototype's (commit, then reveal, two codes, the honk
+  keys in X3DH style, the confirm line with both nicks), but its secrecy is hybrid
+  from version 1: X25519 plus ML-KEM-768. The side that starts sends a one-time
+  ML-KEM key with its one-time X25519 key, and the commitment covers both. The
+  other side answers with an ML-KEM ciphertext. The chat keys come from both
+  secrets together, as X-Wing combines them, so a chat stays secret if either half
+  holds. This costs about 8 more IRC lines per handshake. Wire version 2 adds the
   device id:
 
   ```
@@ -111,9 +118,42 @@ attached, and a request waits in the mailbox until then.
   does not get older history.
 - "nochat" stays as a repair tool for lost chat state. Only a device that had the
   chat answers with it.
-- Lines are paced, because one message to someone with 5 devices is 5 IRC lines.
-  The 5-device cap is final only after flood limits on real networks are
-  researched.
+- Lines are paced, because one message to someone with 3 devices is 3 IRC lines,
+  and starting chats with all of them is about 36. The cap is final only after
+  flood limits on real networks are researched.
+
+## Post-quantum, and what depends on the curves
+
+Secrecy and authentication are treated differently, as in Signal's PQXDH and
+Apple's PQ3:
+
+- **Secrecy is hybrid now** (above), against "record now, decrypt later".
+- **Authentication stays classical for now**: device lists are signed with
+  Ed25519 only, and the honk key proves itself with X25519. An attack on
+  authentication must happen live, a checked signature cannot be forged later,
+  and a hybrid Ed25519 plus ML-DSA-44 signature would make a 3-device list about
+  6 KB (about 18 IRC lines per friend per change) while the honk key proof would
+  still be classical. Authentication moves to post-quantum later in one step: the
+  device list, the honk key proof and the vouch together.
+- **A compared code does not depend on the curves.** With the commitment, a man in
+  the middle gets two different transcripts and two different codes, whatever
+  math he can do. Only the paths with no code depend on curve hardness: a trusted
+  honk key, the GitHub vouch, and the device list.
+- **`"e2e": { "requireCode": true }`** turns every path with no code off, so each
+  new chat needs a code. Anyone can set it at once; a signed release flips the
+  default if the curves turn out to be weak. There is no remote switch: whoever
+  ran it could turn trust off for everyone, or quietly leave it on.
+- **Vouch keys:** `ssh-ed25519`, RSA (2048 bits or more), and ECDSA P-384 and
+  P-521 are accepted. ECDSA P-256 is refused (Chrome stops trusting P-256
+  certificate authorities on 2027-03-15). OpenSSH's hybrid `ssh-mldsa44-ed25519`
+  is added once GitHub lists such keys; Bun 1.4.5 already has ML-DSA-44.
+
+Why now: NIST IR 8547 (final, 2026-10-27) deprecates ECDSA, EdDSA, RSA and
+elliptic-curve Diffie-Hellman after 2030 and disallows them after 2035, and a
+joint ONCD, NSA and CISA statement of 2026-12-02 says AI companies "have disclosed
+discoveries that impact the security of some cryptography currently in use",
+without naming it. No primary source says X25519 or Ed25519 is broken. Details
+and sources: `docs/research/encrypted-dms.md`, "Crypto news of late 2026".
 
 ## Releases
 
@@ -138,6 +178,12 @@ Encryption cannot protect you from the program doing the encrypting, so:
   with 5 devices a whole signed list is simpler and cannot fork.
 - **A person-level master key** (Matrix cross-signing). One more secret, kept on
   a server you do not trust.
+- **Post-quantum signatures now** (Ed25519 plus ML-DSA-44 on device lists). Large
+  lists over IRC, and little gain while the rest of authentication is classical.
+- **ML-KEM-1024.** About 2 more IRC lines per handshake, for a margin Chrome,
+  OpenSSH and Signal do not use.
+- **A remote "codes only" switch.** It would give its operator control over
+  everyone's trust.
 - **Prekeys** (X3DH) for an offline start. A second handshake type, and first
   contact could not use the short code. Possible later without changing the rest.
 - **History on new devices** through an encrypted backup (Matrix). Another stored
@@ -153,7 +199,7 @@ Encryption cannot protect you from the program doing the encrypting, so:
   device-list cache.
 - A web-only user, on honk.cloud or a self-hosted Core, has no encrypted DMs.
 - The Log gains a table for decrypted encrypted DMs, local to each device.
-- Open before building: flood limits on real networks (the device cap and
-  pacing), export rules for shipping crypto, the honk.cloud accounts ADR
+- Open before building: flood limits on real networks (the device cap, pacing,
+  and the longer hybrid handshake), export rules for shipping crypto, the honk.cloud accounts ADR
   (passkey signup, the "what we can see" notice, pairing from a web session),
   and where iOS and Android keep these keys.
