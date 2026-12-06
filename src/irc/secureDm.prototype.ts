@@ -11,13 +11,19 @@
  *   both screens:   "Compare this code with bob: 482 913", then each types /secure ok
  *   either way      +honk-e2e 1 m      <sid> <counter(8) | AES-GCM(kind | text)>
  *   either way      +honk-e2e 1 end    <sid>
+ *   either way      +honk-e2e 1 nochat <sid> <counter(8)>   "I cannot read your line from
+ *                   chat <sid>, from this counter on" (after a restart). The other side starts
+ *                   a new chat and sends those lines again. Counter all ones: "I am starting
+ *                   a new chat myself".
  *
- * Keys: s = X25519, t = SHA-256(label | sid | A | B), each key = HKDF-SHA256(s, salt t, info).
+ * Keys: s = X25519, t = SHA-256(label | sid | A | B), each key = HKDF-SHA256(s, fixed salt,
+ * info = label | t). The salt is fixed because RFC 5869 wants a salt the attacker does not
+ * choose, and a man in the middle picks part of t. Every label says "honk-e2e v1".
  * One key per direction, so a counter is a safe AES-GCM nonce. Keys stay in memory only.
  */
 
 import { githubListsKey, githubUserById, memoryTrust, type TrustStore, unpackVouch, verifySshsig, vouchMessage } from "./githubVerify.prototype.ts";
-import { checkConfirm, deriveStage2, type HonkKey, makeConfirm, memoryHonkKey, type Stage2 } from "./honkKey.prototype.ts";
+import { checkConfirm, deriveStage2, HKDF_SALT, type HonkKey, makeConfirm, memoryHonkKey, type Stage2 } from "./honkKey.prototype.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -32,10 +38,11 @@ export type Wire =
   | { op: "key"; sid: string; data: Bytes }
   | { op: "open"; sid: string; data: Bytes }
   | { op: "m"; sid: string; data: Bytes }
-  | { op: "end"; sid: string };
+  | { op: "end"; sid: string }
+  | { op: "nochat"; sid: string; data: Bytes };
 
 const SID_LEN = 12; // 9 random bytes in base64url
-const WIRE_RE = /^\+honk-e2e 1 (commit|key|open|m|end) ([A-Za-z0-9_-]{12})(?: ([A-Za-z0-9_-]{1,700}))?$/;
+const WIRE_RE = /^\+honk-e2e 1 (commit|key|open|m|end|nochat) ([A-Za-z0-9_-]{12})(?: ([A-Za-z0-9_-]{1,700}))?$/;
 
 export function isSecureLine(text: string): boolean {
   return text.startsWith(PREFIX);
@@ -62,7 +69,7 @@ export function parseWire(text: string): Wire | undefined {
   const rest = m[3];
   if (op === "end") return rest === undefined ? { op, sid } : undefined;
   if (rest === undefined) return undefined;
-  const data = unb64(rest, op === "m" ? undefined : 32);
+  const data = unb64(rest, op === "m" ? undefined : op === "nochat" ? 8 : 32);
   // A message is a counter (8), a kind byte, and the GCM tag (16) at least.
   if (!data || (op === "m" && data.length < 8 + 16 + 1)) return undefined;
   return { op, sid, data } as Wire;
@@ -130,8 +137,8 @@ export async function deriveKeys(sid: string, priv: CryptoKey, pubA: Bytes, pubB
   if (s.every((x) => x === 0)) throw new Error("bad peer key");
   const t = await sha256(enc.encode("honk-e2e v1 transcript\0"), enc.encode(sid), pubA, pubB);
   const ikm = await crypto.subtle.importKey("raw", s, "HKDF", false, ["deriveBits"]);
-  const bits = async (info: string, n: number) =>
-    new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: t, info: enc.encode(info) }, ikm, n));
+  const bits = async (label: string, n: number) =>
+    new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: HKDF_SALT, info: concat(enc.encode(`${label}\0`), t) }, ikm, n));
   const aes = async (info: string) =>
     crypto.subtle.importKey("raw", await bits(info, 256), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   const code = async (info: string) => {
@@ -139,7 +146,7 @@ export async function deriveKeys(sid: string, priv: CryptoKey, pubA: Bytes, pubB
     const digits = (new DataView(c.buffer).getBigUint64(0) % 1_000_000n).toString().padStart(6, "0");
     return `${digits.slice(0, 3)} ${digits.slice(3)}`;
   };
-  return { a2b: await aes("honk-e2e v1 a2b"), b2a: await aes("honk-e2e v1 b2a"), codeA: await code("honk-e2e v2 code a"), codeB: await code("honk-e2e v2 code b"), t };
+  return { a2b: await aes("honk-e2e v1 a2b"), b2a: await aes("honk-e2e v1 b2a"), codeA: await code("honk-e2e v1 code a"), codeB: await code("honk-e2e v1 code b"), t };
 }
 
 /**
@@ -254,6 +261,14 @@ interface Sess {
   peerEph?: Bytes;
   /** The honk-key step of this chat. */
   id?: IdState;
+  /** Restored after a restart: the peer may still have this chat. */
+  restored?: boolean;
+  /** Until then, a new chat from the peer is accepted without /secure (it replaces a lost one). */
+  rejoinUntil?: number;
+  /** The last lines you sent in this chat, to send again when the peer's honk lost them. */
+  sent?: { ctr: bigint; kind: "message" | "action"; text: string }[];
+  /** Lines to send again once this chat is encrypted. */
+  resend?: { kind: "message" | "action"; text: string }[];
 }
 
 interface IdState {
@@ -321,6 +336,14 @@ const MAX_HELD = 100;
 /** Sessions that other people started, per server, before more requests are dropped. */
 const MAX_UNASKED = 20;
 const OFFER_TTL_MS = 10 * 60_000;
+/** How long a restarted honk waits for the peer's new chat. */
+const REJOIN_MS = 2 * 60_000;
+/** A chat restarts itself at most this often, so two honks can't loop. */
+const RESTART_GAP_MS = 30_000;
+/** Lines kept per chat to send again after the peer lost them. */
+const MAX_SENT = 50;
+/** "nochat" with this counter: "I am starting a new chat myself". */
+const STARTING = 2n ** 64n - 1n;
 
 function newSid(): string {
   return b64(crypto.getRandomValues(new Uint8Array(9)));
@@ -346,6 +369,8 @@ export class SecureDms {
   lastError: unknown;
 
   private honkKey: Promise<HonkKey>;
+  /** When a chat with this peer last restarted itself, so two honks can't loop. */
+  private lastRejoin = new Map<string, number>();
   private trust: TrustStore;
 
   constructor(private readonly host: SecureHost) {
@@ -409,7 +434,7 @@ export class SecureDms {
   restore(entries: readonly SavedSession[]): void {
     for (const e of entries) {
       if (this.get(e.serverId, e.nick)) continue;
-      this.list(e.serverId).push(this.fresh(e.nick, "a", e.sid, "closed", { closedWhy: "This chat was encrypted before honk restarted, and its keys are gone." }));
+      this.list(e.serverId).push(this.fresh(e.nick, "a", e.sid, "closed", { restored: true, closedWhy: "This chat was encrypted before honk restarted, and its keys are gone." }));
     }
   }
 
@@ -514,7 +539,50 @@ export class SecureDms {
       return this.accept(serverId, peer, s);
     }
     if (s && s.state !== "closed") return note(this.describe(peer, s));
+    // The peer may still have the chat this honk lost: tell it a new one is coming, so it
+    // takes the new one without asking.
+    if (s?.restored) {
+      this.sendNochat(serverId, peer, s.sid, STARTING);
+      note(`Asked ${peer} for a new encrypted chat. If ${peer}'s honk still has the old one, it accepts by itself. If not, ${peer} accepts with /secure.`);
+      return this.start(serverId, peer, { resend: [] });
+    }
     this.start(serverId, peer);
+  }
+
+  private sendNochat(serverId: string, peer: string, sid: string, counter: bigint): void {
+    const data = new Uint8Array(8);
+    new DataView(data.buffer).setBigUint64(0, counter);
+    this.raw(serverId, peer, formatWire({ op: "nochat", sid, data }));
+  }
+
+  /**
+   * The peer says it cannot read chat `sid` from `counter` on: its honk restarted. Not
+   * authenticated, so it can only end the chat and start a new one, never send plain text.
+   */
+  private nochat(serverId: string, peer: string, s: Sess, counter: bigint): void {
+    const live = s.state === "identify" || s.state === "verify" || s.state === "secure";
+    if (!s.keys || !live || (counter !== STARTING && counter > s.sendCtr)) return;
+    const key = this.seenKey(serverId, peer);
+    const last = this.lastRejoin.get(key);
+    const resend = counter === STARTING ? [] : (s.sent ?? []).filter((x) => x.ctr >= counter).map(({ kind, text }) => ({ kind, text }));
+    if (last !== undefined && this.now() - last < RESTART_GAP_MS) {
+      return this.close(serverId, peer, s, `${peer}'s honk lost the encrypted chat again. Type /secure to start a new one.`, "error");
+    }
+    this.lastRejoin.set(key, this.now());
+    const lines = resend.length ? ` ${resend.length} line${resend.length === 1 ? "" : "s"} ${peer} could not read will be sent again once it is encrypted.` : "";
+    if (counter === STARTING) {
+      if (s.pendingOffer) {
+        const offer = s.pendingOffer;
+        const b = this.fresh(peer, "b", offer.sid, "offered", { peerCommit: offer.commit, queue: s.queue });
+        this.put(serverId, b);
+        this.host.note(serverId, peer, `${peer}'s honk restarted and lost the encrypted chat. Accepting its new one.`);
+        return this.accept(serverId, peer, b);
+      }
+      this.put(serverId, this.fresh(peer, "a", s.sid, "closed", { queue: s.queue, rejoinUntil: this.now() + REJOIN_MS, closedWhy: `${peer}'s honk restarted and lost the encrypted chat. It is starting a new one.` }));
+      return this.host.note(serverId, peer, `${peer}'s honk restarted and lost the encrypted chat. Waiting for its new one.`);
+    }
+    this.host.note(serverId, peer, `${peer}'s honk lost the encrypted chat (did ${peer} restart honk?). Starting a new one.${lines}`);
+    this.start(serverId, peer, { resend, queue: s.queue });
   }
 
   /** Ends the chat on the peer's side too: encrypted when there are keys, so it can't be forged. */
@@ -552,8 +620,8 @@ export class SecureDms {
     }
   }
 
-  private start(serverId: string, peer: string): void {
-    const s = this.fresh(peer, "a", newSid(), "sent-commit");
+  private start(serverId: string, peer: string, extra: Partial<Sess> = {}): void {
+    const s = this.fresh(peer, "a", newSid(), "sent-commit", extra);
     this.put(serverId, s);
     this.run(s, async () => {
       const kp = await newKeyPair();
@@ -562,7 +630,8 @@ export class SecureDms {
       s.kp = kp;
       s.ownCommit = commit;
       this.raw(serverId, peer, formatWire({ op: "commit", sid: s.sid, data: commit }));
-      this.host.note(serverId, peer, `Asked ${peer} for an encrypted chat. They accept with /secure.`);
+      // A chat that replaces a lost one is accepted without /secure.
+      if (!extra.resend) this.host.note(serverId, peer, `Asked ${peer} for an encrypted chat. They accept with /secure.`);
     });
   }
 
@@ -626,25 +695,43 @@ export class SecureDms {
           return note(`${from} asks for a new encrypted chat. This one goes on. Type /secure to replace it.`);
         default: {
           // offered, sent-key, deriving, closed: the new request replaces it. Plain text stays blocked.
-          const b = this.fresh(from, "b", w.sid, "offered", { peerCommit: w.data, queue: s.queue, unasked: s.unasked });
+          const b = this.fresh(from, "b", w.sid, "offered", { peerCommit: w.data, queue: s.queue, unasked: s.unasked, resend: s.resend });
           this.put(serverId, b);
+          if (s.state === "closed" && s.rejoinUntil !== undefined && this.now() <= s.rejoinUntil) {
+            note(`${from}'s honk started a new encrypted chat to replace the lost one.`);
+            return this.accept(serverId, from, b);
+          }
           return note(`${from} asks for an encrypted chat. Type /secure to accept, or /secure off to say no.`);
         }
       }
     }
 
-    if (!s || s.sid !== w.sid) {
-      if (w.op !== "m") return;
+    if (w.op === "nochat") {
+      if (s && s.sid === w.sid) this.nochat(serverId, from, s, new DataView(w.data.buffer).getBigUint64(0));
+      return;
+    }
+
+    // An encrypted line this honk cannot read: from a chat it lost (a restart) or never had.
+    // Once per chat, it asks the peer to start a new chat and send the lines again.
+    const restoredChat = s?.restored && s.state === "closed" && s.sid === w.sid;
+    if (w.op === "m" && (!s || s.sid !== w.sid || restoredChat)) {
       if (!s) {
         if (this.unaskedCount(serverId) >= MAX_UNASKED) return;
         const closed = this.fresh(from, "a", w.sid, "closed", { unasked: true, unknownSidNoted: w.sid, closedWhy: `${from} sent an encrypted line from a chat this honk does not have.` });
         this.put(serverId, closed);
+        this.sendNochat(serverId, from, w.sid, w.data.slice(0, 8).reduce((n, b) => (n << 8n) | BigInt(b), 0n));
         return note(this.describe(from, closed), "error");
       }
       if (s.unknownSidNoted === w.sid) return;
       s.unknownSidNoted = w.sid;
-      return note(`${from} sent an encrypted line from another chat, which this honk cannot read. If ${from} restarted honk, type /secure to start again.`, "error");
+      this.sendNochat(serverId, from, w.sid, w.data.slice(0, 8).reduce((n, b) => (n << 8n) | BigInt(b), 0n));
+      if (restoredChat) {
+        s.rejoinUntil = this.now() + REJOIN_MS;
+        return note(`${from} still has the encrypted chat this honk lost when it restarted. Asked ${from}'s honk to start a new one and send its lines again.`);
+      }
+      return note(`${from} sent an encrypted line from another chat, which this honk cannot read. Asked ${from}'s honk to start a new one.`, "error");
     }
+    if (!s || s.sid !== w.sid) return;
 
     switch (w.op) {
       case "key":
@@ -725,7 +812,13 @@ export class SecureDms {
     s.peerEph = peerEph;
     s.state = "identify";
     s.id = { parts: "" };
-    const me = await this.honkKey;
+    let me: HonkKey;
+    try {
+      me = await this.honkKey;
+    } catch (e) {
+      return this.close(serverId, peer, s, `Your honk key could not be loaded: ${(e as Error).message}`, "error");
+    }
+    if (!this.current(serverId, s) || s.state !== "identify") return;
     this.sendCtl(serverId, peer, s, `id ${b64(me.pub)}`);
   }
 
@@ -747,6 +840,9 @@ export class SecureDms {
     this.persist();
     this.host.note(serverId, peer, text);
     for (const h of s.held.splice(0)) this.host.showChat(serverId, peer, h.kind as "message" | "action", h.text, false);
+    const again = s.resend?.splice(0) ?? [];
+    for (const r of again) this.sendPieces(serverId, peer, s, r.kind, r.text, false);
+    if (again.length) this.host.note(serverId, peer, `Sent ${again.length} line${again.length === 1 ? "" : "s"} again that ${peer}'s honk lost.`);
   }
 
   private seenKey(serverId: string, peer: string): string {
@@ -948,13 +1044,21 @@ export class SecureDms {
       this.host.note(serverId, peer, "Not sent: /notice is not encrypted. Type /secure off first.", "error");
       return false;
     }
+    this.sendPieces(serverId, peer, s, kind, text, true);
+    return true;
+  }
+
+  /** `text` encrypted in lines that fit, shown as your own lines when `show`. */
+  private sendPieces(serverId: string, peer: string, s: Sess, kind: "message" | "action", text: string, show: boolean): void {
     const max = maxPlainBytes(this.host.room(serverId, peer));
     const pieces = text.split("\n").flatMap((l) => cutUtf8(l, max));
-    const keys = s.keys;
+    const keys = s.keys!;
     const dir = s.role === "a" ? "a2b" : "b2a";
     for (const piece of pieces) {
       const ctr = s.sendCtr++;
-      this.host.showChat(serverId, peer, kind, piece, true);
+      if (show) this.host.showChat(serverId, peer, kind, piece, true);
+      (s.sent ??= []).push({ ctr, kind, text: piece });
+      if (s.sent.length > MAX_SENT) s.sent.shift();
       this.run(s, async () => {
         const data = await seal(dir === "a2b" ? keys.a2b : keys.b2a, s.sid, dir, ctr, kind, piece);
         if (!this.raw(serverId, peer, formatWire({ op: "m", sid: s.sid, data }))) {
@@ -962,6 +1066,5 @@ export class SecureDms {
         }
       });
     }
-    return true;
   }
 }

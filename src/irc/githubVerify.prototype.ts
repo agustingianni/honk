@@ -112,6 +112,22 @@ const CURVES: Record<string, { named: string; hash: string; size: number }> = {
   nistp521: { named: "P-521", hash: "SHA-512", size: 66 },
 };
 
+const P25519 = 2n ** 255n - 19n;
+/** The y of an order-8 point; p - Y8 is the other one. */
+const Y8 = 0x7a03ac9277fdc74ec6cc392cfa53202a0f67100d760b3cba4fd84d3d706a17c7n;
+
+/**
+ * True for an Ed25519 key that is a small-order point (y is 1, p - 1, 0, Y8 or p - Y8) or
+ * not spelled canonically (y >= p). For those keys Bun 1.4.5 accepts a forged signature
+ * (R = the identity point, S = 0) over many messages.
+ */
+export function weakEd25519(key: Uint8Array): boolean {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? key[i]! & 0x7f : key[i]!);
+  if (y >= P25519) return true;
+  return y === 0n || y === 1n || y === P25519 - 1n || y === Y8 || y === P25519 - Y8;
+}
+
 /** True when `sig` (an SSH signature blob: format, bytes) is `key`'s signature of `data`. */
 async function verifyRaw(keyBlob: Bytes, sigBlob: Bytes, data: Bytes): Promise<boolean> {
   const k = new Reader(keyBlob);
@@ -121,7 +137,10 @@ async function verifyRaw(keyBlob: Bytes, sigBlob: Bytes, data: Bytes): Promise<b
   const sig = s.str();
   if (type === "ssh-ed25519") {
     if (format !== "ssh-ed25519") return false;
-    const pub = await crypto.subtle.importKey("raw", k.str(), { name: "Ed25519" }, false, ["verify"]);
+    const raw = k.str();
+    // Bun's Ed25519 accepts forged signatures for small-order keys, so those are refused here.
+    if (raw.length !== 32 || weakEd25519(raw)) return false;
+    const pub = await crypto.subtle.importKey("raw", raw, { name: "Ed25519" }, false, ["verify"]);
     return crypto.subtle.verify({ name: "Ed25519" }, pub, sig, data);
   }
   if (type === "ssh-rsa") {

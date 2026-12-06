@@ -801,12 +801,57 @@ ssh-agent):
   unknown chat with "I do not have that chat", so the sender can say "ben's honk
   lost the chat; your last 3 lines were not read". Since a new chat between trusted
   keys needs no code now, honk could also start the new chat by itself.
+  **Fixed** (see "Restarts, fixed" below).
 - **H2. A man in the middle who only swaps the one-time keys stops the chat before
   any code appears.** The honk-key lines cannot be decrypted, so both sides wait in
   "Checking who ben is..." and see "could not be read". That is safe, but honk
   should time out and say plainly that someone may be in the middle.
 - **H3. The honk key is a file.** Anyone who can read it can pass as you to people
   who trust it. The Keychain is still an open item.
+
+### Restarts, fixed
+
+The problem (H1, and the friend's complaint about OTR): when one honk restarts, its
+chat keys are gone, but the other honk still has the chat. Before this fix the
+restarted honk dropped the other side's lines without a word.
+
+Now a line honk cannot read gets one answer per chat:
+
+```
+ann -> ben   +honk-e2e 1 m      cKByWsLf6Vm7 <counter 2 | ciphertext>
+ben -> ann   +honk-e2e 1 nochat cKByWsLf6Vm7 AAAAAAAAAAI      (counter 2)
+```
+
+It means "I cannot read chat cKByWsLf6Vm7 from line 2 on". ann's honk then starts
+a new chat by itself and keeps the lines from that counter on. ben's honk accepts
+the new chat without /secure, because the old chat was on its list of encrypted
+DMs, and only for 2 minutes. Both honk keys are trusted, so no code is needed, and
+ann's honk sends the lost lines again. What ann saw in the live run:
+
+```
+ben's honk lost the encrypted chat (did ben restart honk?). Starting a new one.
+  1 line ben could not read will be sent again once it is encrypted.
+Encrypted. ben's honk key is one you trusted on 2026-12-06 (GitHub user
+  agustingianni). No code needed.
+Sent 1 line again that ben's honk lost.
+```
+
+When the restarted side speaks first, its /secure sends "nochat" with the counter
+all ones ("I am starting a new chat myself") before its commit. The other side ends
+the old chat and accepts the new commit by itself.
+
+Limits:
+
+- "nochat" is not authenticated: nothing in a restarted honk can sign it. A
+  forged one can only end a chat and start a new one, which still needs trusted
+  keys or a code. The server can already stop a chat by dropping lines.
+- A chat restarts itself at most once in 30 seconds, so two honks cannot loop.
+- honk keeps the last 50 lines of a chat in memory to send again.
+- An auto-accepted chat sends your GitHub vouch to whoever holds the nick. Only
+  nicks you had an encrypted chat with get that, and only for 2 minutes.
+
+Tests: 4 new ones in `secureDm.prototype.test.ts`. Both flows were also driven live
+with two honks over fakeircd.
 
 ### Are the algorithms right? (review of 2026-12-06)
 
@@ -836,11 +881,21 @@ X25519, Ed25519 and AES-GCM in BoringSSL are constant time. Times measured in Bu
   [#46252](https://github.com/oven-sh/bun/issues/46252) is closed, but the bug is
   still there. The harm is small, because only the account owner can list a key
   on GitHub. Fix: reject small-order Ed25519 public keys before verifying.
-- **A2. The HKDF salt** (see the table above).
+  **Fixed.** We found that all five small-order keys let forgeries through, not
+  only the identity point: out of 64 messages, Bun accepted 64 for the identity,
+  29 for the order-2 point, 11 for order 4, and 7 and 10 for the two order-8
+  points. `weakEd25519` refuses those keys, and keys not spelled canonically.
+- **A2. The HKDF salt** (see the table above). **Fixed.** The salt is now the
+  fixed string "honk-e2e v1 hkdf salt", `info` is "label\0" followed by t (or t2),
+  and every label says "v1".
 - **A3. `loadHonkKey` replaces the key on any error.** A permission error, or a
   damaged file, makes honk write a new honk key without a word, so you lose
   your identity. Fix: make a new key only when the file does not exist, write it
   atomically (a temp file, then rename), and stop with an error otherwise.
+  **Fixed.** Only a missing file makes a new key. honk writes it to a temp file
+  and links that into place; the link fails when the file exists, so two honks
+  starting at once keep one key. A file honk cannot read stops encrypted DMs with
+  a notice and stays as it was.
 - **A4. Random values repeat in VMs restored from one snapshot**
   ([Bun #47213](https://github.com/oven-sh/bun/issues/47213)). This matters for a
   hosted honk on a cloned VPS: one-time keys could repeat.
@@ -930,7 +985,7 @@ for the name.
    prompt. It mentions applying for "Daybreak" access for security work.
 7. **Verify with GitHub**: the spike works (see "The Verify with GitHub spike").
    The redesign (a honk key, vouched for once) fixes R1 to R5, R7, G1, G2, U3 to
-   U6 and the small code fixes. Still open: H1 (restarts), H2 (a timeout when the
+   U6 and the small code fixes. H1 (restarts) and A1 to A3 are fixed. Still open: H2 (a timeout when the
    honk-key lines cannot be read), H3 (the Keychain), U1 and U2 (marks a peer
    cannot type, the state in the header), YubiKey `sk-` keys, device linking,
    revoking a stolen honk key, and a Core on a VPS.

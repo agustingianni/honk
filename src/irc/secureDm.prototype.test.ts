@@ -1,5 +1,7 @@
 // PROTOTYPE tests for secureDm.prototype.ts: two honks wired through a fake server.
 import { expect, test } from "bun:test";
+import { memoryTrust, type TrustStore } from "./githubVerify.prototype.ts";
+import { type HonkKey, memoryHonkKey } from "./honkKey.prototype.ts";
 import { commitTo, formatWire, maxPlainBytes, newKeyPair, parseWire, type SavedSession, SecureDms, type SecureHost } from "./secureDm.prototype.ts";
 
 interface Seen {
@@ -10,9 +12,13 @@ interface Seen {
 }
 
 /** One honk, nick `me`. `relay` decides what the "server" does with each line it sends. */
-function honk(me: string, relay: (from: string, to: string, text: string) => void) {
+function honk(me: string, relay: (from: string, to: string, text: string) => void, keep: { key?: Promise<HonkKey>; trust?: TrustStore } = {}) {
   const seen: Seen = { chat: [], notes: [], sent: [], saved: [] };
+  const key = keep.key ?? memoryHonkKey();
+  const trust = keep.trust ?? memoryTrust();
   const host: SecureHost = {
+    honkKey: () => key,
+    trust,
     sendRaw: (_s, peer, text) => {
       seen.sent.push({ to: peer, text });
       relay(me, peer, text);
@@ -25,7 +31,7 @@ function honk(me: string, relay: (from: string, to: string, text: string) => voi
     me: () => me,
     save: (entries) => (seen.saved = entries),
   };
-  return { dms: new SecureDms(host), seen };
+  return { dms: new SecureDms(host), seen, key, trust };
 }
 
 type Honk = ReturnType<typeof honk>;
@@ -37,7 +43,15 @@ function pair() {
   const relay = (from: string, to: string, text: string) => queueMicrotask(() => peers[to]?.dms.incoming("srv", from, text, false));
   peers.alice = honk("alice", relay);
   peers.bob = honk("bob", relay);
-  return peers as { alice: Honk; bob: Honk };
+  return Object.assign(peers as { alice: Honk; bob: Honk }, {
+    /** bob's honk restarts: same honk key and trust file, chats gone, the saved list restored. */
+    restartBob() {
+      const old = peers.bob!;
+      peers.bob = honk("bob", relay, { key: old.key, trust: old.trust });
+      peers.bob.dms.restore(old.seen.saved);
+      return peers.bob;
+    },
+  });
 }
 
 /** A handshake, then each side types the code the other reads aloud. */
@@ -235,4 +249,66 @@ test("the parser is strict", () => {
   expect(parseWire("+honk-e2e 1 end AAAAAAAAAAAA ")).toBeUndefined();
   expect(parseWire("+honk-e2e 1 key AAAAAAAAAAAA AAAA")).toBeUndefined();
   expect(parseWire("+honk-e2e 2 end AAAAAAAAAAAA")).toBeUndefined();
+});
+
+test("after bob restarts, alice's next line starts a new chat by itself and is sent again", async () => {
+  const p = await securePair();
+  await settle();
+  const bob = p.restartBob();
+  expect(bob.dms.state("srv", "alice")).toBe("closed");
+  p.alice.dms.send("srv", "bob", "message", "are you there?");
+  await settle();
+  await settle();
+  expect(p.alice.dms.state("srv", "bob")).toBe("secure");
+  expect(bob.dms.state("srv", "alice")).toBe("secure");
+  expect(bob.seen.chat).toEqual([{ peer: "alice", text: "are you there?", self: false }]);
+  expect(p.alice.seen.notes.join("\n")).toContain("Sent 1 line again");
+  expect(bob.seen.notes.join("\n")).toContain("No code needed");
+  // The line shows once on alice's screen, not twice.
+  expect(p.alice.seen.chat.filter((c) => c.text === "are you there?").length).toBe(1);
+});
+
+test("after bob restarts, bob's /secure replaces the chat alice still has, without a code", async () => {
+  const p = await securePair();
+  await settle();
+  const bob = p.restartBob();
+  bob.dms.command("srv", "alice", "");
+  await settle();
+  await settle();
+  expect(p.alice.dms.state("srv", "bob")).toBe("secure");
+  expect(bob.dms.state("srv", "alice")).toBe("secure");
+  bob.dms.send("srv", "alice", "message", "back");
+  await settle();
+  expect(p.alice.seen.chat.at(-1)).toEqual({ peer: "bob", text: "back", self: false });
+});
+
+test("a second nochat soon after the first does not restart the chat again", async () => {
+  const p = await securePair();
+  await settle();
+  p.restartBob();
+  p.alice.dms.send("srv", "bob", "message", "one");
+  await settle();
+  await settle();
+  expect(p.alice.dms.state("srv", "bob")).toBe("secure");
+  p.restartBob();
+  p.alice.dms.send("srv", "bob", "message", "two");
+  await settle();
+  expect(p.alice.dms.state("srv", "bob")).toBe("closed");
+  expect(p.alice.seen.notes.at(-1)).toContain("lost the encrypted chat again");
+});
+
+test("a nochat for another chat, or with a counter alice never sent, changes nothing", async () => {
+  const p = await securePair();
+  await settle();
+  const sid = parseWire(p.alice.seen.sent.at(-1)!.text)!.sid;
+  const other = sid === "AAAAAAAAAAAA" ? "BBBBBBBBBBBB" : "AAAAAAAAAAAA";
+  const nochat = (id: string, counter: bigint) => {
+    const data = new Uint8Array(8);
+    new DataView(data.buffer).setBigUint64(0, counter);
+    return formatWire({ op: "nochat", sid: id, data });
+  };
+  p.alice.dms.incoming("srv", "bob", nochat(other, 0n), false);
+  p.alice.dms.incoming("srv", "bob", nochat(sid, 1000n), false);
+  await settle();
+  expect(p.alice.dms.state("srv", "bob")).toBe("secure");
 });

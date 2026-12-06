@@ -5130,6 +5130,7 @@ export class IrcManager {
   /** PROTOTYPE e2e: honk key, trust file and GitHub vouch, kept in `dir`. */
   useIdentity(e2e: { github: string; signingKey: string } | undefined, dir: string): void {
     const honkKey = loadHonkKey(join(dir, "identity.key"));
+    honkKey.catch((e: unknown) => this.addAppNotice(`Encrypted DMs are off: ${(e as Error).message}`));
     const vouchPath = join(dir, "vouch.json");
     this.identity = { e2e, honkKey, vouchPath };
     const readVouch = (): Vouch | undefined => {
