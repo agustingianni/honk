@@ -1042,3 +1042,51 @@ test("every WHOIS line shows once in the WHOIS block, in the order it came (#368
   ]);
   expect(allTexts().filter((t) => t.includes("+Zi"))).toHaveLength(1);
 });
+
+test("/whois shows that someone is an IRC operator (313)", async () => {
+  await inHonk();
+  irc.setWhoisLines("alice", ["313 :is an IRC operator"]);
+  m.handleInput("/whois alice");
+  await until(() => texts("#honk").includes("alice is an IRC operator"));
+});
+
+test("/whois shows how long someone has been idle (317)", async () => {
+  await inHonk();
+  irc.setWhoisLines("alice", ["317 300 1764338580 :seconds idle, signon time"]);
+  m.handleInput("/whois alice");
+  await until(() => texts("#honk").some((t) => t.startsWith("alice has been idle")));
+  expect(texts("#honk")).toContain("alice has been idle 5 minutes");
+});
+
+/** The "is in" line of the next WHOIS of alice, which fakeircd answers in full. */
+async function nextWhoisChannels(): Promise<string | undefined> {
+  const before = texts("#honk").length;
+  m.handleInput("/whois alice");
+  await until(() => texts("#honk").slice(before).some((t) => t.startsWith("alice is on")));
+  return texts("#honk").slice(before).find((t) => t.startsWith("alice is in"));
+}
+
+test("a WHOIS cut off by a dropped connection leaves nothing in the next WHOIS of that nick", async () => {
+  await inHonk();
+  // The WHOIS starts, with a channel, but the connection drops before its 318.
+  irc.sendRaw(":fake.irc 311 $NICK alice ~alice fake.host * :alice the fake user");
+  irc.sendRaw(":fake.irc 319 $NICK alice :#old");
+  await readUpToHere();
+  const [first] = irc.clientList();
+  irc.drop();
+  await until(() => irc.clientList().some((c) => c.id !== first!.id));
+  await until(() => server().status === "connected" && Boolean(server().buffers["#honk"]?.users?.length));
+  expect(await nextWhoisChannels()).toBe("alice is in @#honk");
+});
+
+test("a WHOIS cut off by a new casemapping leaves nothing in the next WHOIS of that nick", async () => {
+  await inHonk();
+  irc.sendRaw(":fake.irc 311 $NICK alice ~alice fake.host * :alice the fake user");
+  irc.sendRaw(":fake.irc 319 $NICK alice :#old");
+  // The server names another casemapping (fakeircd's is ascii): the names kept so far may
+  // no longer match, so honk forgets the replies still arriving.
+  irc.sendRaw(":fake.irc 005 $NICK CASEMAPPING=rfc1459 :are supported by this server");
+  await readUpToHere();
+  expect(server().casemapping).toBe("rfc1459");
+  expect(await nextWhoisChannels()).toBe("alice is in @#honk");
+});
