@@ -1044,7 +1044,7 @@ export class IrcManager {
 
   /**
    * Makes the handle of a new server: its bookkeeping, with the modules that keep its
-   * state (Whois, MissedDms), which read the handle itself.
+   * state (Whois, MissedDms, Motd, Away), which read the handle itself.
    */
   private addHandle(server: ServerState): void {
     const serverId = server.id;
@@ -1062,19 +1062,20 @@ export class IrcManager {
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
       askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
     });
+    const show = (buffer: string, text: string) => this.pushMessage(serverId, buffer, makeMessage("system", text));
     const motd = new Motd({
       lastHash: () => this.motds?.get(serverId),
       saveHash: (hash) => this.motds?.set(serverId, hash),
-      show: (buffer, text) => this.pushMessage(serverId, buffer, makeMessage("system", text)),
+      show,
       replyTarget: () => this.replyTarget(serverId),
       motdEnded: () => this.settleCasemapping(serverId),
     });
     const away = new Away({
       server: () => handle.state,
-      key: (name) => this.key(serverId, name),
+      fold: (name) => this.key(serverId, name),
       replyWhere: (nick) => this.replyWhere(serverId, nick),
       replyTarget: () => this.replyTarget(serverId),
-      show: (buffer, text) => this.pushMessage(serverId, buffer, makeMessage("system", text)),
+      show,
     });
     const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away));
     this.handles.set(serverId, handle);

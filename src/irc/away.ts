@@ -18,7 +18,7 @@ export interface AwayHost {
   /** The server's state. Its `away` is your away text, which the status bar shows. */
   server(): ServerState;
   /** The key of a nick or a Buffer name, in the server's casemapping (see nameKey). */
-  key(name: string): string;
+  fold(name: string): string;
   /** Where a reply about `nick` goes: their DM if it is open, else where you are (see replyWhere). */
   replyWhere(nick: string): string;
   /** Where the answer to a command goes: the Buffer you typed it in (see replyTarget). */
@@ -65,12 +65,12 @@ export class Away {
    */
   someoneAway(nick: string | undefined, away: string | undefined): void {
     if (!nick) return;
-    const key = this.host.key(nick);
+    const key = this.host.fold(nick);
     const where = this.host.replyWhere(nick);
     const text = away ?? "";
     let shown = this.shown.get(key);
     if (!shown) this.shown.set(key, (shown = new Map()));
-    const whereKey = this.host.key(where);
+    const whereKey = this.host.fold(where);
     if (shown.get(whereKey) === text) return;
     shown.set(whereKey, text);
     this.host.show(where, text ? `${nick} is away: ${text}` : `${nick} is away.`);
@@ -78,7 +78,7 @@ export class Away {
 
   /** `nick` wrote: the next "is away" for them shows again, even with the same text. */
   spoke(nick: string): void {
-    this.shown.delete(this.host.key(nick));
+    this.shown.delete(this.host.fold(nick));
   }
 
   /**

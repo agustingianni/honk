@@ -39,7 +39,7 @@ export class Whois {
   /** The numerics of a WHOIS reply, for the manager's lookup table. */
   readonly numerics: NumericHandlers = {
     // 301, "alice is away": in a WHOIS reply it goes in the WHOIS lines. Otherwise it
-    // answers a message to someone who is away: the manager shows that one (onAway).
+    // answers a message to someone who is away: Away shows that one (see away.ts).
     "301": (args) => {
       const [nick, away] = args;
       if (!nick) return false;
