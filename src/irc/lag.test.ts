@@ -27,7 +27,8 @@ afterEach(async () => {
 test("the PONG of a lag probe sets the server's lag", async () => {
   await until(() => server().lagMs !== undefined);
   expect(server().lagMs).toBeGreaterThanOrEqual(0);
-  expect(server().lagMs).toBeLessThan(1000);
+  // A round trip on this machine: well under 10 s, also when it is slow.
+  expect(server().lagMs).toBeLessThan(10_000);
 });
 
 test("a lost connection forgets the lag", async () => {

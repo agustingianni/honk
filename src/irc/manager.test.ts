@@ -266,13 +266,16 @@ test("TARGETS pages follow the server's page cap, and stop after MISSED_TARGETS_
 
 test("when a later TARGETS page fails, the DMs of the earlier pages still load", async () => {
   irc.chathistoryLimit = 2;
+  // The JOIN of honk's rejoin falls inside the TARGETS range or not, by a millisecond
+  // on a slow runner, and that moves the pages: leave #honk out of TARGETS.
+  irc.hiddenTargets.add("#honk");
   await dropAndReconnect(() => {
     const times = steppedClock();
     irc.say("bob", "goose", "are you there?");
     irc.say("alice", "#c1", "busy");
     irc.say("alice", "#c2", "busy");
-    // Page 1 names #honk (your JOIN) and bob; page 2 starts at the time of bob, and fails.
-    irc.failHistoryIn.add(timestampParam(times[0]!).toLowerCase());
+    // Page 1 names bob and #c1; page 2 starts at the time of #c1, and fails.
+    irc.failHistoryIn.add(timestampParam(times[1]!).toLowerCase());
   });
   await until(() => texts("bob").includes("are you there?"));
   expect(targetsAsked().length).toBe(2);

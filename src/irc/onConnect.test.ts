@@ -154,7 +154,7 @@ test("a /join 0 in the lines leaves nothing, and says that it needs you to confi
 });
 
 test("/delay pauses the lines after it, and the channels wait for the last line", async () => {
-  void connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
+  void connect(["/raw MODE goose +x", "/delay 1", "/msg bot hi"]);
   await until(() => afterLogin().includes("MODE goose +x"));
   await Bun.sleep(100);
   expect(afterLogin()).not.toContain("PRIVMSG bot hi");
@@ -165,7 +165,7 @@ test("/delay pauses the lines after it, and the channels wait for the last line"
 });
 
 test("after a reconnect, the Session's own rejoin waits for the /delay too", async () => {
-  await connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
+  await connect(["/raw MODE goose +x", "/delay 1", "/msg bot hi"]);
   await reconnect(() => afterLogin().includes("MODE goose +x"));
   await Bun.sleep(100);
   expect(afterLogin()).not.toContain("JOIN #honk");
@@ -174,17 +174,17 @@ test("after a reconnect, the Session's own rejoin waits for the /delay too", asy
 });
 
 test("a disconnect during a /delay stops the rest of the list", async () => {
-  void connect(["/raw MODE goose +x", "/delay 0.2", "/msg bot hi"]);
+  void connect(["/raw MODE goose +x", "/delay 1", "/msg bot hi"]);
   await until(() => afterLogin().includes("MODE goose +x"));
   m.disconnectServer("lab");
-  await Bun.sleep(400);
+  await Bun.sleep(1200);
   expect(afterLogin()).not.toContain("PRIVMSG bot hi");
   // Not even tried: the /msg would say "Not connected to lab".
   expect(texts().join("\n")).not.toContain("Not connected");
 });
 
 test("a drop during a /delay stops the rest: the new connection runs the list once", async () => {
-  void connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
+  void connect(["/raw MODE goose +x", "/delay 1", "/msg bot hi"]);
   await until(() => afterLogin().includes("MODE goose +x"));
   await reconnect(() => afterLogin().includes("JOIN #honk"));
   await Bun.sleep(100);

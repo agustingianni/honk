@@ -425,12 +425,12 @@ test("#163: a paste goes out at a safe pace, with one PING per burst", async () 
   const pingsBefore = received("PING").length;
   // JOIN and CHATHISTORY took tokens at login. Wait until the bucket is full again.
   await Bun.sleep(600);
+  const sent = performance.now();
   m.sendLines(Array.from({ length: 8 }, (_, i) => `line ${i}`));
-  await Bun.sleep(50);
-  const early = received("PRIVMSG").length;
-  expect(early).toBeGreaterThan(0);
-  expect(early).toBeLessThan(8);
   await until(() => received("PRIVMSG").length === 8);
+  // 5 lines go at once, and the other 3 wait for a token each, at 10 a second. A lower
+  // bound: a slow machine only makes it take longer.
+  expect(performance.now() - sent).toBeGreaterThanOrEqual(250);
   // Window markers, not one PING per line.
   expect(received("PING").length - pingsBefore).toBeLessThan(8);
   await until(() => lines("#honk").filter((x) => x.isSelf && x.kind === "message").every((x) => !x.delivery));

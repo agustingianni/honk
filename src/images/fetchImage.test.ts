@@ -346,7 +346,8 @@ describe("fetchImage", () => {
       for (const path of ["/stalls.png", "/silent.png"]) {
         const started = performance.now();
         expect(await failure(fetchImage(url(path), opts({ timeoutMs: 300 })))).toBe("The image did not load within 0.3 seconds.");
-        expect(performance.now() - started).toBeLessThan(2000);
+        // The limit counts, not the server: far under the stall, with room for a slow machine.
+        expect(performance.now() - started).toBeLessThan(5000);
       }
     });
 

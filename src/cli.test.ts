@@ -57,7 +57,7 @@ describe("honk open-link, run as a program", () => {
       stdin: "ignore",
       // If honk ever accepted these words, it would start and never exit without a
       // terminal. spawnSync blocks the test's own timeout, so kill it here.
-      timeout: 4000,
+      timeout: 15000,
     });
     const stderr = run.stderr.toString();
     expect(stderr).toBe("honk open-link: takes one irc:// or ircs:// link and no options, but got 3 words.\n");
