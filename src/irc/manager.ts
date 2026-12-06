@@ -1100,6 +1100,8 @@ export class IrcManager {
     ctrl.left = new Map([...ctrl.left.values()].map((name) => [this.key(serverId, name), name]));
     ctrl.joinKeys = new Map([...ctrl.joinKeys.values()].map((k) => [this.key(serverId, k.name), k]));
     this.readMarkerTracker.forget(serverId);
+    // Only these: a /register, a /motd or an /away typed between 001 and the 005 lines
+    // still gets its answer.
     this.forgetRequestsByName(serverId);
     this.outbox.casemappingChanged(serverId);
   }
@@ -1135,7 +1137,6 @@ export class IrcManager {
   /**
    * Forgets the requests whose answers name a nick or a channel, such as a WHOIS, a WHO
    * or a /join: after a new casemapping, the names in the answers may no longer match.
-   * A /register, a /motd and an /away stay, also when typed between 001 and the 005 lines.
    */
   private forgetRequestsByName(serverId: string): void {
     const ctrl = this.getControl(serverId);
