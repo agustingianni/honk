@@ -25,7 +25,7 @@
  * there `start` clears it first.
  *
  * The same list also holds your own nick while honk waits to take it back (#469, see
- * regainNick in manager.ts). It goes first, before the DMs, so a low MONITOR=N never
+ * nickWatch.ts). It goes first, before the DMs, so a low MONITOR=N never
  * leaves it out. Each 731 for it is a change with `self`, also its first answer. Its
  * 730 shows nothing, unless a DM with that nick is open too.
  */

@@ -55,7 +55,8 @@ import {
   wallopsText,
 } from "./eventText.ts";
 import { userModesOf } from "./userModes.ts";
-import { DmMonitor, type PresenceChange } from "./monitor.ts";
+import type { PresenceChange } from "./monitor.ts";
+import { NickWatch } from "./nickWatch.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { numericTable, type NumericHandler } from "./numericTable.ts";
@@ -264,12 +265,6 @@ function isRecent(t: { time: number; timeFromServer: boolean }, now: number): bo
  * says it in words instead.
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
-/**
- * Numerics that refuse a NICK after login: invalid (432), in use (433), banned in a
- * channel (435, 447), collision (436), held (437), too fast (438). honk's own NICK to
- * take your nick back shows none of them (#469).
- */
-const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
 /** For the NickServ method on a server that offers SASL (see hintSasl). */
 const SASL_HINT =
   'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
@@ -472,12 +467,13 @@ interface Connection {
   how?: string;
   /** This connection's 005 named its Network, and *status said so. */
   networkSaid?: boolean;
-  /** MONITOR for the nicks of open DMs, and for your own nick to take back (`self`). See monitor.ts. */
-  readonly monitor: DmMonitor;
-  /** At this login the server refused the configured nick as taken (433, 436, 437). */
-  nickTaken?: string;
-  /** honk sent NICK to take `monitor.self` back (#469), and its answer has not come. */
-  regainAsked?: boolean;
+  /** MONITOR for the nicks of open DMs, and taking your own nick back. See nickWatch.ts. */
+  readonly nickWatch: NickWatch;
+  /**
+   * The numerics of this connection's modules, looked up first: before the bookkeeping of
+   * asked replies, and before the server's table (ServerControl.numerics).
+   */
+  readonly firstNumerics: ReadonlyMap<string, NumericHandler>;
 }
 
 /** "TLS", "no TLS", or why a config without TLS connects with it. */
@@ -1548,6 +1544,14 @@ export class IrcManager {
       prefix: () => session.isupport.prefix,
       chanmodes: () => session.isupport.chanmodes,
     });
+    const nickWatch = new NickWatch(session, {
+      fold: (nick) => this.key(serverId, nick),
+      same: (a, b) => this.same(serverId, a, b),
+      shared: (nick) => users.channelsOf(nick).length > 0,
+      openDms: () => this.openDmNicks(serverId),
+      regainWanted: () => this.servers.get(serverId)?.config.regainNick !== false,
+      showPresence: (change) => this.showPresence(serverId, change),
+    });
     const conn: Connection = {
       session,
       config: cfg,
@@ -1557,11 +1561,8 @@ export class IrcManager {
       joined: false,
       reported: new Set(),
       reportedTooLong: false,
-      monitor: new DmMonitor(
-        (params) => session.send("MONITOR", params),
-        (nick) => this.key(serverId, nick),
-        (nick) => users.channelsOf(nick).length > 0,
-      ),
+      nickWatch,
+      firstNumerics: numericTable(nickWatch.numerics),
       unsubscribe: session.subscribe((ev) => {
         this.inEvent++;
         try {
@@ -1707,10 +1708,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server) return;
     // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
-    if (st.kind !== "registered") {
-      conn.monitor.stop();
-      conn.regainAsked = false;
-    }
+    if (st.kind !== "registered") conn.nickWatch.stop();
     // Your user modes are gone on any new login, also a second 001 on the same link
     // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
     server.userModes = undefined;
@@ -1740,7 +1738,7 @@ export class IrcManager {
       case "registering":
         ctrl.linkUp = true;
         ctrl.nickRefused = undefined;
-        conn.nickTaken = undefined;
+        conn.nickWatch.startLogin();
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
@@ -1947,7 +1945,7 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
-    this.startMonitor(serverId, conn);
+    conn.nickWatch.start();
   }
 
   /**
@@ -1960,55 +1958,6 @@ export class IrcManager {
     if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || !conn.session.offersSaslMethod) return;
     ctrl.saslHinted = true;
     this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", SASL_HINT));
-  }
-
-  /**
-   * MONITOR for the open DMs, and for your own nick when the server refused it at this
-   * login (#469): when it goes offline, such as your ghost timing out, honk takes it back.
-   * Not behind a Bouncer, which keeps your nick on the Network itself, nor with
-   * "regainNick": false.
-   */
-  private startMonitor(serverId: string, conn: Connection): void {
-    const { session } = conn;
-    // An onConnect line, such as a /nick or a NickServ REGAIN, may have changed the nick by now.
-    const taken = conn.nickTaken;
-    const self =
-      taken !== undefined &&
-      !this.same(serverId, session.nick, taken) &&
-      !session.isBouncer &&
-      this.servers.get(serverId)?.config.regainNick !== false
-        ? taken
-        : undefined;
-    conn.monitor.start(session.isupport.monitorLimit, this.openDmNicks(serverId), session.isBouncer, self);
-    conn.regainAsked = false;
-  }
-
-  /**
-   * MONITOR says the nick honk waits to take back went offline (731): honk sends NICK
-   * for it once. If someone else takes it first, the next 731 tries again, so two
-   * clients that want one nick never take it back and forth.
-   */
-  private regain(conn: Connection): void {
-    const nick = conn.monitor.self;
-    // A NICK went out already: its answer says if it worked.
-    if (nick === undefined || conn.regainAsked) return;
-    conn.regainAsked = true;
-    conn.session.send("NICK", [nick]);
-  }
-
-  /**
-   * Your nick changed to `to`, or you typed /nick: honk stops waiting to take the nick
-   * back, and MONITOR drops it. Returns the line for *status when honk's own NICK got it.
-   */
-  private stopRegain(serverId: string, conn: Connection, to?: string): string | undefined {
-    // Also before "ready": a /nick in onConnect means honk never starts.
-    conn.nickTaken = undefined;
-    const nick = conn.monitor.self;
-    if (nick === undefined) return undefined;
-    const asked = conn.regainAsked;
-    conn.regainAsked = false;
-    conn.monitor.stopSelf();
-    return asked && this.same(serverId, to, nick) ? `You are ${to} again.` : undefined;
   }
 
   /**
@@ -2039,8 +1988,7 @@ export class IrcManager {
 
   /** The open DMs changed: MONITOR follows them. */
   private syncMonitor(serverId: string): void {
-    const monitor = this.conns.get(serverId)?.monitor;
-    if (monitor?.active) monitor.sync(this.openDmNicks(serverId));
+    this.conns.get(serverId)?.nickWatch.sync();
   }
 
   /** "dave is offline" or "dave is back online" in the dave DM, if it is still open. */
@@ -2132,7 +2080,7 @@ export class IrcManager {
     if (!server) return;
     server.nick = next;
     // Taken, maybe by your own ghost: honk may take it back later (#469). A 432 (invalid) never frees up.
-    if (numeric !== "432" && this.same(serverId, tried, conn.config.nick)) conn.nickTaken = tried;
+    if (numeric !== "432" && this.same(serverId, tried, conn.config.nick)) conn.nickWatch.refusedAtLogin(tried);
     this.getControl(serverId).nickRefused ??= tried;
     this.pushMessage(
       serverId,
@@ -2263,9 +2211,7 @@ export class IrcManager {
       case "quit": {
         this.typing.quit(serverId, v.nick);
         this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
-        // A 731 that came before this QUIT waited for it. See monitor.ts.
-        const offline = conn.monitor.quit(v.nick);
-        if (offline) this.showPresence(serverId, offline);
+        conn.nickWatch.quit(v.nick);
         return;
       }
       case "kick":
@@ -2275,7 +2221,7 @@ export class IrcManager {
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick": {
         const own = this.same(serverId, v.from, ev.nickBefore);
-        const ownText = own ? this.stopRegain(serverId, conn, v.to) : undefined;
+        const ownText = own ? conn.nickWatch.stopRegain(v.to) : undefined;
         // A new nick is someone else to Typing: its next notice shows the new one.
         this.typing.quit(serverId, v.from);
         return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags, ownText);
@@ -2600,25 +2546,9 @@ export class IrcManager {
 
   /** A numeric reply. `args` are its params after your nick. */
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
-    // MONITOR: a DM's nick, or your own nick to take back, is online, offline, or did not
-    // fit in the list (args[1]). The
-    // server sends these at any time, so they come before an asked reply's follow-up check.
-    if (code === "730" || code === "731") {
-      const changes = conn.monitor.status(code === "730" ? "online" : "offline", args[0] ?? "");
-      for (const change of changes) {
-        if (change.self) this.regain(conn);
-        else this.showPresence(serverId, change);
-      }
-      return;
-    }
-    if (code === "734") return conn.monitor.listFull(args[1] ?? "");
-    // honk's own NICK to take your nick back was refused, such as when someone took it
-    // first. Nothing shows, and the next 731 tries again.
-    // A typed /nick ends the wait, so this refusal answers honk's NICK.
-    if (conn.regainAsked && NICK_REFUSALS.has(code)) {
-      conn.regainAsked = false;
-      return;
-    }
+    // MONITOR, and the refusal of honk's NICK to take your nick back. The server sends
+    // these at any time, so they come before an asked reply's follow-up check.
+    if (conn.firstNumerics.get(code)?.(args)) return;
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
@@ -4346,7 +4276,7 @@ export class IrcManager {
       const reconnect = trying && (needsReconnect(server.config, config) || this.proxyMoved(entry.id, config));
       setConfig(server, config);
       const conn = this.conns.get(entry.id);
-      if (conn && config.regainNick === false) this.stopRegain(entry.id, conn);
+      if (conn && config.regainNick === false) conn.nickWatch.stopRegain();
       // A connected server keeps the nick the network knows, such as goose_, until a new login.
       if (!trying) server.nick = config.nick;
       this.logRecorder?.setNetwork(entry.id, { display: config.name || config.host, exclude: config.logExclude ?? [] });
@@ -4711,8 +4641,7 @@ export class IrcManager {
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     typedNick: (serverId) => {
-      const conn = this.conns.get(serverId);
-      if (conn) this.stopRegain(serverId, conn);
+      this.conns.get(serverId)?.nickWatch.stopRegain();
     },
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
