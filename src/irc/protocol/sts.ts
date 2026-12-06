@@ -145,6 +145,9 @@ function locked(path: string, fn: () => void): void {
       } catch {
         // Gone already: try again.
       }
+      // Without a pause the loop takes the CPU from the honk that holds the lock, which
+      // then holds it longer.
+      Bun.sleepSync(1);
     }
   }
   try {
