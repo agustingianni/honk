@@ -163,6 +163,41 @@ numbered changes, per Client:
 - Commands go from a Client to the Core as calls that name their target:
   `{"t":"input","server":"libera","buf":"#rust","text":"/join #bun"}`.
 
+## Encrypted DMs (ADR 0010)
+
+ADR 0010 keeps the keys for encrypted DMs on devices, never in the Core. The
+split leaves room for that now, so the protocol does not need a second version
+later. Nothing here is built before ADR 0010's second step.
+
+- **A Client can be a device.** The TUI and future phone apps get a device id,
+  their own keys, the trust list, and a local Log table of decrypted DMs. The web
+  UI is never a device: it holds no keys and shows "an encrypted message from bob,
+  read it in honk".
+- **`ssh myserver honk` makes that server the device.** The TUI runs there, so its
+  keys live there. That is fine on a machine you own. On a shared Core such as
+  honk.cloud, the TUI never runs on the operator's machines.
+- **The Core makes no Lines from `+honk-e2e` lines.** It keeps them in a mailbox
+  per device and passes them to an attached device, which acknowledges them. A
+  device hands the Core the lines to send (handshake parts, messages), and the
+  Core sends them in order through its normal send queue. The protocol reserves
+  two messages for this:
+
+  ```json
+  {"t":"e2e-in","seq":51,"server":"libera","from":"bob","line":"+honk-e2e 2 m ...","mbox":812}
+  {"t":"e2e-send","server":"libera","to":"bob","lines":["+honk-e2e 2 m ..."]}
+  ```
+
+- **The Core cannot read the text.** It counts an encrypted message as unread,
+  because the wire op says it is a message, but it finds no Mentions in it. The
+  notification rule above still decides who notifies; only a device can show the
+  text.
+- **A DM Buffer has Lines from two places.** Plain Lines come from the Core and
+  decrypted ones from the device's local Log; the device merges them by time. The
+  Core's last 500 Lines and its Log never hold the decrypted text.
+- **Handshake notes belong to one device.** The code to compare and "the codes
+  match" go only to the device that asked, as "Effects that belong to the Client
+  that asked" already says.
+
 ## Why
 
 - Today, closing the terminal drops every connection, so people run honk in
@@ -205,7 +240,7 @@ numbered changes, per Client:
   state, sessions, lock. A container mounts that one folder.
 - The Core exits cleanly on SIGTERM within 10 s: QUIT to each server, write
   the Log, tell Clients `bye`.
-- The web UI and its login are in ADR 0009.
+- The web UI and its login are in ADR 0009. Encrypted DMs are in ADR 0010.
 - Research: `docs/research/server-and-clients.md` (written against 8036fe2;
   where it differs from this ADR, this ADR wins) and
   `docs/research/deploy-and-hosting.md`.
