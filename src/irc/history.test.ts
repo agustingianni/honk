@@ -69,19 +69,17 @@ function setup(pending: HistoryRequest[] = []) {
   const edges = new Map<string, HistoryEdge>();
   const host: HistoryHost = {
     server: () => server,
-    show: (_id, buffer, m) => {
+    show: (buffer, m) => {
       lines.push(m);
       shown.push(`${buffer}: ${m.from ?? "-"} ${m.text}`);
       return true;
     },
     redact: () => {},
     log: () => undefined,
-    latestCame: (_id, target, reply) => replies.push({ target, ...reply }),
-    pending: () => pending,
-    edges: () => edges,
+    latestCame: (target, reply) => replies.push({ target, ...reply }),
     ignored: () => false,
   };
-  return { shown, lines, replies, edges, history: new History(host) };
+  return { shown, lines, replies, edges, history: new History(host, pending, edges) };
 }
 
 describe("History requests", () => {
@@ -179,7 +177,7 @@ describe("History.batchEnd", () => {
       ":alice!a@h NOTICE #rust :heads up",
       ":bob!b@h JOIN #rust",
     ]);
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     expect(shown).toEqual(["#rust: alice hi", "#rust: alice waves", "#rust: alice heads up"]);
   });
 
@@ -190,7 +188,7 @@ describe("History.batchEnd", () => {
       ":ChanServ!s@services NOTICE +#rust :voiced only",
       ":alice!a@h PRIVMSG #rust :everyone",
     ]);
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     expect(shown).toEqual(["#rust: alice [@] ops only", "#rust: ChanServ [+] voiced only", "#rust: alice everyone"]);
   });
 
@@ -200,7 +198,7 @@ describe("History.batchEnd", () => {
       "@msgid=_AB12;time=2026-11-28T21:35:07.000Z :HistServ!HistServ@ergo.test PRIVMSG #rust :dave joined the channel",
       ":alice!a@h PRIVMSG #rust :hi",
     ]);
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     expect(lines.map((m) => [m.kind, m.from, m.text, m.msgid, m.isHistory])).toEqual([
       ["join", undefined, "dave joined the channel", "_AB12", true],
       ["message", "alice", "hi", undefined, true],
@@ -213,21 +211,21 @@ describe("History.batchEnd", () => {
       "@msgid=_AB12;time=2026-11-28T21:35:07.000Z :HistServ!HistServ@ergo.test PRIVMSG #rust :dave joined the channel",
       "@msgid=_AB13;time=2026-11-28T21:35:09.000Z :dave!d@h PRIVMSG #rust :hi",
     ]);
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     // Only "hi" counts. (This helper's Lines carry no time, so the times are not checked.)
     expect(replies.map((r) => [r.target, r.newTimes.length, r.full, r.incomplete])).toEqual([["#rust", 1, false, false]]);
   });
 
   test("a NOTICE from HistServ, such as its reply to /msg HistServ help, stays a notice", () => {
     const { lines, history } = setup();
-    history.batchEnd("lab", fakeSession().session, historyBatch("HistServ", [":HistServ!HistServ@ergo.test NOTICE goose :HistServ HELP"]));
+    history.batchEnd(fakeSession().session, historyBatch("HistServ", [":HistServ!HistServ@ergo.test NOTICE goose :HistServ HELP"]));
     expect(lines.map((m) => [m.kind, m.from, m.text])).toEqual([["notice", "HistServ", "HistServ HELP"]]);
   });
 
   test("a /history that brings nothing new says the server has no older messages", () => {
     const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 50 } }];
     const { shown, history } = setup(pending);
-    history.batchEnd("lab", fakeSession().session, historyBatch("#rust", [], "h1"));
+    history.batchEnd(fakeSession().session, historyBatch("#rust", [], "h1"));
     expect(shown).toEqual(["#rust: - The server has no older messages in #rust."]);
     expect(pending).toEqual([]);
   });
@@ -239,7 +237,7 @@ describe("History.batchEnd", () => {
       "@time=2026-11-28T21:35:02.000Z :dave!d@h PART #Rust",
       "@time=2026-11-28T21:35:03.000Z :erin!e@h JOIN #Rust",
     ]);
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     expect(shown).toEqual([]);
     expect([...edges]).toEqual([["#rust", { time: Date.UTC(2026, 10, 28, 21, 35, 2), count: 2 }]]);
   });
@@ -252,7 +250,7 @@ describe("History.batchEnd", () => {
       "@time=2026-11-28T21:35:01.000Z :dave!d@h JOIN #rust",
       "@time=2026-11-28T21:35:02.000Z :dave!d@h PART #rust",
     ], "h1");
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     expect(shown).toEqual([]);
     expect([...edges]).toEqual([["#rust", { time: Date.UTC(2026, 10, 28, 21, 35, 1), count: 1 }]]);
   });
@@ -260,14 +258,14 @@ describe("History.batchEnd", () => {
   test("the latest History after a reconnect does not move the edge forward (#150)", () => {
     const { edges, history } = setup();
     edges.set("#rust", { time: Date.UTC(2026, 10, 28, 21, 0, 0), count: 1 });
-    history.batchEnd("lab", fakeSession().session, historyBatch("#rust", ["@time=2026-11-28T21:35:02.000Z :dave!d@h JOIN #rust"]));
+    history.batchEnd(fakeSession().session, historyBatch("#rust", ["@time=2026-11-28T21:35:02.000Z :dave!d@h JOIN #rust"]));
     expect([...edges]).toEqual([["#rust", { time: Date.UTC(2026, 10, 28, 21, 0, 0), count: 1 }]]);
   });
 
   test("a /history batch whose lines have no server time does not count them as older", () => {
     const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 51, before: 5_000 } }];
     const { shown, history } = setup(pending);
-    history.batchEnd("lab", fakeSession().session, historyBatch("#rust", [":dave!d@h PART #rust"], "h1"));
+    history.batchEnd(fakeSession().session, historyBatch("#rust", [":dave!d@h PART #rust"], "h1"));
     expect(shown).toEqual(["#rust: - The server has no older messages in #rust."]);
   });
 
@@ -276,7 +274,7 @@ describe("History.batchEnd", () => {
     const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 51, before } }];
     const { shown, history } = setup(pending);
     const batch = historyBatch("#rust", ["@time=2026-11-28T21:35:02.000Z :dave!d@h PART #rust"], "h1");
-    history.batchEnd("lab", fakeSession().session, batch);
+    history.batchEnd(fakeSession().session, batch);
     expect(shown).toEqual(["#rust: - The server has no older messages in #rust."]);
   });
 
@@ -284,7 +282,7 @@ describe("History.batchEnd", () => {
     const { shown, history } = setup();
     const inner = historyBatch("#rust", [":alice!a@h PRIVMSG #rust :hi"]);
     const outer = { ...historyBatch("", []), type: "znc.in/playback" };
-    history.batchEnd("lab", fakeSession().session, { ...inner, parent: outer });
+    history.batchEnd(fakeSession().session, { ...inner, parent: outer });
     expect(shown).toEqual([]);
   });
 });

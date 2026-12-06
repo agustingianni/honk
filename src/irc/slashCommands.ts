@@ -33,7 +33,6 @@ import {
   usage,
 } from "./commands.ts";
 import type { AskedKind } from "./askedReplies.ts";
-import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { hasMask, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
 import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
@@ -206,10 +205,8 @@ export interface CommandHost {
     text: string,
     parts: readonly string[],
   ): boolean;
-  /** The History requests of this server that wait for their reply. See history.ts. */
-  pending(serverId: string): HistoryRequest[];
-  /** Where the last History batch of a Buffer (by nameKey) reached back to. See askOlder. */
-  historyEdge(serverId: string, key: string): HistoryEdge | undefined;
+  /** A /history: asks the server's History for Lines older than those of `target` on screen. See askOlder in history.ts. */
+  askOlder(serverId: string, session: Session, target: string, targetKey: string, messages: readonly ChatMessage[], limit: number): void;
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -1054,9 +1051,8 @@ export class Commands {
             `Fetching only ${limit} lines: scrollback holds at most ${MAX_MESSAGES_WITH_HISTORY}.`,
           );
         }
-        const pending = this.host.pending(server.id);
         const key = nameKey(activeBuffer, casemappingOf(server));
-        askOlder(session, pending, activeBuffer, key, buf?.messages ?? [], limit, this.host.historyEdge(server.id, key));
+        this.host.askOlder(server.id, session, activeBuffer, key, buf?.messages ?? [], limit);
         return;
       }
 
