@@ -310,7 +310,7 @@ export class SecureDms {
       case "sent-key":
         return `Waiting for ${peer}'s honk to answer.`;
       case "verify":
-        return `Compare this code with ${peer}: ${s.keys!.code}. If it matches, type /secure ok. If not, type /secure off.`;
+        return `Compare this code with ${peer} by voice or another app, not in this chat: ${s.keys!.code}. If it matches, type /secure ok. If not, type /secure off.`;
       case "secure":
         return `Encrypted, code ${s.keys!.code}.`;
       default:

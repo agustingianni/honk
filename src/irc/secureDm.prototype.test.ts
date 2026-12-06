@@ -26,7 +26,7 @@ function honk(me: string, relay: (from: string, to: string, text: string) => voi
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
-const codeOf = (notes: string[]) => notes.map((n) => /code with \S+: (\d{3} \d{3})/.exec(n)?.[1]).filter(Boolean).at(-1);
+const codeOf = (notes: string[]) => notes.map((n) => /: (\d{3} \d{3})\. If it matches/.exec(n)?.[1]).filter(Boolean).at(-1);
 
 function pair() {
   const peers: Record<string, ReturnType<typeof honk>> = {};

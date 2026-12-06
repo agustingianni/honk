@@ -13,6 +13,77 @@ does the encryption belong once honk has a Core and several Clients (ADR 0008)?
 Short answer: yes. The protocol held up. The wiring around it did not, and the fix
 is a design change: the encrypted state must belong to the DM and be saved to disk.
 
+## Threat model
+
+What the design defends against, who it does not defend against, and what was
+tested.
+
+### Anything between the two users
+
+The model treats the server as fully malicious. That covers every machine between
+ann and ben: the network, a proxy, the bouncer (soju), the IRC server, other servers
+linked on the same network, and IRC operators. Each of them can do no more than a
+malicious server can: read, drop, delay, reorder, replay, change or inject any line,
+forge any sender, and send any IRC command (NICK, BATCH, CHATHISTORY, 005).
+
+- Tested: `dev/e2e-prototype/mitm.ts` sat between dan and eli and swapped every
+  key. The screens showed `912 840` and `715 866`.
+- Reviewed: no way found to beat 1 in 1,000,000 per `/secure`.
+- The link between a Core and its Clients carries plain text. A Unix socket or
+  your own HTTPS is fine. Cloudflare Tunnel and any other TLS-ending proxy can read
+  it (ADR 0009).
+
+**The code must be compared outside IRC.** If ann and ben compare it by typing it
+into the same DM, the attacker rewrites it:
+
+```
+ann types:   my code is 045 433
+ben sees:    my code is 912 840     (the server changed it to match ben's screen)
+```
+
+The prototype now says so in the message:
+
+```
+Compare this code with ben by voice or another app, not in this chat: 045 433. If it matches, type /secure ok.
+```
+
+### Other users, in a channel or anywhere on the network
+
+- **A third user with a stolen session id.** cat sent ben a line with ann and ben's
+  session id. ben's honk looks a session up by sender, so it ignored the line.
+  Tested live.
+- **A nick takeover.** After ben quits, someone takes the nick `ben`. Their plain
+  lines get the `[NOT ENCRYPTED]` mark (review proof A12). They cannot read or
+  forge encrypted lines, because they do not have the keys.
+- **Request spam.** Any user, not only the server, can send `commit` lines. Each one
+  makes a session and opens a DM, and it blocks plain DMs with that nick (finding
+  10). A malicious peer can also send many broken encrypted lines, and each one
+  shows a "could not be read" note. Both need limits.
+- **Lookalike nicks.** `bеn` (with a Cyrillic "е") asks ann for `/secure` in #rust.
+  If ann compares the code with that same person, it matches, and ann has a secure
+  chat with the wrong person. A code proves "we share keys", not "you are ben".
+  Defense: compare the code with the real ben, through a channel you already trust
+  for him, such as his phone number.
+- **A new person on a known nick.** Every chat makes new keys, so honk cannot tell
+  "the ben from yesterday" from "someone now using the nick ben". Long-term
+  identity keys (the plan after A) let honk warn: `ben's key changed since
+  2026-12-01`.
+- **Code fatigue.** Comparing a code for every chat trains people to type
+  `/secure ok` without looking. Identity keys fix this too: compare once, and honk
+  warns only when the key changes.
+- **Fake honk messages.** A user can send the plain line `Compare this code with
+  ben: 123 456`. In the TUI, a honk note shows `·` in the nick column and the
+  peer's line shows their nick, and the `[NOT ENCRYPTED]` mark marks it. A lock
+  flag on encrypted Lines (decision 4) is still the right fix.
+- **Channels.** The prototype encrypts DMs only. Channel encryption needs a group
+  key that changes when someone leaves. That is a separate, much larger design.
+
+### Not defended
+
+- Metadata: who talks to whom, when, and how much.
+- The machine that runs your Core, and a hacked laptop.
+- A user who confirms a code without comparing it.
+
 ## What was built
 
 `src/irc/secureDm.prototype.ts` (about 480 lines, WebCrypto only) and about 60 lines
@@ -34,7 +105,7 @@ any server and any bouncer:
 ann -> ben   +honk-e2e 1 commit X1V43Oj6ecNL saetcpjEsv-LAs7xsTcI3-sL9hTiTg-gC3GaKc3BTKU
 ben -> ann   +honk-e2e 1 key    X1V43Oj6ecNL 1GrHQIXgZIVAgsE5T_vfNFvAhlh_fkAc7q3KiUW9OyQ
 ann -> ben   +honk-e2e 1 open   X1V43Oj6ecNL U1_IxzEm9I-1Wm0QAWa2J5BTiwj9sJepx240HAiMqjE
-both screens Compare this code with ben: 045 433. If it matches, type /secure ok.
+both screens Compare this code with ben by voice or another app, not in this chat: 045 433. ...
 ann -> ben   +honk-e2e 1 m      X1V43Oj6ecNL AAAAAAAAAADIZqOZ3Yw_wfbAxzvNzbWmvIWjw3fY...
 ```
 
