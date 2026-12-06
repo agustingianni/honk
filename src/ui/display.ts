@@ -220,7 +220,7 @@ export function noticeLabel(from: string | undefined): string {
   return `-${from ?? "notice"}-`;
 }
 
-/** The mark before the nick of a bot (#378), on its Lines and in the user list, or "": the gear, U+FE0E and a space ("[b]" in ASCII). See Glyphs.bot. */
+/** The mark before the nick of a bot on its Lines (#378), or "": the gear, U+FE0E and a space ("[b]" in ASCII). See Glyphs.bot. */
 export function botMark(m: { bot?: boolean }): string {
   return m.bot ? glyphs.bot : "";
 }

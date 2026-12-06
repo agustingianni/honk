@@ -4,7 +4,7 @@ import { type Casemapping, nameKey } from "../irc/names.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";
 import { Clickable, isMenuPress } from "./Clickable.tsx";
-import { botMark, cellWidth, useBarRows, nickRoomAfter, scrollboxStyle, truncate } from "./display.ts";
+import { cellWidth, scrollboxStyle, truncate, useBarRows } from "./display.ts";
 import { clamp, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
 
 const NICKLIST_MAX = 24;
@@ -22,9 +22,25 @@ const PREFIX = NO_PREFIX.length;
 /** A user row: its padding, the mode prefix, the nick, its padding. */
 const NICK_ROW_CHROME = ROW_PAD + PREFIX + ROW_PAD + SCROLLBAR;
 
-/** The text of the user list header. */
+/** The text of the user list header, over the people. */
 function nicklistHeader(count: number): string {
   return `USERS (${count})`;
+}
+
+/** The text of the header over the bots. */
+function botsHeader(count: number): string {
+  return `BOTS (${count})`;
+}
+
+/**
+ * The people and the bots of a user list, each in the list's order. The bots get
+ * their own section under the people, so a row needs no bot mark.
+ */
+function splitBots<T extends { bot?: boolean }>(users: readonly T[]): { people: T[]; bots: T[] } {
+  const people: T[] = [];
+  const bots: T[] = [];
+  for (const u of users) (u.bot ? bots : people).push(u);
+  return { people, bots };
 }
 
 /** The cells a nick gets in a user list `width` cells wide. */
@@ -33,12 +49,15 @@ export function nicklistNickRoom(width: number): number {
 }
 
 /**
- * The cells of the user list: the longest nick in the channel, or the header
+ * The cells of the user list: the longest nick in the channel, or a header
  * with its padding, between NICKLIST_MIN and NICKLIST_MAX.
  */
 export function nicklistWidth(users: readonly NickEntry[]): number {
-  let need = HEADER_PAD_LEFT + cellWidth(nicklistHeader(users.length)) + HEADER_PAD_RIGHT;
-  for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(botMark(u)) + cellWidth(u.nick));
+  const { people, bots } = splitBots(users);
+  const headers = [nicklistHeader(people.length), ...(bots.length > 0 ? [botsHeader(bots.length)] : [])];
+  let need = 0;
+  for (const h of headers) need = Math.max(need, HEADER_PAD_LEFT + cellWidth(h) + HEADER_PAD_RIGHT);
+  for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(u.nick));
   return clamp(need, NICKLIST_MIN, NICKLIST_MAX);
 }
 
@@ -71,6 +90,23 @@ export const Nicklist = memo(function Nicklist({
   const themeVersion = useThemeVersion();
   const myKey = nameKey(myNick, casemapping);
   const nickRoom = nicklistNickRoom(width);
+  const { people, bots } = splitBots(users);
+  const row = (u: NickEntry) => {
+    const isSelf = nameKey(u.nick, casemapping) === myKey;
+    return (
+      <NickRow
+        key={u.nick}
+        nick={u.nick}
+        room={nickRoom}
+        prefix={u.prefix}
+        isSelf={isSelf}
+        away={u.away === true || (isSelf && myAway)}
+        onSelectUser={onSelectUser}
+        onNickMenu={onNickMenu}
+        themeVersion={themeVersion}
+      />
+    );
+  };
 
   return (
     <box
@@ -86,7 +122,7 @@ export const Nicklist = memo(function Nicklist({
         backgroundColor={theme.bgNicklist}
       >
         <text fg={theme.fgMuted}>
-          <strong>{nicklistHeader(users.length)}</strong>
+          <strong>{nicklistHeader(people.length)}</strong>
         </text>
       </box>
 
@@ -101,24 +137,17 @@ export const Nicklist = memo(function Nicklist({
               <text fg={theme.fgDim}>No users</text>
             </box>
           ) : (
-            users.map((u) => {
-              const isSelf = nameKey(u.nick, casemapping) === myKey;
-              return (
-                <NickRow
-                  key={u.nick}
-                  nick={u.nick}
-                  room={nickRoom}
-                  mark={botMark(u)}
-                  prefix={u.prefix}
-                  isSelf={isSelf}
-                  away={u.away === true || (isSelf && myAway)}
-                  onSelectUser={onSelectUser}
-                  onNickMenu={onNickMenu}
-                  themeVersion={themeVersion}
-                />
-              );
-            })
+            people.map(row)
           )}
+          {bots.length > 0 && (
+            // The bots, under the people (#378): one blank row, then their own header.
+            <box paddingTop={people.length > 0 ? 1 : 0} paddingLeft={HEADER_PAD_LEFT} paddingRight={HEADER_PAD_RIGHT}>
+              <text fg={theme.fgMuted}>
+                <strong>{botsHeader(bots.length)}</strong>
+              </text>
+            </box>
+          )}
+          {bots.map(row)}
         </box>
       </scrollbox>
     </box>
@@ -127,10 +156,8 @@ export const Nicklist = memo(function Nicklist({
 
 interface NickRowProps {
   nick: string;
-  /** The cells the nick and its mark get: a longer nick is cut. */
+  /** The cells the nick gets: a longer nick is cut. */
   room: number;
-  /** The bot mark before the nick, or "". */
-  mark: string;
   prefix: string;
   isSelf: boolean;
   /** Away: the nick shows in the dim color. */
@@ -145,8 +172,7 @@ interface NickRowProps {
  * Memoized: a join or quit in a channel with thousands of users renders only
  * the rows that changed, not every row.
  */
-const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, onSelectUser, onNickMenu }: NickRowProps) {
-  const nickRoom = nickRoomAfter(mark, room);
+const NickRow = memo(function NickRow({ nick, room, prefix, isSelf, away, onSelectUser, onNickMenu }: NickRowProps) {
   return (
     <Clickable
       height={1}
@@ -162,9 +188,8 @@ const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, 
     >
       <text>
         <span fg={prefixColor(prefix)}>{prefix || NO_PREFIX}</span>
-        {mark && <span fg={theme.fgDim}>{mark}</span>}
         <span fg={away ? theme.fgDim : isSelf ? theme.accent : nickColor(nick)}>
-          {isSelf ? <strong>{truncate(nick, nickRoom)}</strong> : truncate(nick, nickRoom)}
+          {isSelf ? <strong>{truncate(nick, room)}</strong> : truncate(nick, room)}
         </span>
       </text>
     </Clickable>

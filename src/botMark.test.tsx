@@ -1,6 +1,6 @@
 /**
- * The bot mark (#378): a gear before a bot's nick on its Lines and in the user list,
- * "[b]" in ASCII mode.
+ * Bots (#378): a gear before a bot's nick on its Lines, "[b]" in ASCII mode, and their
+ * own section under the people in the user list.
  */
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
@@ -51,29 +51,30 @@ async function botScreen(ascii: boolean): Promise<{ chat: string[]; users: strin
   const app = await renderApp({ off: "no log in this test" }, manager);
   destroy = app.destroy;
   const rows = (await app.screenUntil((s) => s.includes("nice"))).split("\n");
-  const chat = rows
-    .filter((row) => row.includes("build passed") || row.includes("nice"))
-    .map((row) => row.slice(row.search(/\d\d:\d\d/)).replace(/\d\d:\d\d/, "hh:mm").trimEnd());
   const header = rows.findIndex((row) => row.includes("USERS ("));
   const column = rows[header]!.indexOf("USERS (");
+  const chat = rows
+    .map((row) => row.slice(0, column))
+    .filter((row) => row.includes("build passed") || row.includes("nice"))
+    .map((row) => row.slice(row.search(/\d\d:\d\d/)).replace(/\d\d:\d\d/, "hh:mm").trimEnd());
+  // The rows under the header, blank ones too: the bots' section starts after one.
   const users = rows
     .slice(header)
-    .map((row) => row.slice(column).trimEnd())
-    .filter(Boolean)
-    .slice(0, 4);
+    .map((row) => row.slice(column).trim())
+    .slice(0, 7);
   return { chat, users };
 }
 
-test("a bot gets a gear before its nick on its Line and in the user list", async () => {
+test("a bot gets a gear before its nick on its Line, and its own section in the user list", async () => {
   expect(await botScreen(false)).toEqual({
     chat: ["hh:mm     ⚙\uFE0E ci │ build passed", "hh:mm    alice │ nice"],
-    users: ["USERS (3)", "alice", "⚙\uFE0E ci", "goose"],
+    users: ["USERS (2)", "", "alice", "goose", "", "BOTS (1)", "ci"],
   });
 });
 
 test("in ASCII mode, the mark is [b]", async () => {
   expect(await botScreen(true)).toEqual({
     chat: ["hh:mm    [b]ci | build passed", "hh:mm    alice | nice"],
-    users: ["USERS (3)", "alice", "[b]ci", "goose"],
+    users: ["USERS (2)", "", "alice", "goose", "", "BOTS (1)", "ci"],
   });
 });
