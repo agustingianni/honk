@@ -14,7 +14,6 @@
  */
 
 import type { ActiveBuffer } from "../types.ts";
-import { STATUS_BUFFER } from "./names.ts";
 
 /** What Reopen needs from the manager. */
 export interface ReopenHost {
@@ -25,10 +24,12 @@ export interface ReopenHost {
   /** The channels the server joins at its first connection (see wantedChannels). */
   configChannels(serverId: string): string[];
   /**
-   * Shows `name` at startup. Not setActive: at startup no buffer is left. `chosen`: it
-   * counts as your choice, which honk saves.
+   * Shows the saved buffer `name` at startup, as your choice, which honk saves. Not
+   * setActive: at startup no buffer is left.
    */
-  showAtStart(serverId: string, name: string, chosen: boolean): void;
+  showAtStart(serverId: string, name: string): void;
+  /** Shows the server's *status at startup, while honk waits for the channel to join. */
+  showStatusWhileWaiting(serverId: string): void;
   /**
    * The channel to reopen could not be joined. The *status on screen is saved, unless
    * a channel replaces it: the first channel honk is in shows, as it would have
@@ -39,37 +40,38 @@ export interface ReopenHost {
 
 export class Reopen {
   /**
-   * The channel that was on screen when honk quit (see restoreActive), while honk waits
-   * for it to join. It ends when the focus moves, the join fails, or its server closes.
+   * The channel that was on screen when honk quit (see restoreActive in manager.ts),
+   * while honk waits for it to join. It ends when the focus moves, the join fails, or its
+   * server closes.
    */
-  private reopen: ActiveBuffer | null = null;
+  private buffer: ActiveBuffer | null = null;
 
   constructor(private readonly host: ReopenHost) {}
 
   /** The buffer honk waits for, which honk saves while it waits. See activeToSave. */
   get waiting(): ActiveBuffer | null {
-    return this.reopen;
+    return this.buffer;
   }
 
   /** Waits for `buffer` to show: the buffer of the last run, or a link's channel. */
   waitFor(buffer: ActiveBuffer): void {
-    this.reopen = { ...buffer };
+    this.buffer = { ...buffer };
   }
 
   /**
-   * addServer of the server of `reopen`: shows its buffer now, or its *status while it
+   * addServer of the server of `buffer`: shows it now, or its *status while it
    * waits for the channel to join.
    */
   serverAdded(serverId: string): void {
-    if (this.reopen?.serverId !== serverId) return;
-    const name = this.reopen.buffer;
+    if (this.buffer?.serverId !== serverId) return;
+    const name = this.buffer.buffer;
     if (this.host.hasBuffer(serverId, name)) {
-      this.reopen = null;
-      this.host.showAtStart(serverId, name, true);
+      this.buffer = null;
+      this.host.showAtStart(serverId, name);
     } else if (this.host.configChannels(serverId).some((c) => this.isReopen(serverId, c))) {
-      this.host.showAtStart(serverId, STATUS_BUFFER, false);
+      this.host.showStatusWhileWaiting(serverId);
     } else {
-      this.reopen = null;
+      this.buffer = null;
     }
   }
 
@@ -78,33 +80,33 @@ export class Reopen {
    * when honk waits for nothing, or for this channel.
    */
   takesFocus(serverId: string, channel: string): boolean {
-    return !this.reopen || this.isReopen(serverId, channel);
+    return !this.buffer || this.isReopen(serverId, channel);
   }
 
   /** The server forwarded `from` to `to`: the channel to reopen moved too. */
   forwarded(serverId: string, from: string, to: string): void {
-    if (this.isReopen(serverId, from)) this.reopen = { serverId, buffer: to };
+    if (this.isReopen(serverId, from)) this.buffer = { serverId, buffer: to };
   }
 
   /** `channel` could not be joined: if honk waits for it, it stops waiting. */
   joinFailed(serverId: string, channel: string): void {
     if (!this.isReopen(serverId, channel)) return;
-    this.reopen = null;
+    this.buffer = null;
     this.host.showFirstChannel(serverId);
   }
 
   /** The focus moved: the buffer you chose shows, not the one honk waited for. */
   focusMoved(): void {
-    this.reopen = null;
+    this.buffer = null;
   }
 
   /** The server closed: honk stops waiting for its channel. */
   serverRemoved(serverId: string): void {
-    if (this.reopen?.serverId === serverId) this.reopen = null;
+    if (this.buffer?.serverId === serverId) this.buffer = null;
   }
 
   /** `channel` is the channel honk waits for to reopen. */
   private isReopen(serverId: string, channel: string): boolean {
-    return this.reopen?.serverId === serverId && this.host.same(serverId, this.reopen.buffer, channel);
+    return this.buffer?.serverId === serverId && this.host.same(serverId, this.buffer.buffer, channel);
   }
 }

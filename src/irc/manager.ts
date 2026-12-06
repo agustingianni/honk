@@ -621,12 +621,14 @@ export class IrcManager {
       const server = this.servers.get(serverId);
       return server ? this.wantedChannels(serverId, server, false) : [];
     },
-    showAtStart: (serverId, name, chosen) => {
+    showAtStart: (serverId, name) => {
       this.active = { serverId, buffer: this.bufferKey(serverId, name) };
-      if (chosen) this.activeChosen = true;
+      this.activeChosen = true;
+    },
+    showStatusWhileWaiting: (serverId) => {
+      this.active = { serverId, buffer: STATUS_BUFFER };
     },
     showFirstChannel: (serverId) => {
-      // The *status on screen is saved, unless a channel replaces it.
       this.activeChosen = true;
       const server = this.servers.get(serverId);
       if (!server || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
@@ -3930,12 +3932,7 @@ export class IrcManager {
 
   /**
    * The buffer on screen when the last run quit (see state.ts), before the addServer of
-   * the startup servers, which must include its server. When that server is added, an
-   * open buffer (*status, a DM, a pin) shows at once. A channel of the config shows when
-   * it joins: until then its server's *status does, and the server's other auto-joins
-   * do not take the focus. Anything else is forgotten.
-   *
-   *   saved libera #rust, config joins #go and #rust -> libera *status, then #rust
+   * the startup servers, which must include its server. See reopen.ts.
    */
   restoreActive(saved: ActiveBuffer): void {
     this.reopen.waitFor(saved);
