@@ -269,22 +269,24 @@ describe("NameText", () => {
   });
 
   test("a double-click on a name, to select it, does not open it", async () => {
+    // The second click must come within the wait. On a loaded machine the two clicks
+    // of mockMouse.doubleClick were more than 100 ms apart, and the first one opened.
+    const doubleClickMs = 1000;
     const opened: string[] = [];
     const { mockMouse, renderOnce, dispose } = await testRender(
-      <NameText names={names(opened)} namesEnd={9} doubleClickMs={DOUBLE_CLICK_MS}>
+      <NameText names={names(opened)} namesEnd={9} doubleClickMs={doubleClickMs}>
         {() => "bob #rust"}
       </NameText>,
       { width: 30, height: 3 },
     );
     await renderOnce();
     await act(() => mockMouse.doubleClick(6, 0, MouseButtons.LEFT, { delayMs: 1 }));
-    await Bun.sleep(DOUBLE_CLICK_MS * 3);
+    await Bun.sleep(doubleClickMs * 1.5);
     expect(opened).toEqual([]);
     // A later single click still opens it, after the wait.
-    await Bun.sleep(600);
     await act(() => mockMouse.click(6, 0));
     expect(opened).toEqual([]);
-    await Bun.sleep(DOUBLE_CLICK_MS * 3);
+    await Bun.sleep(doubleClickMs * 1.5);
     expect(opened).toEqual(["join #rust"]);
     await act(() => dispose());
   });
