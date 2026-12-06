@@ -420,6 +420,147 @@ not enough, and only a live test showed why. A server in the middle that shows e
 side the **other** side's code wins: ann reads ben's code aloud, ben types it, and it
 matches ben's own code. So fake notes had to become impossible, not just useless.
 
+## Verifying without reading a code
+
+Reading 6 digits aloud works, but people skip it. Can someone else vouch for a
+key, so honk needs the code less often? Four ideas were checked on 2026-12-06.
+
+The rule behind all of them: something must link "Ben" to "key B" through a path
+the IRC server does not control. Each idea only changes who provides that path.
+
+| Who vouches | What the user does | Leaks | Verdict |
+|---|---|---|---|
+| Nobody: the 6-digit code | reads 6 digits aloud, every chat | nothing | the base; always there |
+| A secure element (Secure Enclave, TPM) | nothing | nothing | does not help: it stops key theft, not key substitution |
+| GitHub, through Ben's SSH signing key | nothing, or one YubiKey touch | the GitHub username; GitHub sees the lookup | build it, as an option |
+| Google or Microsoft, through OpenID Connect | a browser login per chat or per hour | the email address; the provider sees each chat start | only for organizations |
+
+### A secure element does not replace the code
+
+A secure element keeps a private key inside a chip, where it cannot be copied.
+But the server never needs Ben's private key. It hands Alice *its own* public key
+and says "this is Ben's":
+
+```
+ben's honk:  key B, made inside ben's Secure Enclave, never leaves the chip
+server:      sends alice key M1 and says "this is ben's key"
+alice:       has 65 bytes of public key. B or M1? Both look the same.
+```
+
+Attestation ([Android key attestation](https://developer.android.com/privacy-and-security/security-key-attestation))
+proves "this key is in a genuine chip", and the server can buy a genuine phone too.
+A chip is still useful later to guard a long-term identity key. But the Secure
+Enclave only supports P-256
+([Apple](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave)),
+and Bun cannot reach it without a native helper.
+
+### Verify with GitHub: the recommended upgrade
+
+GitHub publishes each user's keys, and the IRC server cannot change them. Signing
+keys (for signed commits) are public at
+`GET https://api.github.com/users/USER/ssh_signing_keys`
+([GitHub docs](https://docs.github.com/en/rest/users/ssh-signing-keys)).
+Authentication keys are at `https://github.com/USER.keys`.
+
+```
+1. commit / key / open, as today        -> both have the transcript t
+2. ben -> alice, inside the encrypted chat:
+       "I am github:bencodes", SIG = ssh signature over (t, both names), namespace "honk-e2e"
+3. alice's honk fetches bencodes' signing keys from GitHub and checks SIG
+4. [e] Encrypted. Verified: ben on IRC is GitHub user bencodes.
+```
+
+Rules for it:
+
+- **The SSH key only signs.** The one-time X25519 keys still make the AES keys. If
+  the SSH key made them, a key stolen in 2027 would decrypt chats recorded in 2026.
+  RSA keys and YubiKey `sk-ssh-ed25519` keys cannot do key exchange anyway, and
+  ssh-agent only signs. TLS 1.3 uses the same split
+  ([RFC 8446, section 1.2](https://www.rfc-editor.org/rfc/rfc8446#section-1.2)).
+- **Sign the transcript and both names**, as SIGMA (Krawczyk, 2003) does, so a
+  signature cannot be moved to another chat or another person.
+- **Use the namespace** of the SSH signature format (`ssh-keygen -Y sign -n
+  honk-e2e`), so a honk signature can never pass as a git commit signature.
+- **Prefer signing keys** to authentication keys: one key, one job.
+- **Remember the key** after the first success, and warn when it changes:
+  `ben's GitHub key changed since 2026-12-06`. This is what catches an attacker who
+  takes over Ben's GitHub account and adds a key.
+- **Keep the code as the fallback**, for people without GitHub keys and for when
+  GitHub is down or changes its API.
+
+What it costs: trust in GitHub and in Ben's GitHub account; GitHub learns who
+looks up whom; a signature proves forever that Ben's key took part (no
+deniability); the signing key must be where the Core runs, so a Core on a VPS
+needs another way. Code: Bun's WebCrypto verifies Ed25519 (checked in Bun 1.4.5)
+and RSA, and the SSH signature format is about 100 lines to parse. YubiKey
+`sk-` signatures need extra parsing for their FIDO fields.
+
+Prior art:
+
+- [Ghostly PR #91](https://github.com/MiguelMedeiros/ghostly/pull/91): an encrypted
+  chat app that verifies GitHub and GitLab accounts by their published keys. Notes
+  that `.keys` blocks browser requests (CORS), and that GitHub sees the lookups.
+- [Keybase](https://en.wikipedia.org/wiki/Keybase): linked keys to GitHub and
+  other accounts with posted proofs; in maintenance mode since Zoom bought it in
+  2020. The lesson: never depend on one company without a fallback.
+- [Keyoxide](https://docs.keyoxide.org/wiki/keyoxide/): decentralized identity
+  proofs that the client checks itself.
+- [age](https://manpages.debian.org/trixie/age/age.1.en.html): encrypts files to
+  `github.com/USER.keys`. It warns that SSH authentication keys get rotated.
+- [sshkey-chat](https://github.com/brushtailmedia/sshkey-chat): chat where the
+  SSH key *is* the identity, so a lost key means a new account. honk only verifies
+  with the SSH key, so a lost key means a warning, not a lost identity.
+
+### Log in with Google or Microsoft: only for organizations
+
+"Log in with" uses OpenID Connect (OIDC). The provider signs an ID token that names
+the user. A plain ID token proves nothing about a chat: a server in the middle can
+forward it. The fix comes from **OpenPubkey**
+([paper](https://eprint.iacr.org/2023/296), a Linux Foundation project used by Docker
+and by Cloudflare's opkssh): put a hash into the token's `nonce` field, which the
+provider signs without looking.
+
+```
+nonce = SHA-256(t)                  t = this chat's transcript
+ID token, signed by Google:  { "email": "ben@gmail.com", "nonce": <SHA-256(t)>, "exp": +1 hour }
+alice's honk checks: Google's signature, iss, aud, exp, email_verified, nonce == SHA-256(t)
+```
+
+A server in the middle has a different transcript, so the nonce check fails. It is
+sound, but for honk:
+
+- GitHub does not issue ID tokens at all
+  ([GitHub docs](https://docs.github.com/en/apps/github-authentication-discovery-endpoints)),
+  and its access tokens must never be shared.
+- Each chat needs a browser login, or an identity key that is only good for about
+  an hour.
+- honk must register an app with each provider.
+- The other person, and a server in the middle, learn the email address.
+- The provider learns each time someone starts an encrypted chat.
+
+Prior art: [OIDC²](https://arxiv.org/abs/2307.16607) (an academic design for
+messaging and video, which needs providers to add a feature);
+[Wire's end-to-end identity](https://wire.com/en/messaging-layer-security) (device
+certificates after an OIDC login with the company's own login server);
+[Sigstore](https://docs.sigstore.dev/signing/overview/) (OIDC login, a 10-minute
+certificate, and a public log, for code signing); and
+[SOAP](https://arxiv.org/abs/2402.03199) (social logins as messenger authentication).
+
+Every working system is an organization with its own login server, or not chat at
+all. So this fits only a company that runs honk with its own login server (Keycloak,
+Okta, Entra ID), where "verified as ben@company.com" is what people want.
+
+### The order to build them in
+
+1. The 6-digit code: always there, and it trusts nobody.
+2. Verify with GitHub signing keys, with the key remembered: optional, off by
+   default, one config key.
+3. OpenID Connect through the OpenPubkey nonce: only if an organization asks.
+
+Every option ends with a name the user must recognize: `bencodes`, or
+`ben@company.com`. No system removes that step. Each one only decides who vouches
+for the name.
+
 ## What is still open
 
 1. **Draw the marks where text never goes** (finding 19): the time column, a gutter,
@@ -434,7 +575,10 @@ matches ben's own code. So fake notes had to become impossible, not just useless
    (vps.example.com) and ben's honk`), and a user page that says what is not hidden.
 6. **A second Codex review**, if wanted: its safety filter refused the round-2
    prompt. It mentions applying for "Daybreak" access for security work.
-7. **Later:** identity keys (check once per person), then maybe CPace.
+7. **Verify with GitHub** signing keys, with the key remembered (see "Verifying
+   without reading a code").
+8. **Later:** identity keys (check once per person), then maybe CPace. OpenID
+   Connect only if an organization asks.
 
 The prototype hacks (`PROTOTYPE e2e`) should not go to main as they are. The real
 version would make SecureDms a module of the Core with its own state file, put the
@@ -458,6 +602,13 @@ PAKE and Noise:
   filippo.io/cpace.
 - *Noise Explorer*, Kobeissi, Nicolas, Bhargavan, 2018; the Noise Protocol Framework.
 - Pond, Adam Langley, 2013.
+
+Vouching for keys:
+
+- *OpenPubkey*, Heilman et al., 2023 (ePrint 2023/296).
+- *OIDC²: Open Identity Certification with OpenID Connect*, Primbs and Menth, 2024.
+- RFC 8446 (TLS 1.3), section 1.2: long-term keys only sign.
+- Signal's X3DH specification: identity keys plus one-time keys.
 
 What went wrong elsewhere:
 
