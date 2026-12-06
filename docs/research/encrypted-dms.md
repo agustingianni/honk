@@ -1306,6 +1306,57 @@ Two differences from Tailscale's coordination server:
    but it is not the only place they live: a mailbox with a cache, not an
    authority.
 
+### IRC or a direct link? (decided 2026-12-07)
+
+With a Core running, encrypted lines could skip IRC and go from Core to Core. The
+answer: IRC stays the way lines travel between people, with one shortcut inside a
+Core, and a direct link stays an idea for later.
+
+What a direct link would fix:
+
+- no flood limits, so a handshake of about 12 lines with ML-KEM costs nothing;
+- no dropped lines, so numbered parts and `again` would not be needed;
+- the IRC network would no longer see who writes to whom, when, and how much.
+
+What it would cost:
+
+- **Your IP address.** IRC hides it behind the server and cloaks; a direct link
+  shows your Core's address to each peer. DCC did the same thing (set up over IRC,
+  then a direct TCP link) and fell out of use for this reason and for NAT. ADR 0007
+  puts such a feature off by default.
+- **Reachability.** A VPS or honk.cloud can take connections; a laptop behind home
+  NAT cannot, and phones would need a relay such as Tailscale's DERP, which puts a
+  server back in the middle.
+- **A new open port.** Anyone could push to your mailbox, so it needs tokens, rate
+  limits and TLS. Today the IRC server does that work.
+- **Federation.** A protocol between Cores of different owners, with versions,
+  retries and storage while the other side is down. That is close to Matrix, and
+  much larger than encrypted DMs.
+- **It proves nothing about who is on the other end.** The code, a trusted honk
+  key or the vouch is still needed; a direct link only changes how bytes travel.
+
+**The shortcut inside one Core.** When ann and ben are both users of one Core and
+on one network, the Core puts ann's encrypted line straight into ben's mailbox:
+
+```
+ann's device -> e2e-send to ben on libera
+Core: is "ben" on libera the nick of one of my own connections right now?
+  yes -> into ben's device mailboxes, no PRIVMSG
+  no  -> PRIVMSG ben over libera, as before
+```
+
+The test is the nick a connection of this Core holds at that moment, which is the
+same person IRC would deliver to. No account matching is needed. The lines stay
+end-to-end encrypted; the Core reads nothing it did not see before, because it
+sent those PRIVMSGs anyway. What changes: the IRC network no longer sees these
+DMs, and there are no flood limits or dropped lines between users of honk.cloud.
+Devices are not told which way a line went.
+
+**Later, maybe: a direct link between Cores.** The `e2e-in` and `e2e-send`
+messages carry opaque lines, so a direct link can be added without changing the
+encryption: both Cores offer it over IRC, connect, and fall back to IRC when the
+link fails. It would be off by default, with one config key, as ADR 0007 asks.
+
 ### Joining devices
 
 A device joins in two steps, and the Core must not be able to do the second one:

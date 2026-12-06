@@ -90,6 +90,14 @@ is not one: the web UI never holds encryption keys.
 - **A router.** Copies of the lines you send, for your other devices, and changes
   to your trust list go from your device to your Core and out of its mailbox,
   encrypted per device, never over IRC.
+- **A shortcut inside one Core.** When the receiver's nick on that network is
+  held right now by a connection of the same Core, the Core puts the encrypted
+  line straight into the receiver's device mailboxes instead of sending a
+  PRIVMSG. The line stays end-to-end encrypted, and devices are not told which
+  way it went. Users of one honk.cloud then have no flood limits or dropped lines
+  between them, and the IRC network does not see those DMs.
+
+Between people on different Cores, lines travel over IRC.
 
 There is no offline start: a chat begins only when both people have a device
 attached, and a request waits in the mailbox until then.
@@ -240,6 +248,13 @@ Encryption cannot protect you from the program doing the encrypting, so:
 - **A full Double Ratchet.** Heals faster after a stolen key, but adds much state,
   and IRC lines can go missing.
 - **Encryption only between users of one Core.** Simpler, but not IRC.
+- **A direct link between Cores, set up over IRC (as DCC was).** No flood limits
+  or dropped lines, and the network sees less. But it shows each peer your IP
+  address, fails behind home NAT and on phones without a relay, opens a port
+  anyone can push to, and needs a protocol between Cores of different owners.
+  Left for later: the lines it would carry are the same opaque lines, so it can
+  be added without changing the encryption, off by default with its own config
+  key (ADR 0007), falling back to IRC.
 
 ## Consequences
 
