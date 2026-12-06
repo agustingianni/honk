@@ -8,8 +8,8 @@
  *   :srv 671 goose alice :is using a secure connection  -> one more line (see `detail`)
  *   :srv 318 goose alice :End of /WHOIS list.        -> the block shows
  *
- * A WHOWAS reply has a 312 and a 330 too. Its lines never join a WHOIS reply: see the
- * 312 below, and onNumericLine in manager.ts for the 330.
+ * A WHOWAS reply has a 312 and a 330 too. Its lines never join a WHOIS reply: the
+ * manager takes them before it asks Whois (see onNumericLine in manager.ts).
  *
  * Each server has its own Whois, so nothing here takes a server id. Whois gets what it
  * needs from the manager through WhoisHost.
@@ -24,8 +24,6 @@ export interface WhoisHost {
   fold(name: string): string;
   /** Shows the lines of a reply to a command, where you are. */
   showReply(lines: readonly string[]): void;
-  /** True while a WHOWAS reply you asked for arrives for `nick`: its 312 is not a WHOIS line. */
-  inWhowas(nick: string | undefined): boolean;
   /** `nick` is a bot (#378): its WHOIS reply said so. */
   markBot(nick: string): void;
 }
@@ -57,8 +55,6 @@ export class Whois {
       return true;
     },
     "312": (args) => {
-      // In a WHOWAS reply: the server they were on. The manager keeps it for that reply.
-      if (this.host.inWhowas(args[0])) return false;
       this.add(args[0], { server: args[1], serverInfo: args[2] });
       return true;
     },

@@ -1012,7 +1012,6 @@ export class IrcManager {
     const whois = new Whois({
       fold: (name) => this.key(serverId, name),
       showReply: (lines) => this.showReply(serverId, lines),
-      inWhowas: (nick) => this.inWhowas(serverId, nick),
       markBot: (nick) => this.conns.get(serverId)?.users.markBot(nick),
     });
     return createControl(whois);
@@ -2625,6 +2624,10 @@ export class IrcManager {
     ctrl.asked.numeric();
     const list = modeListReply(code);
     if (list) return this.onModeListReply(serverId, session, list.kind, list.end, args);
+    // In a WHOWAS reply: the server they were on (312), the account they used (330). A
+    // WHOIS reply has them too, so this comes before the modules.
+    if ((code === "312" || code === "330") && this.inWhowas(serverId, args[0]))
+      return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
     // A module of this server may handle it. If none does, or the one that could says it
     // is not its reply, the switch goes on as before.
     if (ctrl.numerics.get(code)?.(args)) return;
@@ -2648,15 +2651,6 @@ export class IrcManager {
       case "305":
       case "306":
         return this.onOwnAway(serverId, code === "306");
-      case "312":
-        // In a WHOWAS reply: the server they were on. Whois (whois.ts) left it for here.
-        if (this.inWhowas(serverId, args[0])) return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
-        break;
-      case "330":
-        // "bob bob :was logged in as": in a WHOWAS reply, the account they used. In a
-        // WHOIS reply it is one more line, below.
-        if (this.inWhowas(serverId, args[0])) return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
-        break;
       case "331":
       case "332": {
         const channel = args[0] ?? "";
@@ -2809,8 +2803,7 @@ export class IrcManager {
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
-    // Any other reply between 311 and 318, such as 330 (logged in as) or 671 (uses TLS),
-    // is one more WHOIS line.
+    // One more WHOIS line, such as 330 or 671: see Whois.detail.
     if (ctrl.whois.detail(code, args)) return;
     // Any other reply inside a WHOWAS reply, such as 338 (the real host): honk words only
     // the 312 and the 330, and a line on its own would split the block.
