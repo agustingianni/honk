@@ -535,6 +535,58 @@ function setConfig(server: ServerState, config: ServerConfig): void {
   server.tls = resolvePort(config).tls;
 }
 
+/**
+ * Everything honk holds for one open server, from addServer until closeServer:
+ *
+ *   state    the plain data the UI reads, in the snapshot
+ *   control  honk's own bookkeeping for it
+ *   conn     its Session: none before the first connect, nor after closeConnection
+ *
+ * The manager keeps one per server, in `handles`. A /disconnect keeps the Session (see
+ * disconnectServer), so `conn` is there while disconnected too.
+ */
+class ServerHandle {
+  conn?: Connection;
+
+  constructor(
+    readonly state: ServerState,
+    readonly control: ServerControl,
+  ) {}
+}
+
+/**
+ * A read-only view of one part of each open server, by server id, such as its state.
+ * The manager had a map for each part before ServerHandle; these views keep those reads
+ * working until each caller uses the handle itself (#629 to #632). They read through
+ * `handles`, so they find nothing for an unknown id.
+ */
+class ServerPartView<T> {
+  constructor(
+    private readonly handles: ReadonlyMap<string, ServerHandle>,
+    private readonly part: (handle: ServerHandle) => T | undefined,
+  ) {}
+
+  get(serverId: string): T | undefined {
+    const handle = this.handles.get(serverId);
+    return handle && this.part(handle);
+  }
+
+  has(serverId: string): boolean {
+    return this.get(serverId) !== undefined;
+  }
+
+  *[Symbol.iterator](): IterableIterator<[string, T]> {
+    for (const [serverId, handle] of this.handles) {
+      const value = this.part(handle);
+      if (value !== undefined) yield [serverId, value];
+    }
+  }
+
+  *values(): IterableIterator<T> {
+    for (const [, value] of this) yield value;
+  }
+}
+
 /** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
 function stopOnConnect(ctrl: { onConnectTimer?: ReturnType<typeof setTimeout> }): void {
   clearTimeout(ctrl.onConnectTimer);
@@ -607,10 +659,12 @@ export interface ReloadResult {
 export class IrcManager {
   /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
   private passwordCommands = oneAtATime();
-  /** The Session of each Server that has connected, with what honk keeps beside it. */
-  private conns = new Map<string, Connection>();
-  private servers = new Map<string, ServerState>();
-  private controls = new Map<string, ServerControl>();
+  /** Each open server's state, bookkeeping and Session, by server id. */
+  private readonly handles = new Map<string, ServerHandle>();
+  /** Views of `handles`: the Session of each server that has one, the state, the bookkeeping. */
+  private readonly conns = new ServerPartView(this.handles, (handle) => handle.conn);
+  private readonly servers = new ServerPartView(this.handles, (handle) => handle.state);
+  private readonly controls = new ServerPartView(this.handles, (handle) => handle.control);
   private serverOrder: string[] = [];
   private active: ActiveBuffer | null = null;
   /** The buffer that was on screen when honk quit, while honk waits for it. See reopen.ts. */
@@ -980,35 +1034,43 @@ export class IrcManager {
     }
   }
 
-  private getControl(serverId: string): ServerControl {
-    let ctrl = this.controls.get(serverId);
-    if (!ctrl) {
-      ctrl = this.newControl(serverId);
-      this.controls.set(serverId, ctrl);
-    }
-    return ctrl;
+  /**
+   * The state, bookkeeping and Session of an open server. Every caller runs for a server that is open: its
+   * events stop before closeServer removes it, and a public method checks first. So an
+   * unknown id is a bug in honk, which *status shows when it happens in an event.
+   */
+  private handle(serverId: string): ServerHandle {
+    const handle = this.handles.get(serverId);
+    if (!handle) throw new Error(`no open server with the id "${serverId}"`);
+    return handle;
   }
 
-  /** The bookkeeping of a new server, with the modules that keep its state. */
-  private newControl(serverId: string): ServerControl {
+  private getControl(serverId: string): ServerControl {
+    return this.handle(serverId).control;
+  }
+
+  /**
+   * Makes the handle of a new server: its bookkeeping, with the modules that keep its
+   * state (Whois, MissedDms), which read the handle itself.
+   */
+  private addHandle(server: ServerState): void {
+    const serverId = server.id;
     const whois = new Whois({
       fold: (name) => this.key(serverId, name),
       showReply: (lines) => this.showReply(serverId, lines),
-      markBot: (nick) => this.conns.get(serverId)?.users.markBot(nick),
+      markBot: (nick) => handle.conn?.users.markBot(nick),
     });
     const missedDms = new MissedDms({
-      server: () => this.servers.get(serverId),
-      missed: () => this.controls.get(serverId)?.missed,
-      setMissed: (window) => {
-        const ctrl = this.controls.get(serverId);
-        if (ctrl) ctrl.missed = window;
-      },
+      server: () => handle.state,
+      missed: () => handle.control.missed,
+      setMissed: (window) => (handle.control.missed = window),
       syncMarker: () => this.logRecorder?.syncMarker(serverId),
       askedTargets: () => this.logRecorder?.askedTargets(serverId),
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
       askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
     });
-    return createControl(whois, missedDms);
+    const handle = new ServerHandle(server, createControl(whois, missedDms));
+    this.handles.set(serverId, handle);
   }
 
   /** The server's casemapping, which decides which names are the same. See nameKey. */
@@ -1433,8 +1495,7 @@ export class IrcManager {
         buffers: { [STATUS_BUFFER]: statusBuf },
         bufferOrder: [STATUS_BUFFER],
       };
-      this.servers.set(config.id, server);
-      this.controls.set(config.id, this.newControl(config.id));
+      this.addHandle(server);
       this.serverOrder.push(config.id);
       this.takeNotices();
       if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
@@ -1569,7 +1630,7 @@ export class IrcManager {
         }
       }),
     };
-    this.conns.set(serverId, conn);
+    this.handle(serverId).conn = conn;
     return conn;
   }
 
@@ -1577,7 +1638,7 @@ export class IrcManager {
   private closeConnection(serverId: string, reason: string): void {
     const conn = this.conns.get(serverId);
     if (!conn) return;
-    this.conns.delete(serverId);
+    this.handle(serverId).conn = undefined;
     conn.unsubscribe();
     conn.session.stop(reason);
     // Its lists leave the screen now: the next Session starts with none.
@@ -4550,8 +4611,7 @@ export class IrcManager {
     const servers = demoServers(Date.now());
     for (const server of servers) {
       if (this.servers.has(server.id)) continue;
-      this.servers.set(server.id, server);
-      this.controls.set(server.id, this.newControl(server.id));
+      this.addHandle(server);
       this.serverOrder.push(server.id);
     }
     this.takeNotices();
@@ -4565,8 +4625,7 @@ export class IrcManager {
     const ctrl = this.controls.get(serverId);
     if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
     if (ctrl) stopOnConnect(ctrl);
-    this.servers.delete(serverId);
-    this.controls.delete(serverId);
+    this.handles.delete(serverId);
     this.readMarkerTracker.forget(serverId);
     this.serverOrder = this.serverOrder.filter((id) => id !== serverId);
   }
