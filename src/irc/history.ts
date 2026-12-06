@@ -19,6 +19,7 @@
 
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
+import { isSecureLine } from "./secureDm.prototype.ts";
 import { type IgnoreType, ignoreTypeOf } from "./ignore.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
 import type { LineTime } from "../clock.ts";
@@ -432,6 +433,8 @@ export class History {
       const rawText = v?.type === "privmsg" || v?.type === "notice" ? v.text : (msg.params[1] ?? "");
       const ctcp = parseCtcp(rawText);
       if (!isShown(cmd === "NOTICE" ? "notice" : "privmsg", ctcp)) continue;
+      // PROTOTYPE e2e: an encrypted line played back is never shown or logged as text.
+      if (isSecureLine(rawText)) continue;
       const isSelf = sameNick(from, server.nick, casemapping);
       // A line to "@#rust" (its ops only) goes to #rust, marked "[@]", as it does live.
       const routed = routeLine(msg.params[0] ?? STATUS_BUFFER, ctcp ? ctcp.text : rawText, from, isSelf, session.isupport.statusmsg, chantypesOf(server));

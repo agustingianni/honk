@@ -87,6 +87,7 @@ import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
+import { isSecureLine, SecureDms } from "./secureDm.prototype.ts";
 import {
   dmTargets,
   targetsOf,
@@ -697,6 +698,22 @@ export class IrcManager {
     renameChannel: (serverId, from, to) => this.onChannelRenamed(serverId, from, to),
     ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
     emit: () => this.emit(),
+  });
+  /** PROTOTYPE e2e: encrypted DMs. See secureDm.prototype.ts. */
+  private secure = new SecureDms({
+    sendRaw: (serverId, peer, text) => this.liveSession(serverId)?.send("PRIVMSG", [peer, text]) ?? false,
+    room: (serverId, peer) => this.liveSession(serverId)?.room("PRIVMSG", peer) ?? 400,
+    showChat: (serverId, peer, kind, text, self) => {
+      const server = this.servers.get(serverId);
+      const from = self ? (server?.nick ?? "") : peer;
+      this.pushMessage(serverId, peer, makeMessage(kind, text, { from, isSelf: self, isMention: !self, isHistory: false }));
+      this.emit();
+    },
+    note: (serverId, peer, text, kind = "system") => {
+      this.pushMessage(serverId, peer, makeMessage(kind, text));
+      this.emit();
+    },
+    fold: (serverId, nick) => this.key(serverId, nick),
   });
   /** PRIVMSG, actions and NOTICE as they arrive. See chat.ts. */
   private chat = new Chat({
@@ -2215,7 +2232,15 @@ export class IrcManager {
           if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.offer(serverId, msg.source ?? v.from, v.ctcp.text);
           return;
         }
-        this.chat.privmsg(serverId, v, tags);
+        // PROTOTYPE e2e: a protocol line never shows as text. Only a fresh one to you counts:
+        // a bouncer's playback of an old handshake must not start one.
+        if (!v.ctcp && isSecureLine(v.text)) {
+          if (fresh && !this.hidingLine && !isChannelName(v.target, chantypesOf(this.servers.get(serverId)))) {
+            this.secure.incoming(serverId, v.from, v.text, this.same(serverId, v.from, this.servers.get(serverId)?.nick ?? ""));
+          }
+          return this.typingEnds(serverId, v.from, v.target);
+        }
+        this.chat.privmsg(serverId, this.markPlain(serverId, v), tags);
         return this.typingEnds(serverId, v.from, v.target);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
@@ -2228,7 +2253,7 @@ export class IrcManager {
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
-        this.chat.notice(serverId, v, tags);
+        this.chat.notice(serverId, this.markPlain(serverId, v), tags);
         return this.typingEnds(serverId, v.from, v.target);
       case "tagmsg":
         return this.onTagmsg(serverId, v, msg.tags, fresh);
@@ -4834,10 +4859,35 @@ export class IrcManager {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 
+    // PROTOTYPE e2e: /secure, /secure ok, /secure off in a DM.
+    const secureCmd = /^\/secure(?:\s+(\S*))?\s*$/i.exec(trimmed);
+    if (secureCmd && this.active) {
+      const { serverId, buffer } = this.active;
+      const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)];
+      if (buf?.kind !== "dm") {
+        this.pushMessage(serverId, buffer, makeMessage("error", "/secure works in a DM."));
+        return "refused";
+      }
+      this.secure.command(serverId, buf.name, (secureCmd[1] ?? "").toLowerCase());
+      this.emit();
+      return;
+    }
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
     if (!this.sendText(raw)) return "refused";
+  }
+
+  /**
+   * PROTOTYPE e2e: a plain-text line from someone you have an encrypted chat with gets a
+   * mark, so a server can't slip in a line that looks encrypted.
+   */
+  private markPlain<T extends { from: string; target: string; text: string; ctcp?: { command: string; text: string } }>(serverId: string, v: T): T {
+    const server = this.servers.get(serverId);
+    if (isChannelName(v.target, chantypesOf(server)) || this.same(serverId, v.from, server?.nick ?? "")) return v;
+    if (!this.secure.has(serverId, v.from)) return v;
+    const mark = (t: string) => this.secure.markPlain(serverId, v.from, t);
+    return { ...v, text: mark(v.text), ...(v.ctcp && { ctcp: { ...v.ctcp, text: mark(v.ctcp.text) } }) };
   }
 
   /**
@@ -4936,6 +4986,12 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
+    // PROTOTYPE e2e: an encrypted DM takes every line, or sends none. Never plain text.
+    if (this.secure.has(serverId, buffer)) {
+      const sent = this.secure.send(serverId, buffer, "message", raw);
+      if (sent) this.typing.sentMessage(serverId, buffer);
+      return sent;
+    }
     // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
     const limits = session.multiline;
     if (raw.includes("\n") && limits) return this.sendBatches(serverId, session, buffer, raw, limits);
@@ -4962,6 +5018,7 @@ export class IrcManager {
       return false;
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
+    if (this.secure.has(serverId, buffer)) return this.secure.send(serverId, buffer, "message", text);
     for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
     this.typing.sentMessage(serverId, buffer);
     return true;
@@ -4988,6 +5045,8 @@ export class IrcManager {
     parts: readonly string[],
   ): boolean {
     if (!this.mayTalkIn(serverId, target)) return false;
+    // PROTOTYPE e2e: /me, /msg and /notice to an encrypted DM too.
+    if (this.secure.has(serverId, target)) return this.secure.send(serverId, target, kind === "notice" ? "notice" : kind, text);
     this.outbox.send(serverId, session, target, kind, text, parts);
     this.typing.sentMessage(serverId, target);
     return true;
