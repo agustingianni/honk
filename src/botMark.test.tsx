@@ -8,7 +8,7 @@ import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";
-import { usersCount } from "./ui/ChatPane.tsx";
+import { usersCount } from "./ui/display.ts";
 import { applyGlyphs } from "./ui/glyphs.ts";
 
 let irc: FakeIrcd;
@@ -81,7 +81,7 @@ test("in ASCII mode, the mark is [b]", async () => {
 });
 
 test("the title bar counts users and bots apart, as the user list does", () => {
-  expect(usersCount([{ bot: false }, {}, {}])).toBe("3 users");
+  expect(usersCount([{}, {}, {}])).toBe("3 users");
   expect(usersCount([{}, {}, { bot: true }])).toBe("2 users, 1 bot");
   expect(usersCount([{}, { bot: true }, { bot: true }])).toBe("1 user, 2 bots");
 });

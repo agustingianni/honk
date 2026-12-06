@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { nameKey } from "./names.ts";
-import { UserLists } from "./userList.ts";
+import { firstBot, UserLists } from "./userList.ts";
 
 function setup(prefix = "(ov)@+") {
   let folds = 0;
@@ -18,6 +18,18 @@ function setup(prefix = "(ov)@+") {
 const shown = (lists: UserLists, channel: string) => lists.list(channel).map((u) => u.prefix + u.nick);
 
 describe("UserLists", () => {
+  test("bots come after the people, each part by rank then nick (#378)", () => {
+    const { lists } = setup();
+    lists.namesReply("#honk", "@ChanServ @alice +bob ci goose");
+    lists.endOfNames("#honk");
+    lists.markBot("ChanServ");
+    lists.markBot("ci");
+    expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "goose", "@ChanServ", "ci"]);
+    expect(firstBot(lists.list("#honk"))).toBe(3);
+    expect(firstBot([{}, {}])).toBe(2);
+    expect(firstBot([])).toBe(0);
+  });
+
   test("NAMES replaces the list at its end, and strips user@host", () => {
     const { lists } = setup();
     lists.join("#honk", "goose");

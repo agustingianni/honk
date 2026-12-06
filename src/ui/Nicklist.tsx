@@ -1,6 +1,7 @@
 import { MouseButton } from "@opentui/core";
 import { memo } from "react";
 import { type Casemapping, nameKey } from "../irc/names.ts";
+import { firstBot } from "../irc/userList.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";
 import { Clickable, isMenuPress } from "./Clickable.tsx";
@@ -32,15 +33,10 @@ function botsHeader(count: number): string {
   return `BOTS (${count})`;
 }
 
-/**
- * The people and the bots of a user list, each in the list's order. The bots get
- * their own section under the people, so a row needs no bot mark.
- */
-function splitBots<T extends { bot?: boolean }>(users: readonly T[]): { people: T[]; bots: T[] } {
-  const people: T[] = [];
-  const bots: T[] = [];
-  for (const u of users) (u.bot ? bots : people).push(u);
-  return { people, bots };
+/** The people and the bots of a user list, sorted by UserLists: the bots come last (#378). */
+function splitBots(users: readonly NickEntry[]): { people: readonly NickEntry[]; bots: readonly NickEntry[] } {
+  const at = firstBot(users);
+  return { people: users.slice(0, at), bots: users.slice(at) };
 }
 
 /** The cells a nick gets in a user list `width` cells wide. */
@@ -53,10 +49,12 @@ export function nicklistNickRoom(width: number): number {
  * with its padding, between NICKLIST_MIN and NICKLIST_MAX.
  */
 export function nicklistWidth(users: readonly NickEntry[]): number {
-  const { people, bots } = splitBots(users);
-  const headers = [nicklistHeader(people.length), ...(bots.length > 0 ? [botsHeader(bots.length)] : [])];
-  let need = 0;
-  for (const h of headers) need = Math.max(need, HEADER_PAD_LEFT + cellWidth(h) + HEADER_PAD_RIGHT);
+  const people = firstBot(users);
+  const bots = users.length - people;
+  let need =
+    HEADER_PAD_LEFT +
+    HEADER_PAD_RIGHT +
+    Math.max(cellWidth(nicklistHeader(people)), bots > 0 ? cellWidth(botsHeader(bots)) : 0);
   for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(u.nick));
   return clamp(need, NICKLIST_MIN, NICKLIST_MAX);
 }
@@ -142,7 +140,8 @@ export const Nicklist = memo(function Nicklist({
           {bots.length > 0 && (
             // The bots, under the people (#378): one blank row, then their own header. It
             // scrolls with the rows: pinned under USERS, it would take a row from the
-            // people in every channel with a bot. Ops bots sort here too, not with the ops.
+            // people in every channel with a bot.
+            // Ops bots sort here too, not with the ops: see UserLists.
             <box paddingTop={1} paddingLeft={HEADER_PAD_LEFT} paddingRight={HEADER_PAD_RIGHT}>
               <text fg={theme.fgMuted}>
                 <strong>{botsHeader(bots.length)}</strong>

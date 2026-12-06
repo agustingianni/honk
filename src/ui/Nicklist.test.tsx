@@ -67,11 +67,12 @@ async function listRows(users: NickEntry[]): Promise<string[]> {
 }
 
 test("bots get their own section under the people, an ops bot keeps its @", async () => {
+  // In the order UserLists sorts them: the bots last.
   const users: NickEntry[] = [
-    { prefix: "@", nick: "ChanServ", bot: true },
     { prefix: "@", nick: "alice" },
-    { prefix: "", nick: "ci", bot: true },
     { prefix: "", nick: "goose" },
+    { prefix: "@", nick: "ChanServ", bot: true },
+    { prefix: "", nick: "ci", bot: true },
   ];
   expect(await listRows(users)).toEqual([
     "",

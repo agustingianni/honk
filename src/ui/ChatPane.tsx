@@ -29,7 +29,7 @@ import "./ChatInput.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type Draft, Drafts } from "./drafts.ts";
 import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
-import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate, usersCount } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { type FeedWindow, feedWindow, growAbove, growBelow, windowRows } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
@@ -114,17 +114,6 @@ interface ChatPaneProps {
 }
 
 /** What App asks of the pane, for Ctrl+C. */
-/**
- * The user count of a channel's title bar: "3 users", or "2 users, 1 bot" when some are
- * bots, so it matches the USERS and BOTS headers of the user list (#378).
- */
-export function usersCount(users: readonly { bot?: boolean }[]): string {
-  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const bots = users.filter((u) => u.bot).length;
-  const people = count(users.length - bots, "user");
-  return bots === 0 ? people : `${people}, ${count(bots, "bot")}`;
-}
-
 export interface ChatPaneHandle {
   /** Clears the input and keeps its text for Up. False when the input was empty. */
   putAway: () => boolean;
