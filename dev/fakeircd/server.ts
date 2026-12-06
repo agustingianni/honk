@@ -240,7 +240,7 @@ export class FakeIrcd {
   readonly failHistoryIn = new Set<string>();
   /** CHATHISTORY TARGETS gets a FAIL and no batch while this is true. */
   failTargets = false;
-  /** Lowercase nicks that CHATHISTORY TARGETS leaves out, as a server may (ircv3-specifications#604). */
+  /** Lowercase nicks or channels that CHATHISTORY TARGETS leaves out, as a server may (ircv3-specifications#604). */
   readonly hiddenTargets = new Set<string>();
   /** Lowercase targets whose CHATHISTORY gets no reply until releaseHistory(). */
   readonly holdHistoryIn = new Set<string>();

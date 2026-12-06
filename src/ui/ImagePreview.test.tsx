@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, onTestFinished, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { type FetchedImage, PreviewError } from "../images/fetchImage.ts";
@@ -194,6 +194,7 @@ const okLoad = loadPng(4, 3);
 test("the box ignores the click that comes right after it opens, the second half of a double-click", async () => {
   // Right after, also when the first renders take longer than DOUBLE_CLICK_MS.
   const startClock = stopClickClock();
+  onTestFinished(startClock);
   const overlay = await renderOverlay(okLoad);
   try {
     await overlay.screen();
@@ -205,7 +206,6 @@ test("the box ignores the click that comes right after it opens, the second half
     await act(() => overlay.mockMouse.click(1, 1));
     expect(overlay.closed).toEqual([1]);
   } finally {
-    startClock();
     await overlay.destroy();
   }
 });
