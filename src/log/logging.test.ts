@@ -991,7 +991,7 @@ test("a live line from a server clock far ahead shows at the time it came, and m
   // Reading #honk marks it read up to "on time", the newest line with a time it can trust, not in 2099 (#142).
   manager.setFocused(true);
   manager.setActive("net", "#honk");
-  await Bun.sleep(300);
+  await until(() => fake.received.some((l) => l.command === "MARKREAD"));
   manager.setActive("net", "*status");
   await fake.synced();
   const marks = fake.received.filter((l) => l.command === "MARKREAD").map((l) => l.params[1]);

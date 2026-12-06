@@ -511,16 +511,20 @@ export class FakeIrcd {
       const clients = [...this.clients].filter((c) => c.registered && !c.sock.destroyed && !c.sock.readableEnded);
       if (clients.length === 0) throw new Error("fakeircd: synced() with no registered client");
       const from = this.received.length;
-      const pongs = clients.map((c) =>
-        this.waitFor((l) => l.client === c.id && l.command === "PONG" && l.params.at(-1) === token, 5000).catch(() => {
-          throw new Error(`fakeircd: synced() got no PONG from client ${c.id} (${c.nick})`);
-        }),
-      );
+      const pongs = clients.map((c) => this.pongFrom(c, token));
       for (const c of clients) this.sendRaw(`PING :${token}`, c.id);
       await Promise.all(pongs);
-      if (this.received.slice(from).every((l) => l.command === "PONG" && l.params.at(-1) === token)) return;
+      if (!this.received.slice(from).some((l) => l.command !== "PONG")) return;
     }
     throw new Error("fakeircd: synced(): the clients still send after 20 rounds");
+  }
+
+  private async pongFrom(c: Client, token: string): Promise<void> {
+    try {
+      await this.waitFor((l) => l.client === c.id && l.command === "PONG" && l.params.at(-1) === token, 5000);
+    } catch {
+      throw new Error(`fakeircd: synced() got no PONG from client ${c.id} (${c.nick})`);
+    }
   }
   private syncs = 0;
 

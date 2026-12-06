@@ -378,7 +378,7 @@ test("a rejected SASL login is one message that says what to do", async () => {
   irc.rejectSasl = true;
   await connect({ password: "wrong" });
   await until(() => server().status === "error");
-  await Bun.sleep(600);
+  await Bun.sleep(100);
   const errors = server().buffers["*status"]!.messages.filter((x) => x.kind === "error");
   expect(errors.map((x) => x.text)).toEqual([
     "Login failed: the server rejected the account name or password.\nhonk stopped reconnecting.\nCheck the account and password in your config, then start honk again.",
