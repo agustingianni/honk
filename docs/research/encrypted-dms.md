@@ -618,6 +618,115 @@ fake GitHub on localhost. The environment variables `HONK_E2E_GITHUB_API` and
 - **G4. Anyone who starts a chat learns your GitHub name**, because honk sends it
   to every peer that has the feature. That is the cost of the automatic check.
 
+### What research found about Verify with GitHub
+
+Three research passes on 2026-12-06 covered: GitHub and SSH signatures, the protocol
+and trust rules, and the UX. The signing step itself holds up. Signing t, the role
+and both names is the ISO pattern, which Krawczyk shows stops identity misbinding
+([SIGMA paper, section 4](https://www.cs.bu.edu/~goldbe/teaching/sigma.pdf)). The
+sshsig check is correct. The weak points are the trust rules around it.
+
+**Security, most severe first:**
+
+- **R1. A quietly accepted new key lets a GitHub account takeover sit in the
+  middle (high).** Mallory steals a session cookie, or an OAuth token with the
+  `write:public_key` scope. She adds her key and leaves ben's key listed. Our
+  rule accepts her key with a quiet note. Keybase required every new key to be
+  signed by an old one ([Keybase docs](https://book.keybase.io/docs/server)), and
+  Matrix does the same with cross-signing. Fix: if a trusted key is still listed,
+  ask the peer to sign again with it. If it cannot, show a loud warning and use the
+  code. The signing-keys API also returns `created_at`, so honk can say "this key
+  was added 2 days ago".
+- **R2. GitHub names can be reused (high).** After a rename, the old name is free
+  at once. After an account is deleted, it is free 90 days later
+  ([GitHub docs](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-user-account-settings/changing-your-github-username)).
+  GitHub does not ask for proof of the private key when someone adds a public key,
+  so Mallory can register "alice" and list Alice's old public key next to his own.
+  With R1, that passes. Fix: store the numeric id from `GET /users/NAME`, as
+  `github.com:12345`, and warn loudly when the same name has a new id.
+- **R3. IRC nicks are not signed (medium).** Eve takes the nick "ben" and passes
+  the handshake lines between Alice and Bob. Alice's window "ben" then says "GitHub
+  user bob-gh", lines Alice types to "ben" reach Bob, and the "seen" list is
+  poisoned. Fix: each side adds the nicks it sees (its own and the peer's) to what
+  it signs. Eve's relay then gives two different views, and the check fails.
+- **R4. "none" from someone who used GitHub before is a quiet downgrade
+  (medium).** A man in the middle sends "none" to both sides, and both get the calm
+  "compare the code" note. The code still catches him, but only if people really
+  compare it, and studies show most do not
+  ([Vaziripour et al. 2017](https://www.usenix.org/conference/soups2017/technical-sessions/presentation/vaziripour):
+  14% found the step without help). Fix: remember that a peer used GitHub, and
+  treat "none" or a GitHub failure from that peer as a loud warning.
+- **R5. The signature is a lasting record of who talked to whom (medium,
+  depending on the threat model).** With our message, Alice can prove to anyone
+  that GitHub user ben ran a honk chat with GitHub user alice. OTR and Signal
+  avoid this. The best cheap fix: use the SSH key once to sign a long-lived honk
+  X25519 key ("honk key K belongs to github:ben"), then authenticate each chat with
+  an extra Diffie-Hellman using K, as Signal's X3DH does
+  ([X3DH section 4.4](https://signal.org/docs/specifications/x3dh/#deniability)).
+  This also removes the ssh-agent call, and the YubiKey touch, from every chat.
+- **R6. Login keys are risky to sign with (medium).** They often sit in agents
+  forwarded with `ssh -A`, so root on that other server can sign as ben while he is
+  logged in. GitHub also deletes login keys that have not been used for a year
+  ([GitHub docs](https://docs.github.com/en/authentication/troubleshooting-ssh/deleted-or-missing-ssh-keys)),
+  which would fire the "key changed" refusal for honest people. Fix: prefer
+  signing keys, and say when a login key is used. This conflicts with G3: most
+  people only have login keys.
+- **R7. Rate limits on a shared IP (medium, high for a hosted honk).** 60 requests
+  per hour per IP. A VPS with many users runs out, and everyone falls back to the
+  code. Fix: an optional token in the config.
+
+**Small fixes found in the code:**
+
+- The RSA size check counts bytes, so a 2041-bit key passes. Use the real bit length.
+- `Promise.all` fails the whole check when only `USER.keys` is down. Use the
+  signing-keys answer alone when it is enough.
+- The signing-keys request has no `per_page=100`, so a user with more than 30
+  signing keys is cut off.
+- When a "sig+" line is lost, honk joins the wrong pieces and says "someone may be
+  in the middle". It should say "a line was lost, compare the code".
+- `HONK_E2E_GITHUB_API` changes where keys come from. A real build must not read it.
+- `ssh-keygen -Y sign` needs OpenSSH 8.1 or newer. Check `ssh -V` and say so.
+- YubiKey `sk-` keys: the format is documented
+  ([PROTOCOL.u2f](https://raw.githubusercontent.com/openssh/openssh-portable/master/PROTOCOL.u2f))
+  and WebCrypto can check it. Check the "user present" bit.
+
+**UX, the must-haves:**
+
+- **U1. Trust marks a peer cannot type.** `[encrypted]` and `[e]` are text. Ben
+  can type "[e] Encrypted. ben is verified". Put marks in the header, the status
+  bar, and a gutter column, never in the message (this is finding 19).
+- **U2. A state in words, in the header.** For example `E2E: verified (GitHub
+  ben-gh)`, `E2E: NOT verified - /secure`, `plain text`. A lone lock icon is
+  misread as "trustworthy", which is why Chrome removed its padlock
+  ([Chromium blog, 2023](https://blog.chromium.org/2023/05/an-update-on-lock-icon.html)).
+- **U3. Check GitHub first, and show the code only if it is needed** (fixes G2).
+  WhatsApp's key transparency works the same way: automatic first, manual as the
+  fallback ([Meta, 2023](https://engineering.fb.com/2023/04/13/security/whatsapp-key-transparency/)).
+  But keep the code available in `/secure info`, so the other side can still
+  compare it.
+- **U4. Keep "type the code you hear".** Kainda et al. ranked this first, because
+  users cannot skip it
+  ([SOUPS 2009](https://cups.cs.cmu.edu/soups/2009/proceedings/a11-kainda.pdf)).
+  Their most common error was typing a number the user already had in mind. So
+  catch "you typed your own code": `768 559 is YOUR code. Type the code ben reads
+  to you.`
+- **U5. A matching code after a key change must update trust** (fixes G1): "Code
+  matches. Type /trust to remember ben-gh's new key."
+- **U6. A warning names one safe action, and the risky action takes effort.**
+  "Promote" the safe choice (Felt et al., CHI 2015). For the risky one, make the
+  user type the new name: `/trust m4llory`, not a bare `/trust`. Never accept
+  /trust while a warning is open: require the code.
+
+**UX, the should-haves:** rare warnings look different from routine notes (a
+different mark, bold, several lines), because attention drops after the second
+time the same warning is seen (Anderson et al., CHI 2015). Show the profile link
+and the date you trusted a name, and point out a name close to one you trust
+(`ben-g` and `ben-gh`). Add `/trust list` and `/untrust ben-gh`. After a restart,
+show the state again before the user sends anything. Never use color alone.
+At startup, check the setup and say exactly what to do: "Your key SHA256:ab12...
+is not on GitHub user agust1n. Add it at github.com/settings/keys." Or: "No SSH
+key in your agent. Run: ssh-add ~/.ssh/id_ed25519".
+
 ### Log in with Google or Microsoft: only for organizations
 
 "Log in with" uses OpenID Connect (OIDC). The provider signs an ID token that names
@@ -683,8 +792,11 @@ for the name.
 6. **A second Codex review**, if wanted: its safety filter refused the round-2
    prompt. It mentions applying for "Daybreak" access for security work.
 7. **Verify with GitHub**: the spike works (see "The Verify with GitHub spike").
-   Still open: G1 (learn a new key after the code matches), G2 (hold the code
-   note), YubiKey `sk-` keys, and a Core on a VPS, which needs its own key.
+   Before it ships: R1 to R4 (new keys need a signature from an old one, store
+   the GitHub id, sign the nicks, warn on a downgrade), U1 to U6, and the small
+   code fixes (see "What research found about Verify with GitHub"). To decide: R5,
+   a long-lived honk key signed once by the SSH key, which also fixes deniability.
+   Still open: YubiKey `sk-` keys, and a Core on a VPS, which needs its own key.
 8. **Later:** identity keys (check once per person), then maybe CPace. OpenID
    Connect only if an organization asks.
 
