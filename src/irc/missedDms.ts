@@ -12,8 +12,10 @@
  * The DMs open on screen ask too, since the list is only a hint. With no missed window
  * (the Log is off, or this is its first run), the open DMs ask for their latest History.
  *
- * The missed window itself (see missed.ts) stays in the manager's bookkeeping: missed
- * mentions use it too. Each server has its own MissedDms, which gets what it needs from
+ * The missed window itself (see missed.ts) stays in the manager's bookkeeping, because
+ * missed mentions use it too. The manager starts it when a connection drops. MissedDms
+ * starts it from the Log's Sync marker on the first connection, and adds the DMs it
+ * loads to it. Each server has its own MissedDms, which gets what it needs from
  * the manager through MissedDmsHost.
  */
 
@@ -94,10 +96,11 @@ export class MissedDms {
     const marker = this.host.syncMarker();
     // The first connection of this run: what you missed is what the Log misses. No
     // channel counts as missed, the same as on any start.
-    if (!this.host.missed() && marker !== undefined) {
-      this.host.setMissed({ since: marker, nick: server.nick, buffers: new Set() });
+    let missed = this.host.missed();
+    if (!missed && marker !== undefined) {
+      missed = { since: marker, nick: server.nick, buffers: new Set() };
+      this.host.setMissed(missed);
     }
-    const missed = this.host.missed();
     if (!missed) return this.loadOpenDms(server, session);
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
