@@ -280,3 +280,30 @@ test("when a later TARGETS page fails, the DMs of the earlier pages still load",
   await until(() => texts("bob").includes("are you there?"));
   expect(targetsAsked().length).toBe(2);
 });
+
+/** The DMs whose latest History honk asked for. */
+const latestAsked = () =>
+  irc.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "LATEST" && !l.params[1]?.startsWith("#")).map((l) => l.params[1]);
+
+test("without draft/chathistory, honk asks no TARGETS after a reconnect", async () => {
+  irc.withheldCaps.add("draft/chathistory");
+  await dropAndReconnect(() => irc.say("bob", "goose", "are you there?"));
+  // A line through the rejoined #honk: the login is over, and so is the time to ask.
+  irc.say("alice", "#honk", "after");
+  await until(() => texts("#honk").includes("after"));
+  expect(targetsAsked()).toEqual([]);
+});
+
+test("a TARGETS reply that honk did not ask for loads no DM", async () => {
+  await dropAndReconnect(() => irc.say("bob", "goose", "are you there?"));
+  await until(() => texts("bob").includes("are you there?"));
+  expect(latestAsked()).toEqual(["bob"]);
+  const at = timestampParam(Date.now());
+  irc.sendRaw(":fake.irc BATCH +t1 draft/chathistory-targets");
+  irc.sendRaw(`@batch=t1 :fake.irc CHATHISTORY TARGETS carol ${at}`);
+  irc.sendRaw(":fake.irc BATCH -t1");
+  irc.say("alice", "#honk", "after");
+  await until(() => texts("#honk").includes("after"));
+  await irc.synced();
+  expect(latestAsked()).toEqual(["bob"]);
+});

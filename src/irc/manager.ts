@@ -77,7 +77,6 @@ import {
   historyFailTarget,
   labelOf,
   requestHistory,
-  requestTargets,
   takeFailedHistoryRequest,
   takeHistoryRequest,
 } from "./history.ts";
@@ -90,18 +89,8 @@ import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
-import {
-  dmTargets,
-  targetsOf,
-  isMissedLine,
-  MISSED_MARGIN_MS,
-  type MissedWindow,
-  MISSED_TARGETS,
-  type MissedTargetsPaging,
-  type TargetsLine,
-  nextTargetsFrom,
-  TARGETS_BATCH_TYPES,
-} from "./missed.ts";
+import { isMissedLine, type MissedWindow, targetsOf, TARGETS_BATCH_TYPES } from "./missed.ts";
+import { MissedDms } from "./missedDms.ts";
 import { NetworkWatcher } from "./netwatch.ts";
 import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS, sameLine } from "./replay.ts";
 import { DEMO_START } from "./demo.ts";
@@ -321,10 +310,8 @@ interface ServerControl {
    * marker. See missed.ts.
    */
   missed?: MissedWindow;
-  /** True once this connection asked who wrote to you while it was down (TARGETS). */
-  targetsAsked: boolean;
-  /** The TARGETS pages for the DMs you missed, while their reply is coming. */
-  missedTargets?: MissedTargetsPaging;
+  /** The DMs you missed: TARGETS and their History. See missedDms.ts. */
+  missedDms: MissedDms;
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
@@ -411,7 +398,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(whois: Whois): ServerControl {
+function createControl(whois: Whois, missedDms: MissedDms): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -422,7 +409,7 @@ function createControl(whois: Whois): ServerControl {
     linkUp: false,
     missedMentions: [],
     missedTimer: null,
-    targetsAsked: false,
+    missedDms,
     asked: new AskedReplies(),
     whoRows: [],
     cycling: new Set(),
@@ -507,20 +494,6 @@ function joinPrefix(serverId: string): string {
 /** A /join request's key: the server and the channel's key (see nameKey). */
 function joinKey(serverId: string, channelKey: string): string {
   return joinPrefix(serverId) + channelKey;
-}
-
-/**
- * Asks for each DM's read marker and its newest History, from `anchor` ("*" or a
- * timestamp=). A DM has no JOIN to bring its marker, so honk asks (with
- * draft/read-marker). The server answers before the History, so a line you read on
- * another client isn't counted as missed. The Log asks for the rest. See logSync.ts.
- */
-function askDmHistory(session: Session, nicks: readonly string[], anchor: string): void {
-  const limit = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
-  for (const nick of nicks) {
-    session.markRead(nick);
-    requestHistory(session, "LATEST", nick, anchor, limit);
-  }
 }
 
 /**
@@ -1010,7 +983,19 @@ export class IrcManager {
       showReply: (lines) => this.showReply(serverId, lines),
       markBot: (nick) => this.conns.get(serverId)?.users.markBot(nick),
     });
-    return createControl(whois);
+    const missedDms = new MissedDms({
+      server: () => this.servers.get(serverId),
+      missed: () => this.controls.get(serverId)?.missed,
+      setMissed: (window) => {
+        const ctrl = this.controls.get(serverId);
+        if (ctrl) ctrl.missed = window;
+      },
+      syncMarker: () => this.logRecorder?.syncMarker(serverId),
+      askedTargets: () => this.logRecorder?.askedTargets(serverId),
+      answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
+      askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
+    });
+    return createControl(whois, missedDms);
   }
 
   /** The server's casemapping, which decides which names are the same. See nameKey. */
@@ -1388,9 +1373,9 @@ export class IrcManager {
    * Adds a server from the config, and connects unless `autoConnect` is false.
    * `openDms` are the nicks of the DMs that were open when honk quit (see state.ts):
    * they open again with their Lines from the Log. On connect they ask for their read
-   * marker and History (loadMissedDms, or loadOpenDms with no Sync marker). Its
-   * Pinned buffers (see restorePins) open too, so its first connection joins the
-   * pinned channels, as it joins every open channel. `renames` are its channels the
+   * marker and History (see missedDms.ts). Its Pinned buffers (see restorePins) open
+   * too, so its first connection joins the pinned channels, as it joins every open
+   * channel. `renames` are its channels the
    * server renamed in an earlier run: the config's old names join the new ones.
    * `added` is for a server not from the config: "new" (/connect, --server) is remembered
    * after its first login, "remembered" (from state.json) is remembered already, and
@@ -1838,10 +1823,9 @@ export class IrcManager {
     ctrl.afterLogin = undefined;
     // After the login's own work, which the server's channel list may need.
     if (afterLogin) queueMicrotask(afterLogin);
-    ctrl.targetsAsked = false;
+    ctrl.missedDms.startLogin();
     ctrl.ready = false;
     ctrl.realname = undefined;
-    ctrl.missedTargets = undefined;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     // The mode syntax stays: the Lines on screen were read with it, and the Network
@@ -1942,7 +1926,7 @@ export class IrcManager {
     }
     this.hintSasl(serverId, conn);
     this.autojoin(serverId, conn, restored);
-    this.askMissedDms(serverId, conn.session);
+    this.getControl(serverId).missedDms.askTargets(conn.session);
     this.restoreAway(serverId, conn.session);
     conn.nickWatch.start();
   }
@@ -2522,11 +2506,8 @@ export class IrcManager {
         return this.logRecorder?.backfillFailed(serverId, failed.backfill);
       }
       if (params[2]?.toUpperCase() === "TARGETS") {
-        // No more pages come. The DMs the earlier pages named, and the ones open on
-        // screen, still ask.
         const session = this.liveSession(serverId);
-        const lines = this.getControl(serverId).missedTargets?.lines ?? [];
-        if (session) this.loadMissedDms(serverId, session, lines);
+        if (session) this.getControl(serverId).missedDms.targetsFailed(session);
       } else if (buffer !== undefined && (!failed || failed.fill)) {
         // Not a /history you typed: the Log stops waiting for this History.
         this.logRecorder?.historyFailed(serverId, buffer);
@@ -2907,7 +2888,7 @@ export class IrcManager {
       const label = labelOf(batch.tags, batch.parent);
       const request = label === undefined ? undefined : takeHistoryRequest(this.getControl(serverId).historyRequests, label, "");
       if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
-      return this.missedTargetsCame(serverId, conn.session, lines);
+      return this.getControl(serverId).missedDms.targetsCame(conn.session, lines);
     }
     this.history.batchEnd(serverId, conn.session, batch);
   }
@@ -3831,88 +3812,6 @@ export class IrcManager {
     if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
     if (!session.caps.has(READ_MARKER_CAP)) return undefined;
     return newestServerTime(buf.messages);
-  }
-
-  /**
-   * Asks who sent you DMs while the connection was down, or since the Log's Sync marker
-   * when honk was closed. Channel history comes with the join; DMs have no join. The
-   * reply is handled in the TARGETS batch_end. Once per connection: /motd ends with the
-   * same reply.
-   */
-  private askMissedDms(serverId: string, session: Session): void {
-    const ctrl = this.getControl(serverId);
-    const server = this.servers.get(serverId);
-    if (!server || ctrl.targetsAsked || !session.caps.has("draft/chathistory")) return;
-    ctrl.targetsAsked = true;
-    const marker = this.logRecorder?.syncMarker(serverId);
-    // The first connection of this run: what you missed is what the Log misses. No
-    // channel counts as missed, the same as on any start.
-    if (!ctrl.missed && marker !== undefined) {
-      ctrl.missed = { since: marker, nick: server.nick, buffers: new Set() };
-    }
-    if (!ctrl.missed) return this.loadOpenDms(serverId, server, session);
-    // From the earlier of the two, so a DM the Log misses is found too.
-    const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
-    const limit = clampLimit(MISSED_TARGETS, session.chathistoryLimit);
-    ctrl.missedTargets = { from, to: Date.now(), limit, pages: 1, lines: [] };
-    requestTargets(session, from, ctrl.missedTargets.to, limit);
-    this.logRecorder?.askedTargets(serverId);
-  }
-
-  /**
-   * A page of the reply to TARGETS came. A full page may have left the newest targets
-   * out, and those are most often the DMs you missed, so honk asks for the next page
-   * (see nextTargetsFrom). The DMs of every page load once the last one came.
-   */
-  private missedTargetsCame(serverId: string, session: Session, lines: readonly Message[]): void {
-    const paging = this.getControl(serverId).missedTargets;
-    // Not a reply to askMissedDms, or one that came after its last page.
-    if (!paging) return;
-    paging.lines.push(...lines);
-    const next = nextTargetsFrom(targetsOf(lines), paging);
-    if (next === undefined) return this.loadMissedDms(serverId, session, paging.lines);
-    paging.from = next;
-    paging.pages++;
-    requestTargets(session, next, paging.to, paging.limit);
-    // The Sync marker waits SETTLE_MS for each page, not for all of them.
-    this.logRecorder?.askedTargets(serverId);
-  }
-
-  /**
-   * The reply to TARGETS came (`lines`, of every page), or a FAIL (the lines of the
-   * pages before it). Loads each DM that wrote
-   * to you since the missed window began: the missed-line checks in pushMessage then
-   * badge and notify it. See missed.ts.
-   */
-  private loadMissedDms(serverId: string, session: Session, lines: readonly TargetsLine[]): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.controls.get(serverId);
-    if (ctrl) ctrl.missedTargets = undefined;
-    if (!server || !ctrl?.missed) return;
-    const missed = ctrl.missed;
-    const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId), this.chantypes(serverId));
-    // The list is a hint, not complete (ircv3-specifications#604), so the DMs open on
-    // screen ask too.
-    const named = new Set(nicks.map((n) => this.key(serverId, n)));
-    for (const name of dmNames(server)) {
-      if (!named.has(this.key(serverId, name))) nicks.push(name);
-    }
-    const buffers = new Set(missed.buffers);
-    for (const nick of nicks) buffers.add(this.bufferKey(serverId, nick));
-    ctrl.missed = { ...missed, buffers };
-    askDmHistory(session, nicks, timestampParam(missed.since - MISSED_MARGIN_MS));
-    this.logRecorder?.answeredTargets(serverId, nicks);
-  }
-
-  /**
-   * With no missed window (the Log is off, or this is its first run), nothing was
-   * missed, but a DM open from the last run (addServer) has no join to bring its read
-   * marker and History. So ask for them as a join does.
-   */
-  private loadOpenDms(serverId: string, server: ServerState, session: Session): void {
-    const nicks = dmNames(server);
-    askDmHistory(session, nicks, "*");
-    for (const nick of nicks) this.logRecorder?.askedLatest(serverId, nick);
   }
 
   /**
