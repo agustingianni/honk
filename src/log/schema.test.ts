@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { tempDir } from "../testTempDir.ts";
@@ -34,17 +34,21 @@ test("prepare brings a new file to the current schema, with incremental vacuum",
   expect(userVersion(db)).toBe(SCHEMA_VERSION);
 });
 
-test("another honk that opens the file during an upgrade sees no version in between", () => {
+test("another honk that opens a new file while it is made sees no version in between", () => {
   const path = join(tempDir("schema"), "logs.db");
   const db = new Database(path, { create: true, strict: true });
+  onTestFinished(() => db.close());
   // The moment the upgrade sets version 2, a second connection reads the version.
   let seen: unknown;
   const run = db.run.bind(db);
   db.run = ((sql: string, ...rest: never[]) => {
     if (sql === "PRAGMA user_version = 2") {
       const other = new Database(path, { readonly: true });
-      seen = userVersion(other);
-      other.close();
+      try {
+        seen = userVersion(other);
+      } finally {
+        other.close();
+      }
     }
     return run(sql, ...rest);
   }) as typeof db.run;
@@ -52,7 +56,6 @@ test("another honk that opens the file during an upgrade sees no version in betw
   // Not 1: from 1 to 6, another honk would say it upgrades the Log.
   expect(seen).toBe(0);
   expect(userVersion(db)).toBe(SCHEMA_VERSION);
-  db.close();
 });
 
 test("the upgrade to version 2 gives honk's time to a Line stuck far in the future, and keeps the old time aside", () => {

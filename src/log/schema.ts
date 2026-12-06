@@ -388,16 +388,24 @@ export function prepare(db: Database, target = SCHEMA_VERSION): void {
   db.run(`PRAGMA journal_size_limit = ${16 * 1024 * 1024}`);
   db.run("PRAGMA synchronous = NORMAL");
   db.run("PRAGMA foreign_keys = ON");
-  // One transaction for every step: another honk that opens the file meanwhile sees the
-  // version from before or the one after, never a step in between, which would make it
-  // say it upgrades the Log. IMMEDIATE takes the write lock before it reads the version:
-  // another honk that upgraded the file while this one waited leaves nothing to do.
-  db.transaction(() => {
-    for (let v = userVersion(db); v < target; v++) {
-      MIGRATIONS[v]!(db);
-      db.run(`PRAGMA user_version = ${v + 1}`);
-    }
-  }).immediate();
+  // IMMEDIATE takes the write lock before it reads the version: another honk that
+  // upgraded the file while this one waited leaves less to do, or nothing.
+  const upgrade = (from: number, to: number) =>
+    db.transaction(() => {
+      const now = userVersion(db);
+      if (now > SCHEMA_VERSION) throw new NewerSchemaError(now);
+      for (let v = Math.max(now, from); v < to; v++) {
+        MIGRATIONS[v]!(db);
+        db.run(`PRAGMA user_version = ${v + 1}`);
+      }
+    }).immediate();
+  // A new file takes every step in one transaction. It holds no Lines, so that is quick,
+  // and another honk that opens it meanwhile sees version 0 or the last one, never a step
+  // in between, which would make it say it upgrades the Log. A file with Lines commits
+  // each step on its own: an upgrade that fails keeps the steps before it, and a step
+  // never holds the lock or the -wal file for the steps after it.
+  if (version === 0) upgrade(0, target);
+  else for (let v = version; v < target; v++) upgrade(v, v + 1);
   // A rebuild leaves the old table's pages free inside the file.
   if (rebuildsTable(version, target)) db.run("PRAGMA incremental_vacuum");
 }
