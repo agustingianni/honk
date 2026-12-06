@@ -58,6 +58,8 @@ import { userModesOf } from "./userModes.ts";
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
+import { numericTable, type NumericHandler } from "./numericTable.ts";
+import { Whois } from "./whois.ts";
 import { AccountRegistrations } from "./accountRegistration.ts";
 import { modeListLines, modeListReply, parseModeListEntry, type ModeListKind } from "./modeLists.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
@@ -116,8 +118,6 @@ import {
   linkText,
   replyKind,
   namesLine,
-  whoisDetail,
-  whoisLines,
   whoLines,
   whoQuery,
   whoRow,
@@ -125,7 +125,6 @@ import {
   whowasEntries,
   whowasLines,
   type Endpoint,
-  type WhoisInfo,
   type WhoRow,
 } from "./replies.ts";
 import { type LineTags, lineTags, MAX_LINE_BYTES, timestampParam } from "./ircLine.ts";
@@ -336,8 +335,6 @@ interface ServerControl {
   missedTimer: ReturnType<typeof setTimeout> | null;
   /** The /delay of the onConnect list (#363), until the lines after it run. */
   onConnectTimer?: ReturnType<typeof setTimeout>;
-  /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
-  pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /who, /raw MODE #honk...), by channel or nick (nameKey). */
   asked: AskedReplies;
   /** The rows (352) of the WHO reply arriving, until its 315. */
@@ -384,8 +381,10 @@ interface ServerControl {
    * quit. A bouncer's replayed JOINs come after it, when the Log knows the Network.
    */
   earlyBuffers: string[];
-  /** WHOIS replies being collected, from 311 to 318, by nameKey. */
-  whois: Map<string, WhoisInfo>;
+  /** The WHOIS replies arriving on this server. See whois.ts. */
+  whois: Whois;
+  /** The numerics this server's modules handle, looked up before the switch of onNumericLine. See numericTable.ts. */
+  numerics: ReadonlyMap<string, NumericHandler>;
   /** MOTD lines being collected, from 375 to 376. */
   motd: string[];
   /** True after /motd, until its 376 or 422: the whole MOTD shows, even an unchanged one. */
@@ -417,7 +416,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(): ServerControl {
+function createControl(whois: Whois): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -429,7 +428,6 @@ function createControl(): ServerControl {
     missedMentions: [],
     missedTimer: null,
     targetsAsked: false,
-    pendingWhois: new Set(),
     asked: new AskedReplies(),
     whoRows: [],
     cycling: new Set(),
@@ -442,7 +440,8 @@ function createControl(): ServerControl {
     keyCasemapping: DEFAULT_CASEMAPPING,
     wasReady: false,
     earlyBuffers: [],
-    whois: new Map(),
+    whois,
+    numerics: numericTable(whois.numerics),
     motd: [],
     motdAsked: false,
     left: new Map(),
@@ -1002,10 +1001,20 @@ export class IrcManager {
   private getControl(serverId: string): ServerControl {
     let ctrl = this.controls.get(serverId);
     if (!ctrl) {
-      ctrl = createControl();
+      ctrl = this.newControl(serverId);
       this.controls.set(serverId, ctrl);
     }
     return ctrl;
+  }
+
+  /** The bookkeeping of a new server, with the modules that keep its state. */
+  private newControl(serverId: string): ServerControl {
+    const whois = new Whois({
+      fold: (name) => this.key(serverId, name),
+      showReply: (lines) => this.showReply(serverId, lines),
+      markBot: (nick) => this.conns.get(serverId)?.users.markBot(nick),
+    });
+    return createControl(whois);
   }
 
   /** The server's casemapping, which decides which names are the same. See nameKey. */
@@ -1141,7 +1150,6 @@ export class IrcManager {
   private forgetRequestsByName(serverId: string): void {
     const ctrl = this.getControl(serverId);
     ctrl.historyRequests = [];
-    ctrl.pendingWhois.clear();
     ctrl.whois.clear();
     ctrl.asked.clear();
     ctrl.whoRows = [];
@@ -1432,7 +1440,7 @@ export class IrcManager {
         bufferOrder: [STATUS_BUFFER],
       };
       this.servers.set(config.id, server);
-      this.controls.set(config.id, createControl());
+      this.controls.set(config.id, this.newControl(config.id));
       this.serverOrder.push(config.id);
       this.takeNotices();
       if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
@@ -1736,7 +1744,7 @@ export class IrcManager {
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
-        ctrl.whois.clear();
+        ctrl.whois.startLogin();
         ctrl.motd = [];
         conn.networkSaid = false;
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Logging in..."));
@@ -2616,6 +2624,13 @@ export class IrcManager {
     ctrl.asked.numeric();
     const list = modeListReply(code);
     if (list) return this.onModeListReply(serverId, session, list.kind, list.end, args);
+    // In a WHOWAS reply: the server they were on (312), the account they used (330). A
+    // WHOIS reply has them too, so this comes before the modules.
+    if ((code === "312" || code === "330") && this.inWhowas(serverId, args[0]))
+      return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
+    // A module of this server may handle it. If none does, or the one that could says it
+    // is not its reply, the switch goes on as before.
+    if (ctrl.numerics.get(code)?.(args)) return;
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -2636,41 +2651,6 @@ export class IrcManager {
       case "305":
       case "306":
         return this.onOwnAway(serverId, code === "306");
-      // A WHOIS reply runs from 311 to 318. Tracked by the reply itself, so a /raw WHOIS works the same.
-      case "311": {
-        const [nick = "", username, host, , realname] = args;
-        const key = this.key(serverId, nick);
-        ctrl.pendingWhois.add(key);
-        ctrl.whois.set(key, { ...ctrl.whois.get(key), nick, username, host, realname });
-        return;
-      }
-      case "312":
-        // In a WHOWAS reply: the server they were on.
-        if (this.inWhowas(serverId, args[0])) return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
-        return this.addWhois(serverId, args[0], { server: args[1], serverInfo: args[2] });
-      case "330":
-        // "bob bob :was logged in as": in a WHOWAS reply, the account they used. In a
-        // WHOIS reply it is one more line, below.
-        if (this.inWhowas(serverId, args[0])) return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
-        break;
-      case "313":
-        return this.addWhois(serverId, args[0], { operator: args[1] });
-      case "317":
-        return this.addWhois(serverId, args[0], { idle: parseInt(args[1] ?? "", 10) });
-      case "319": {
-        // A long channel list comes in several 319 lines.
-        const before = ctrl.whois.get(this.key(serverId, args[0] ?? ""))?.channels ?? [];
-        const channels = (args[1] ?? "").split(" ").filter(Boolean);
-        return this.addWhois(serverId, args[0], { channels: [...before, ...channels] });
-      }
-      case "318": {
-        const key = this.key(serverId, args[0] ?? "");
-        ctrl.pendingWhois.delete(key);
-        const info = ctrl.whois.get(key);
-        ctrl.whois.delete(key);
-        if (info) this.showReply(serverId, whoisLines(info));
-        return;
-      }
       case "331":
       case "332": {
         const channel = args[0] ?? "";
@@ -2823,17 +2803,8 @@ export class IrcManager {
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
-    // Any other reply between 311 and 318, such as 330 (logged in as) or 671 (uses TLS),
-    // is one more WHOIS line.
-    const whoisKey = this.key(serverId, args[0] ?? "");
-    if (ctrl.pendingWhois.has(whoisKey)) {
-      // "335 ci :is a Bot": ci is a bot (#378).
-      if (code === "335" && args[0]) this.conns.get(serverId)?.users.markBot(args[0]);
-      const details = ctrl.whois.get(whoisKey)?.details ?? [];
-      const line = whoisDetail(code, args);
-      if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
-      return;
-    }
+    // One more WHOIS line, such as 330 or 671: see Whois.detail.
+    if (ctrl.whois.detail(code, args)) return;
     // Any other reply inside a WHOWAS reply, such as 338 (the real host): honk words only
     // the 312 and the 330, and a line on its own would split the block.
     if (this.inWhowas(serverId, args[0])) return;
@@ -2926,15 +2897,8 @@ export class IrcManager {
     return Boolean(this.getControl(serverId).asked.kept("whowas", this.key(serverId, nick ?? ""))?.length);
   }
 
-  private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {
-    if (!nick) return;
-    const whois = this.getControl(serverId).whois;
-    const key = this.key(serverId, nick);
-    whois.set(key, { ...whois.get(key), nick: whois.get(key)?.nick ?? nick, ...fields });
-  }
-
   /**
-   * 301, "alice is away": in a WHOIS reply it goes in the WHOIS lines. Otherwise the
+   * 301, "alice is away", outside a WHOIS reply (see whois.ts for the one inside): the
    * server answers a message to someone who is away. It says so on every message, so a
    * DM shows it only when the away text changes.
    */
@@ -2942,8 +2906,6 @@ export class IrcManager {
     if (!nick) return;
     const ctrl = this.getControl(serverId);
     const key = this.key(serverId, nick);
-    if (ctrl.whois.has(key)) this.addWhois(serverId, nick, { away });
-    if (ctrl.pendingWhois.has(key)) return;
     const where = this.replyWhere(serverId, nick);
     const text = away ?? "";
     let shown = ctrl.awayShown.get(key);
@@ -4783,7 +4745,7 @@ export class IrcManager {
     for (const server of servers) {
       if (this.servers.has(server.id)) continue;
       this.servers.set(server.id, server);
-      this.controls.set(server.id, createControl());
+      this.controls.set(server.id, this.newControl(server.id));
       this.serverOrder.push(server.id);
     }
     this.takeNotices();
