@@ -678,7 +678,8 @@ test("#187: the user list sorts nicks without case", async () => {
   await inHonk();
   irc.setUsers("#mixed", ["Zed", "alice", "Bob", "carol", "@Op", "@aop"]);
   m.handleInput("/join #mixed");
-  await until(() => (server().buffers["#mixed"]?.users.length ?? 0) > 0);
+  // Not just "> 0": honk lists itself at its own JOIN, before the NAMES reply.
+  await until(() => server().buffers["#mixed"]?.users.length === 7);
   expect(server().buffers["#mixed"]!.users.map((u) => u.prefix + u.nick)).toEqual([
     "@aop",
     "@Op",
