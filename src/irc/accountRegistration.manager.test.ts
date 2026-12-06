@@ -58,6 +58,19 @@ afterEach(async () => {
   await irc.stop();
 });
 
+test("a /register typed before the 005 lines keeps its password, when they change the casemapping", async () => {
+  // The test sends the 005 itself, between REGISTER and its answer.
+  irc.sendIsupport = false;
+  await connect("email-required");
+  m.handleInput(`/register goose@example.org ${PASSWORD}`);
+  // Sent before fakeircd reads the REGISTER, so honk gets it before the answer.
+  irc.sendRaw(":fake.server 005 $NICK CASEMAPPING=ascii :are supported by this server");
+  await until(() => texts().some((t) => t.startsWith("When you have the code")));
+  m.handleInput("/verify goose 39281");
+  await until(() => texts().includes("Logged in to the account goose."));
+  expect(texts()).toContain("Until honk quits, it logs in as goose each time it reconnects to lab.");
+});
+
 test("REGISTER then VERIFY makes the account; a reconnect logs in to it with SASL", async () => {
   await connect("email-required");
   m.handleInput(`/register goose@example.org ${PASSWORD}`);

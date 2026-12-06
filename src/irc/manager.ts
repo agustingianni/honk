@@ -1088,8 +1088,8 @@ export class IrcManager {
   /**
    * Call once a connection knows its server's casemapping. If it differs from the one
    * the kept name keys were made with, those keys no longer match, so they are dropped:
-   * read markers (the server sends them again for each JOIN), and whatever still waits
-   * for an answer. Folding them again can't work: a key folded with rfc1459 no longer
+   * read markers (the server sends them again for each JOIN), and the requests that
+   * wait for an answer about a name. Folding them again can't work: a key folded with rfc1459 no longer
    * says whether the name had "[" or "{".
    */
   private settleCasemapping(serverId: string): void {
@@ -1100,7 +1100,7 @@ export class IrcManager {
     ctrl.left = new Map([...ctrl.left.values()].map((name) => [this.key(serverId, name), name]));
     ctrl.joinKeys = new Map([...ctrl.joinKeys.values()].map((k) => [this.key(serverId, k.name), k]));
     this.readMarkerTracker.forget(serverId);
-    this.forgetPendingRequests(serverId);
+    this.forgetRequestsByName(serverId);
     this.outbox.casemappingChanged(serverId);
   }
 
@@ -1126,14 +1126,24 @@ export class IrcManager {
   /** Forgets the requests waiting for an answer: the connection that would answer is gone. */
   private forgetPendingRequests(serverId: string): void {
     const ctrl = this.getControl(serverId);
-    ctrl.historyRequests = [];
     this.accountRegistrations.connectionLost(serverId);
+    ctrl.motdAsked = false;
+    ctrl.awayAsked = undefined;
+    this.forgetRequestsByName(serverId);
+  }
+
+  /**
+   * Forgets the requests that wait for an answer about a name, such as a WHOIS or a /join:
+   * after a new casemapping, their keys no longer match the names in the answers. The
+   * others stay, such as a /register or a /motd typed between 001 and the 005 lines.
+   */
+  private forgetRequestsByName(serverId: string): void {
+    const ctrl = this.getControl(serverId);
+    ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
     ctrl.whoRows = [];
     ctrl.cycling.clear();
-    ctrl.motdAsked = false;
-    ctrl.awayAsked = undefined;
     ctrl.topicOnJoin.clear();
     ctrl.awayShown.clear();
     const prefix = joinPrefix(serverId);

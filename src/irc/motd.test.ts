@@ -82,3 +82,19 @@ test("/motd on a server with no MOTD says so; at login it says nothing", async (
   await until(() => status().includes("The server has no message of the day."));
   expect(status().filter((t) => t.includes("message of the day")).length).toBe(1);
 });
+
+test("a /motd typed before the 005 lines still shows its answer, when they change the casemapping", async () => {
+  irc.motd = null;
+  // The test sends the 005 itself, between /motd and its answer.
+  irc.sendIsupport = false;
+  await open({ ready: () => m?.getSnapshot().servers[0]?.status === "connected" });
+  // The 422 of the login is in: a PONG comes after it.
+  const pong = irc.waitFor((l) => l.command === "PONG" && l.params.at(-1) === "login-done");
+  irc.sendRaw("PING :login-done");
+  await pong;
+  m!.setActive("alpha", STATUS_BUFFER);
+  m!.handleInput("/motd");
+  // Sent before fakeircd reads the MOTD, so honk gets it before the 422 that answers.
+  irc.sendRaw(":fake.server 005 $NICK CASEMAPPING=ascii :are supported by this server");
+  await until(() => status().includes("The server has no message of the day."));
+});
