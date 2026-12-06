@@ -42,8 +42,8 @@ export interface MotdHost {
   show(buffer: string, text: string): void;
   /** Where the answer to a command goes: the Buffer you typed it in (see replyTarget). */
   replyTarget(): string;
-  /** The MOTD ended (376). The server has sent its 005 lines by now. */
-  ended(): void;
+  /** The MOTD ended (376). The manager settles the casemapping here: the 005 lines are in by now. */
+  motdEnded(): void;
 }
 
 export class Motd {
@@ -68,7 +68,7 @@ export class Motd {
     },
     "376": () => {
       this.end();
-      this.host.ended();
+      this.host.motdEnded();
       return true;
     },
     "422": () => {

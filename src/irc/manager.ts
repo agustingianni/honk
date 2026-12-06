@@ -1071,7 +1071,7 @@ export class IrcManager {
       saveHash: (hash) => this.motds?.set(serverId, hash),
       show: (buffer, text) => this.pushMessage(serverId, buffer, makeMessage("system", text)),
       replyTarget: () => this.replyTarget(serverId),
-      ended: () => this.settleCasemapping(serverId),
+      motdEnded: () => this.settleCasemapping(serverId),
     });
     const handle = new ServerHandle(server, createControl(whois, missedDms, motd));
     this.handles.set(serverId, handle);
