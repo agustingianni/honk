@@ -200,8 +200,12 @@ Encryption cannot protect you from the program doing the encrypting, so:
 
 - honk.cloud never serves client code.
 - The TUI updates only from signed GitHub releases, when you run `honk upgrade`.
-- Releases are signed with a public log, such as Sigstore. Reproducible builds
-  come once Bun's `--compile` is checked for them.
+- Releases are signed with a public log, such as Sigstore. They are also
+  reproducible: v0.3.0 rebuilt from its tag with Bun 1.4.5 on linux/amd64 matches
+  `SHA256SUMS` byte for byte. The release notes say how to check it.
+- The protocol is written down in the repo. That keeps it "published" under the
+  US export rules, so no filing is needed (15 CFR 742.15(b)). An App Store
+  listing in France needs an ANSSI declaration unless the app uses CryptoKit only.
 - Building from source stays possible.
 
 ## Considered options
@@ -244,8 +248,12 @@ Encryption cannot protect you from the program doing the encrypting, so:
   device-list cache.
 - A web-only user, on honk.cloud or a self-hosted Core, has no encrypted DMs.
 - The Log gains a table for decrypted encrypted DMs, local to each device.
+- Each device keeps its honk key and signing key in the platform's store: the
+  iOS Keychain (`AfterFirstUnlockThisDeviceOnly`), a file wrapped by an Android
+  Keystore key, the macOS login keychain, or Secret Service on Linux, with the
+  0600 file as the fallback. None of them can sit in a Secure Enclave or
+  StrongBox, which do not support Curve25519.
 - Open before building: Libera's and OFTC's real flood settings (not published;
-  the numbers above are code defaults), export rules for shipping crypto, the honk.cloud accounts ADR
-  (passkey signup, the "what we can see" notice, pairing from a web session),
-  where iOS and Android keep these keys, and a machine-checked model (ProVerif or
-  Tamarin) of the hybrid handshake.
+  the numbers above are code defaults), the honk.cloud accounts ADR (passkey
+  signup, the "what we can see" notice, pairing from a web session), and a
+  machine-checked model (ProVerif or Tamarin) of the hybrid handshake.

@@ -1049,6 +1049,92 @@ keyData". Sizes: `ek` 1184 bytes, `ct` 1088 bytes, shared secret 32 bytes.
 Still open: a machine-checked model (ProVerif or Tamarin) of the whole handshake
 before it ships, and a read of Bun's ML-KEM code (item 4 of the research list).
 
+### Bun's post-quantum code, export rules, builds and key storage (checked 2026-12-06)
+
+Four background checks. Each fact below has its source in the agent notes; the
+main ones are linked here.
+
+**Bun's ML-KEM and ML-DSA.** Bun 1.4.5 wraps BoringSSL; it has no math of its own.
+
+- The glue is in `src/jsc/bindings/webcrypto/CryptoAlgorithmMLKEM.cpp` and
+  `CryptoAlgorithmMLDSA.cpp` (Bun PR #34838, merged 2026-07-24, first shipped in
+  Bun 1.4.0). It calls `EVP_PKEY_encapsulate` and `EVP_PKEY_decapsulate`.
+- The math is BoringSSL's own C++ (`crypto/fipsmodule/mlkem/mlkem.cc.inc`) in Bun's
+  fork, pinned at `fe703e9f`. `process.versions.boringssl` prints that commit.
+  The fork does not change the ML-KEM code.
+- It follows constant-time rules (Barrett reduction, `CRYPTO_memcmp`, constant-time
+  select for implicit rejection), and Chrome uses the same code for post-quantum TLS.
+  It is not formally verified and has no public audit. The verified ones are
+  libcrux, mlkem-native (used by AWS-LC) and libjade.
+- No CVE, and no security bug in Bun's issues.
+- Run against the installed Bun: 1,256 NIST ACVP and Wycheproof vectors, all as
+  expected. That includes ML-KEM-768 decapsulation with implicit rejection
+  (201/201) and refusal of bad encapsulation keys (265/265).
+- A private ML-KEM key imports only as its 64-byte seed. So the FIPS 203 hash check
+  on an expanded key never comes up. Store the seed if a key must be kept; ours are
+  memory only.
+- ML-DSA signing is randomized (hedged), with no deterministic option.
+- Bun's fork merges BoringSSL every 2 to 3 months; Bun releases about monthly.
+
+Verdict: good enough for the hybrid. A bug in ML-KEM alone would not break a chat,
+because X25519 still holds. Keep Bun current.
+
+**Export rules** (research, not legal advice).
+
+- US: published source that uses standard algorithms is outside the EAR (15 CFR
+  742.15(b)). Since 2021-03-29 the email to BIS and NSA is needed only for
+  "non-standard cryptography", which 772.1 defines as not standardized and not
+  published. ML-KEM is FIPS 203, the rest are IETF or NIST standards, and our
+  protocol is published in this repo. The GitHub binaries, built from that public
+  source, are also outside the EAR (Note to 734.3(b)(2) and (b)(3)). No
+  self-classification report. No rule on encryption changed in 2025 or 2026.
+- An optional one-time email with the repo URL to crypt@bis.doc.gov and
+  enc@nsa.gov costs nothing.
+- EU: Annex I as replaced by Regulation (EU) 2025/2003 releases public-domain
+  software, Category 5 Part 2 included.
+- App Store: an upload is an export from the US. An app with its own crypto (not
+  only Apple's) needs a French declaration to ANSSI, filed a month ahead, for a
+  listing in France. With CryptoKit alone, nothing is uploaded. Signal and Element
+  answer "no" to `ITSAppUsesNonExemptEncryption`; Apple's table says otherwise.
+- Google Play has no form.
+- honk.cloud adds no export filing, but it adds sanctions rules (OFAC) and local
+  laws, such as Russia's rule that a messaging operator must help the FSB
+  decrypt. Leave China, Russia, Belarus, Israel and Morocco out of store listings
+  until someone checks them.
+
+**Reproducible builds.** They already work.
+
+- An agent rebuilt v0.3.0 from the tag with Bun 1.4.5 in a linux/amd64 container,
+  and all six `.gz` files matched the published `SHA256SUMS`:
+
+  ```
+  docker run --rm --platform linux/amd64 -v $SRC:/src -w /src \
+    -e HONK_RELEASE_TAG=v0.3.0 oven/bun:1.4.5 \
+    sh -c 'bun run release && cd dist && sha256sum honk-*.gz'
+  ```
+
+- On another host, one byte differs: Bun's `CROSS_COMPILED_BYTECODE` flag (bit 10
+  of the trailer flags) is clear for the build host's own target. On macOS the
+  ad-hoc signature covers that byte, so 32 more bytes differ. Apple's gzip also
+  differs from GNU gzip. Compare unpacked binaries with that bit set and the
+  signature stripped.
+- Bun does not promise deterministic `--compile` output; this is observed for
+  1.4.5. A Developer ID signature later would need Go's rule: the files match
+  after the signature is stripped.
+
+**Where devices keep the keys.**
+
+| Device | Honk key (X25519) and signing key (Ed25519) |
+|---|---|
+| iOS | Keychain generic password, `AfterFirstUnlockThisDeviceOnly`, not synchronizable. The Secure Enclave holds P-256 and, since iOS 26, ML-KEM and ML-DSA, but not Curve25519. |
+| Android | A file in `getNoBackupFilesDir()`, encrypted with a Keystore AES-GCM key (StrongBox when there is one). Android 13+ Keystore can hold X25519 and Ed25519 (`FEATURE_HARDWARE_KEYSTORE >= 200`), StrongBox cannot. Signal and Element X wrap the same way. |
+| macOS TUI | The login keychain through `Bun.secrets`, which prompts after every update unless releases carry a Developer ID signature. Never shell out to `/usr/bin/security`: its access list then lets any program read the item. File fallback. |
+| Linux TUI | Secret Service when a session bus and an unlocked keyring exist (desktops); the 0600 file otherwise (SSH, servers). An optional passphrase, off by default. |
+
+CryptoKit on iOS 26 also has ML-KEM and X-Wing. Android has no public ML-KEM yet,
+so the phone app brings BoringSSL; the per-chat ML-KEM keys are memory only, so
+that costs little.
+
 ### Where the keys live after the split (ADR 0008)
 
 ADR 0008 splits honk into a Core that stays connected and Clients (the TUI, the
@@ -1561,8 +1647,8 @@ for the name.
    becomes a directory and mailbox, and devices join by a signed device list (see
    "Where the keys live after the split" to "Who could steal the keys"). First
    step: grill and write an ADR for honk.cloud accounts. Not researched yet:
-   Libera's and OFTC's real flood settings, export rules for shipping crypto, a
-   machine-checked model of the hybrid handshake, and a read of Bun's ML-KEM code.
+   Libera's and OFTC's real flood settings and a machine-checked model of the
+   hybrid handshake.
 
 The prototype hacks (`PROTOTYPE e2e`) should not go to main as they are. The real
 version would make SecureDms a module of the Core with its own state file, put the
