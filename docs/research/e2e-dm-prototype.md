@@ -237,6 +237,67 @@ code fatigue: nobody can confirm without listening to the other person. Show the
 code outside the chat lines too, in a place only honk can draw, such as the status
 bar.
 
+## Round 2: the fixes, and a second review
+
+Commit b6f5e964 makes decisions 1 to 10. What changed:
+
+- **Saved state.** `secure-dms.json` (mode 0600, next to state.json) lists the DMs
+  that must stay encrypted: server, nick and session id, never keys. After a
+  restart such a DM refuses plain text until `/secure` or `/secure off`.
+- **Nick changes and casemapping.** A session follows a rename (`renameBuffer`,
+  `mergeBuffer`), and the old nick stays blocked. Lookups fold each nick with the
+  casemapping in force at that moment, so a CASEMAPPING change cannot lose one.
+- **One send gate.** `Session` takes `blockLine`, which checks every line in
+  `sendLine` and `sendGroup`. PRIVMSG, NOTICE, TAGMSG and MARKREAD to a protected
+  nick are refused, for each target in a list. Only lines from SecureDms pass.
+- **One gate for Lines shown.** In `pushMessage`, a protocol line never shows. A
+  plain Chat line in a protected DM gets an `unencrypted` flag, and so do plain
+  Lines restored from the Log. Decrypted Lines get `encrypted`. The UI draws
+  `[encrypted]` and `[NOT ENCRYPTED]` from the flags, not from the text.
+- **Notes only honk can write.** SecureDms' notes carry `secureNote` and show `[e]`
+  in the nick column. Every other system or error line meant for a protected DM
+  goes to `*status`. The live test showed why: with only the typed code, a server
+  in the middle that also shows each side the *other* side's code wins. ann reads
+  ben's code aloud, ben types it, and it matches ben's own code.
+- **Typed code.** `/secure 045433` replaces `/secure ok`.
+- **State machine.** There is a `deriving` state, every job checks that its session
+  is still current, equal commits close the chat, an encrypted `end` is the only
+  end that can close a chat with keys, a new request cannot end an encrypted chat,
+  offers expire after 10 minutes, and at most 20 sessions per server come from
+  other people.
+- **Gaps** show "1 encrypted line from ben never arrived". A failed send says so.
+- **Notifications** say "(encrypted message)".
+
+Live test with six honk instances (ann, ben, cat, dan, eli, and the evil proxy):
+the typed code, the marks, a nick change (`ben` -> `ben2`, the chat goes on), a
+nick takeover (cat takes `ben`: `[NOT ENCRYPTED]`), `/msg ben2,cat` blocked, a
+restart (plain text refused, nothing on the wire), and the man in the middle with
+crossed fake prompts (they land in `*status`). The wire log had none of the secret
+lines.
+
+### Second review: Fable
+
+Claude Fable 5.2 at `high` effort, on b6f5e964, without the earlier findings. Its
+report and tests are in `dev/e2e-prototype/review2-fable/`. Codex refused this
+prompt: its safety filter flagged it as a possible cybersecurity risk, although the
+first Codex review with a similar prompt ran.
+
+It found no plain-text leak (typed lines, typing notices, read markers, `/notice`,
+`/me`, `/msg`, pastes, restart, casemapping change) and no way to beat the code
+check. Its findings:
+
+| # | Severity | Finding |
+|---|---|---|
+| 19 | medium | **The `[encrypted]` mark is text-shaped.** A plain line whose text starts with `[encrypted] ` looks the same as a real one, except for the green color. In a protected DM a plain line also gets `[NOT ENCRYPTED]`, so the trick only works in a DM without a session. Fix: draw the mark where text never goes, such as the time column or a gutter, or refuse bodies that start with a mark. |
+| 20 | medium | **No forward secrecy inside a session.** The two AES keys and the X25519 private key stay in memory for the whole session. Stealing memory during a long chat decrypts all of it. Fix: drop the private key after deriving, and ratchet the keys (a new key every N lines, the old one erased). |
+| 21 | low | **A stranger's request opens a DM and blocks plain text to them** until `/secure off`. At most 20 per server. A nuisance, not a leak. |
+
+Seen in the live test and still open:
+
+| # | Severity | Finding |
+|---|---|---|
+| 22 | low | `/msg ben2,cat secret` is blocked at the gate, but honk still opens a `ben2,cat` buffer and shows the line as if it was sent. |
+
 ## Decisions for the real design
 
 1. **The encrypted state belongs to the DM, and is saved.** `state.json` keeps
