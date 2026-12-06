@@ -183,6 +183,36 @@ describe("regainNick", () => {
     expect(texts("goose")).toContain("goose is offline");
   });
 
+  test("a drop before the answer to honk's NICK: after the reconnect, the next 731 tries again", async () => {
+    await connect();
+    await until(() => sent("MONITOR").includes("+ goose"));
+    // honk sends NICK goose, and the server answers with a numeric honk does not know.
+    irc.refusedNicks.set("goose", "999");
+    irc.sendRaw(":fake.server 731 $NICK :goose");
+    await until(() => sent("NICK").filter((n) => n === "goose").length === 2);
+    irc.refusedNicks.delete("goose");
+    irc.drop();
+    await until(() => server().status === "reconnecting");
+    await m.connectServer("alpha");
+    await until(() => server().status === "connected" && sent("MONITOR").length === 2);
+    irc.quit("goose", "Ping timeout");
+    await until(() => server().nick === "goose");
+  });
+
+  test("a nick taken at one login is not watched after a login that refuses it as invalid (432)", async () => {
+    await connect();
+    await until(() => sent("MONITOR").includes("+ goose"));
+    // Any NICK goose from now on gets 432, so honk never gets it.
+    irc.refusedNicks.set("goose", "432");
+    irc.part("goose", "#elsewhere");
+    irc.drop();
+    await until(() => server().status === "reconnecting");
+    await m.connectServer("alpha");
+    await until(() => server().status === "connected" && inHonk());
+    await settle("after");
+    expect(sent("MONITOR")).toEqual(["+ goose"]);
+  });
+
   test("a reconnect that gets goose at once does not watch it", async () => {
     await connect();
     await until(() => sent("MONITOR").includes("+ goose"));
