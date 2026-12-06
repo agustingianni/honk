@@ -197,7 +197,7 @@ import { socksProxy } from "./protocol/socks5.ts";
 import { RenderGate } from "./renderGate.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
-import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
+import { Motd, type MotdStore } from "./motd.ts";
 import { command } from "./messageLines.ts";
 
 /**
@@ -368,10 +368,8 @@ interface ServerControl {
   whois: Whois;
   /** The numerics this server's modules handle, looked up before the switch of onNumericLine. See numericTable.ts. */
   numerics: ReadonlyMap<string, NumericHandler>;
-  /** MOTD lines being collected, from 375 to 376. */
-  motd: string[];
-  /** True after /motd, until its 376 or 422: the whole MOTD shows, even an unchanged one. */
-  motdAsked: boolean;
+  /** The MOTD: its lines while they come, and whether you asked with /motd. See motd.ts. */
+  motd: Motd;
   /** The text of your last /away, "" to come back, until its 305 or 306. */
   awayAsked?: string;
   /**
@@ -399,7 +397,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(whois: Whois, missedDms: MissedDms): ServerControl {
+function createControl(whois: Whois, missedDms: MissedDms, motd: Motd): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -424,9 +422,8 @@ function createControl(whois: Whois, missedDms: MissedDms): ServerControl {
     wasReady: false,
     earlyBuffers: [],
     whois,
-    numerics: numericTable(whois.numerics),
-    motd: [],
-    motdAsked: false,
+    numerics: numericTable(whois.numerics, motd.numerics),
+    motd,
     left: new Map(),
     joinKeys: new Map(),
   };
@@ -1069,7 +1066,14 @@ export class IrcManager {
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
       askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
     });
-    const handle = new ServerHandle(server, createControl(whois, missedDms));
+    const motd = new Motd({
+      lastHash: () => this.motds?.get(serverId),
+      saveHash: (hash) => this.motds?.set(serverId, hash),
+      show: (buffer, text) => this.pushMessage(serverId, buffer, makeMessage("system", text)),
+      replyTarget: () => this.replyTarget(serverId),
+      ended: () => this.settleCasemapping(serverId),
+    });
+    const handle = new ServerHandle(server, createControl(whois, missedDms, motd));
     this.handles.set(serverId, handle);
   }
 
@@ -1194,7 +1198,7 @@ export class IrcManager {
   private forgetPendingRequests(serverId: string): void {
     const ctrl = this.getControl(serverId);
     this.accountRegistrations.connectionLost(serverId);
-    ctrl.motdAsked = false;
+    ctrl.motd.connectionLost();
     ctrl.awayAsked = undefined;
     this.forgetRequestsByName(serverId);
   }
@@ -1806,7 +1810,7 @@ export class IrcManager {
         conn.reportedTooLong = false;
         conn.users.clear();
         ctrl.whois.startLogin();
-        ctrl.motd = [];
+        ctrl.motd.startLogin();
         conn.networkSaid = false;
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Logging in..."));
         if (st.plaintextPassword) {
@@ -2734,24 +2738,6 @@ export class IrcManager {
         if (replies) this.showReply(serverId, whowasLines(nick, whowasEntries(replies)));
         return;
       }
-      case "375":
-        ctrl.motd = [];
-        return;
-      case "372": {
-        // An empty line is left out (a server's "- " is not empty).
-        const text = args[0] ?? "";
-        if (text.trim()) ctrl.motd.push(text);
-        return;
-      }
-      case "376":
-        this.endOfMotd(serverId);
-        this.settleCasemapping(serverId);
-        return;
-      case "422":
-        // No MOTD. Only an answer to /motd says so: many servers have none.
-        if (!ctrl.motdAsked) break;
-        ctrl.motdAsked = false;
-        return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", "The server has no message of the day."));
       case "221": {
         // "+iwx": your user modes. A login or a Bouncer may send it unasked: that one goes to *status.
         const server = this.servers.get(serverId);
@@ -2815,29 +2801,6 @@ export class IrcManager {
     const entries = kept.map((params) => parseModeListEntry(kind, params));
     const where = this.replyWhere(serverId, channel);
     for (const text of modeListLines(kind, channel, session.isupport, entries)) this.pushMessage(serverId, where, makeMessage("system", text));
-  }
-
-  /**
-   * 376: the MOTD is complete. A MOTD the same as the last one this server sent, as a
-   * Bouncer sends each time honk opens, shows as one line. /motd shows it all, where you
-   * typed it.
-   */
-  private endOfMotd(serverId: string): void {
-    const ctrl = this.getControl(serverId);
-    const lines = ctrl.motd;
-    const asked = ctrl.motdAsked;
-    ctrl.motd = [];
-    ctrl.motdAsked = false;
-    if (lines.length === 0) return;
-    const hash = motdHash(lines);
-    const unchanged = this.motds?.get(serverId) === hash;
-    if (unchanged && !asked) {
-      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", unchangedMotdText(lines.length)));
-      return;
-    }
-    if (!unchanged) this.motds?.set(serverId, hash);
-    const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
-    for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
   }
 
   /**
@@ -4588,7 +4551,7 @@ export class IrcManager {
     dcc: (serverId, words, text) => this.dcc.command(serverId, words, text),
     dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     leaveAll: (serverId) => this.leaveAll(serverId),
-    askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
+    askingMotd: (serverId) => this.getControl(serverId).motd.ask(),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     typedNick: (serverId) => {
       this.conns.get(serverId)?.nickWatch.stopRegain();
