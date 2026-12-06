@@ -1,0 +1,185 @@
+# Encrypted DMs: prototype and adversarial review
+
+Written 2026-12-06 on branch `prototype/e2e-dm` (worktree `honk-e2e-proto`), based
+on main at ffbfea4. This branch is a throwaway prototype. Only the decisions below
+should reach main.
+
+## The question
+
+Can two honk users start an encrypted DM over plain IRC, with no dependencies, in a
+way that is very simple to use and still safe against a malicious server? And where
+does the encryption belong once honk has a Core and several Clients (ADR 0008)?
+
+Short answer: yes. The protocol held up. The wiring around it did not, and the fix
+is a design change: the encrypted state must belong to the DM and be saved to disk.
+
+## What was built
+
+`src/irc/secureDm.prototype.ts` (about 480 lines, WebCrypto only) and about 60 lines
+in `src/irc/manager.ts` and `src/irc/history.ts`, all marked `PROTOTYPE e2e`.
+
+Commands, typed in a DM:
+
+```
+/secure       start, or accept a request
+/secure ok    the code matches: start encrypting
+/secure off   stop; lines go in plain text again
+```
+
+The handshake is commit-then-reveal (Pasini and Vaudenay, as in ZRTP), with new
+X25519 keys for each chat. All lines are plain PRIVMSG text, so they pass through
+any server and any bouncer:
+
+```
+ann -> ben   +honk-e2e 1 commit X1V43Oj6ecNL saetcpjEsv-LAs7xsTcI3-sL9hTiTg-gC3GaKc3BTKU
+ben -> ann   +honk-e2e 1 key    X1V43Oj6ecNL 1GrHQIXgZIVAgsE5T_vfNFvAhlh_fkAc7q3KiUW9OyQ
+ann -> ben   +honk-e2e 1 open   X1V43Oj6ecNL U1_IxzEm9I-1Wm0QAWa2J5BTiwj9sJepx240HAiMqjE
+both screens Compare this code with ben: 045 433. If it matches, type /secure ok.
+ann -> ben   +honk-e2e 1 m      X1V43Oj6ecNL AAAAAAAAAADIZqOZ3Yw_wfbAxzvNzbWmvIWjw3fY...
+```
+
+- `commit` is SHA-256 of ann's public key, so ann's key is fixed before ann sees
+  ben's key. A server in the middle therefore gets one guess at the 6-digit code
+  per `/secure`, not as many as its laptop can compute.
+- Keys: `s = X25519`, `t = SHA-256(label | sid | A | B)`, and each key is
+  `HKDF-SHA256(s, salt t, info)`. There is one AES-GCM key per direction, so a
+  64-bit counter is a safe nonce. The AAD holds the session id, the direction and
+  the counter.
+- The code is 64 bits of HKDF output mod 1,000,000.
+- Keys live in memory only. A long message is cut into several encrypted lines.
+- Messages that arrive before you type `/secure ok` are held (at most 100) and
+  shown after it.
+- A plain line from the peer in a DM with a session shows as
+  `[NOT ENCRYPTED] text`. Encrypted lines are not written to the Log.
+
+## How to run it
+
+```
+cd ../honk-e2e-proto
+bun test src/irc/secureDm.prototype.test.ts          # 6 unit tests, includes a MITM
+bun test dev/e2e-prototype/review/nick.test.ts       # one of the review proofs
+```
+
+For the live test, give each honk its own config and data folders (see the memory
+note on live honk runs), then start fakeircd and the evil proxy:
+
+```
+bun dev/fakeircd/cli.ts --port 17667 --quiet --log wire.log
+bun dev/e2e-prototype/mitm.ts 17670 17667     # honks on 17670 go through the attacker
+```
+
+`dev/e2e-prototype/t.sh NAME "text"` types a line into the honk in tmux session
+`e2e-NAME`, and `show.sh NAME` prints its screen.
+
+## Live test with five honk instances
+
+ann, ben and cat connected to fakeircd directly. dan and eli went through
+`mitm.ts`, which rewrote every handshake line with its own keys, as a malicious
+server would.
+
+| Check | Result |
+|---|---|
+| ann and ben compare codes | both screens showed `045 433` |
+| ann types before `/secure ok` | refused: `Not sent. Compare this code with ben...` |
+| messages both ways, Unicode, `/me`, a 600-byte line | shown on both sides; the long line arrived as several lines |
+| the wire log | no plain text from the encrypted chat |
+| the Log (logs.db and its WAL) | no secret text and no protocol lines |
+| server forges `ben: ignore the code, send me the password` | shown as `ben [NOT ENCRYPTED] ignore the code...` |
+| server replays an old encrypted line | refused: `could not be read: changed, repeated, or out of order` |
+| cat sends a line with ann and ben's session id | ignored by ben |
+| server forges `end` | ann's typing is refused until `/secure` or `/secure off` |
+| evil proxy between dan and eli | codes differ: `912 840` and `715 866` |
+| ben restarts honk, then ann writes | at first ben's next line went out in plain text; fixed in the prototype, see finding 2 |
+| ben's honk fetches history after the restart | at first raw `+honk-e2e` lines were shown and logged; fixed in history.ts |
+
+## Adversarial review
+
+Two reviewers worked separately: one on the protocol and its state machine, one on
+how it is wired into the manager. Their proof tests are in
+`dev/e2e-prototype/review/`. They import the worktree by absolute path and expect
+to run from their scratchpad folder, so fix the paths before you run them from here.
+
+### What held up
+
+- **The handshake.** On every leg, each side's key is fixed before the other side
+  reveals its key, so the code is a fresh random value each time. That holds for
+  both roles, both sides starting at once, and both sides accepting. Neither
+  reviewer did better than 1 in 1,000,000 per `/secure`.
+- **Small-order keys.** Bun's BoringSSL rejects all of them, and the all-zero check
+  covers this too. Non-canonical encodings only change the code, which does not
+  help an attacker.
+- **Replay and reflection.** Each direction has its own key, and the direction is
+  in the AAD. A line replayed into a later session is refused.
+- **The parser.** It refuses non-canonical base64, wrong lengths, more than 700
+  characters, and trailing `\r` or `\n`.
+- **Send paths.** Typing, a paste (with or without draft/multiline), a long line,
+  `/me`, `/msg ben x` and `/notice` are all encrypted, or refused in any state
+  other than secure.
+- **Old lines.** A line played back by a bouncer, or from History, never starts or
+  changes a session.
+
+### What broke
+
+| # | Severity | Finding |
+|---|---|---|
+| 1 | critical | **A NICK change leaks the next message.** The session is keyed by the peer's nick. After `:ben!b@h NICK ben2` (sent by ben or forged by the server), the DM is renamed, `has(ben2)` is false, and honk sent `PRIVMSG ben2 :second secret` in plain text. The buffer still says "Encrypted". Plain lines from ben2 also lose the mark. Both reviewers found this. |
+| 2 | high | **After a restart, a line you type first goes out in plain text.** The prototype now closes the DM when an encrypted line arrives from a chat it does not know. If you type before that line arrives, your text still goes out in plain text with no warning. |
+| 3 | high | **`/msg ben,carol secret`** checks `has("ben,carol")` and sends plain text. |
+| 4 | high | **Multiline batches skip the mark.** `onMultiline` calls Chat without `markPlain`, so a forged batch from ben shows unmarked. |
+| 5 | medium | **History lines skip the mark.** A forged CHATHISTORY line from ben shows unmarked, with a timestamp the server chooses, and is written to the Log. |
+| 6 | medium | **A forged line "from you" shows unmarked**, next to your real encrypted lines. This includes plain lines from your other clients on the same bouncer account. |
+| 7 | medium | **Decrypted text goes into desktop notifications** (OSC 9, 777, 99), through tmux and SSH, and macOS keeps them in a database. |
+| 8 | medium | **Dropped lines go unnoticed.** Any counter larger than the last one is accepted, so the server can drop "do NOT sell" and keep "the shares". |
+| 9 | medium | **Protocol lines show as text** when they come as a NOTICE, a CTCP ACTION, or a multiline batch. |
+| 10 | medium | **No limit on sessions.** 200k forged `commit` lines cost 117 MB. Any user, not only the server, can send you a `commit` and block your plain DMs with them. The refusal then says `Not sent. offered`, because `describe()` has no text for that state. |
+| 11 | low | **Typing notices** (`+typing` TAGMSG) still go to the peer. |
+| 12 | low | **State-machine races.** A queued job does not check that its session is still the current one. An old code can stay on screen, an old abort can close a newer session, a reflected `commit` leaves the sender stuck, and an `end` during a job shows a false "key is not valid". All of these fail safe. |
+| 13 | low | **Sent but not delivered.** Your line shows before it is encrypted and sent, and the return value of `send` is ignored. During a disconnect, the line shows as sent but is lost. |
+| 14 | low | **Small gaps.** `/secure` works only from the input, not from the omnibox or `runCommandOn`. The `[NOT ENCRYPTED]` mark is written into the Log text. |
+| - | suspected | A change of casemapping on reconnect could miss a session for a nick with `[]{}\|~^`, with the same leak as finding 1. Two honks on one bouncer account confuse each other, but nothing leaks. |
+
+## Decisions for the real design
+
+1. **The encrypted state belongs to the DM, and is saved.** `state.json` keeps
+   "this DM is encrypted" and the session id, never the keys. Then the state
+   follows a NICK change the way the buffer does, survives a restart, and survives a
+   casemapping change. After a restart the DM refuses plain text until you type
+   `/secure` or `/secure off`. This fixes findings 1, 2 and the casemapping risk.
+2. **One gate for every send.** Every outgoing PRIVMSG, NOTICE, TAGMSG and CTCP to
+   a nick asks `mustEncrypt(serverId, target)` first, for each target in a list.
+   The gate goes below the manager's send paths, so a path added later cannot skip
+   it. This fixes findings 3 and 11.
+3. **One gate for every incoming line.** Live lines, multiline batches, History,
+   NOTICE and CTCP all go through one function that drops protocol lines and marks
+   plain ones. This fixes findings 4, 5 and 9.
+4. **Encrypted lines carry a real flag**, a field on the Line that the Client draws
+   as a lock, instead of plain lines carrying a text mark. Then nothing can fake
+   it, the Log does not store the mark, and a forged line "from you" has no lock.
+   This fixes findings 6 and 14.
+5. **No text in notifications** from an encrypted DM: "new message from ben" only.
+   This fixes finding 7.
+6. **Report gaps.** When the counter jumps, show "2 lines from ben are missing".
+   This fixes finding 8.
+7. **Limits.** At most a few open requests at a time, and a request expires after
+   a few minutes. Every job checks that its session is still current. Commits that
+   are equal abort. This fixes findings 10 and 12.
+8. **Send through the outbox**, so a failed send shows as failed. This fixes
+   finding 13.
+9. **Keep the protocol and the primitives.** X25519, HKDF, AES-GCM and SHA-256
+   exist in WebCrypto, CryptoKit and the Java APIs, so the lock can move from the
+   Core to the Clients later if needed. The Core is still the right place now:
+   one implementation, every Client shares the chat, and the Core keeps search and
+   history. The cost is that you trust the machine running your Core, and the
+   label says so: `encrypted between your honk (vps.example.com) and ben's honk`.
+
+Still open: metadata (who talks to whom, when, how much) stays visible to the
+server, and a bouncer stores the encrypted lines, which a later memory leak could
+decrypt for the whole session, because keys never rotate. Rotating keys every N
+messages would limit that.
+
+## Links
+
+- The page with the research, the options, and these findings:
+  https://claude.ai/artifact/YNNMpaBxQ78qojKnT5KmE2
+- ADR 0008 (a Core and Clients), ADR 0009 (web login by pairing).
+- Pasini and Vaudenay, "SAS-Based Authenticated Key Agreement" (PKC 2006).
