@@ -1633,7 +1633,7 @@ export class IrcManager {
         }
       }),
     };
-    this.handle(serverId).conn = conn;
+    h.conn = conn;
     return conn;
   }
 
@@ -3448,11 +3448,12 @@ export class IrcManager {
    * never forget. Returns false if there is no such server.
    */
   closeServer(serverId: string, forget = false): boolean {
-    const server = this.servers.get(serverId);
-    if (!server) return false;
+    const h = this.handles.get(serverId);
+    if (!h) return false;
+    const server = h.state;
     // Kept, so a /connect to its host brings it back as it was (see reopenServer), and
     // with the channels it should be in, which rememberedServers saves.
-    const { added } = this.getControl(serverId);
+    const { added } = h.control;
     const stayOff = this.savedStayOff(serverId);
     const forgotten = forget && added === "remembered";
     // A link's nick goes with it: what comes back is what honk saves.
@@ -3465,7 +3466,7 @@ export class IrcManager {
     this.accountRegistrations.forget(serverId);
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
-    this.closeConnection(this.handle(serverId), "Leaving"); // QUIT, when connected
+    this.closeConnection(h, "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
     this.removeServer(serverId);
     if (this.serverOrder.length === 0) this.chosenNick = server.nick;
@@ -3905,8 +3906,8 @@ export class IrcManager {
     const serverId = h.state.id;
     const ctrl = h.control;
     this.logRecorder?.connectionLost(serverId);
-    const server = h.state;
     if (!ctrl.registered) return;
+    const server = h.state;
     startOffline(server);
     if (ctrl.lastHeardAt === undefined) return;
     ctrl.missed = {
@@ -4205,14 +4206,15 @@ export class IrcManager {
     }
 
     for (const entry of entries) {
-      const server = this.servers.get(entry.id);
-      if (!server) {
+      const h = this.handles.get(entry.id);
+      if (!h) {
         if (this.closedServers.has(entry.id)) continue;
         this.addServer(entry);
         done.opened.push(this.servers.get(entry.id)?.name ?? entry.id);
         continue;
       }
-      const ctrl = this.getControl(entry.id);
+      const server = h.state;
+      const ctrl = h.control;
       const adopted = ctrl.added !== undefined;
       // The file has its id now: it owns the server, as after /save. Its pin wins over
       // the one the server came with (state.json, /connect -fingerprint).
@@ -4223,7 +4225,7 @@ export class IrcManager {
       const trying = this.isTrying(entry.id);
       const reconnect = trying && (needsReconnect(server.config, config) || this.proxyMoved(entry.id, config));
       setConfig(server, config);
-      const conn = this.conns.get(entry.id);
+      const conn = h.conn;
       if (conn && config.regainNick === false) conn.nickWatch.stopRegain();
       // A connected server keeps the nick the network knows, such as goose_, until a new login.
       if (!trying) server.nick = config.nick;
@@ -4235,7 +4237,7 @@ export class IrcManager {
       }
       done.updated.push(server.name);
       // A channel new in the file is joined now, not at the next login.
-      if (conn?.joined && this.liveSession(entry.id)) this.autojoin(this.handle(entry.id), conn, []);
+      if (conn?.joined && this.liveSession(entry.id)) this.autojoin(h, conn, []);
     }
     // A new top-level proxy moves each server that uses it, also one the file does not
     // have (added with /connect).
