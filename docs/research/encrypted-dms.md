@@ -865,6 +865,28 @@ Bouncer playback is already safe: honk passes an encrypted line to this code onl
 when it is fresh. A line from a `chathistory` batch counts as replayed, and a line
 whose server time is more than 60 s old does not count either.
 
+### Decisions (grill of 2026-12-06)
+
+A grill of 26 questions settled the design for keys on devices. It is written up
+as [ADR 0010](../adr/0010-encrypted-dms-keys-on-devices.md) (proposed). In short:
+
+- The Core operator must not be able to read encrypted DMs. Keys live only on
+  installed devices (the TUI, later phone apps), never in a Core, and never in the
+  web UI.
+- Each device has its own keys, at most 5 per person, listed in a signed device
+  list with a version number that expires after 6 months unless a device renews
+  it. Any linked device may link a new one; removing one needs another device.
+- Trust is per person: one code or GitHub vouch covers the whole device list.
+- The Core is only a mailbox, a cache of signed device lists, and a router for
+  your own devices. Encrypted DMs work between any two honks over IRC.
+- Chat keys are saved on the device with a hash ratchet, and renewed every 7 days.
+  Decrypted DMs stay in the device's own Log.
+- No offline start, no history on new devices, no recovery code, no master key,
+  in the first version.
+
+The sections below are the research that led there. Where they differ from the
+ADR, the ADR wins.
+
 ### Where the keys live after the split (ADR 0008)
 
 ADR 0008 splits honk into a Core that stays connected and Clients (the TUI, the
