@@ -2546,7 +2546,7 @@ export class IrcManager {
         (name) =>
           name !== STATUS_BUFFER &&
           (this.hasBuffer(serverId, name) ||
-            ctrl.history.isAsked(this.key(serverId, name))),
+            ctrl.history.hasRequest(this.key(serverId, name))),
       );
       const failed = ctrl.history.takeFailed(
         labelOf(line.msg.tags, line.batch),
@@ -2849,15 +2849,16 @@ export class IrcManager {
   /** A batch closed: a live draft/multiline message, the DMs you missed (TARGETS), or History. */
   private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
     if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
+    const ctrl = this.getControl(serverId);
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       const lines = [...linesOf(batch)].map((l) => l.msg);
       // Only the backfill's TARGETS has a label (see askBackfillTargets).
       const label = labelOf(batch.tags, batch.parent);
-      const request = label === undefined ? undefined : this.getControl(serverId).history.takeTargets(label);
+      const request = label === undefined ? undefined : ctrl.history.takeTargets(label);
       if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
-      return this.getControl(serverId).missedDms.targetsCame(conn.session, lines);
+      return ctrl.missedDms.targetsCame(conn.session, lines);
     }
-    this.getControl(serverId).history.batchEnd(conn.session, batch);
+    ctrl.history.batchEnd(conn.session, batch);
   }
 
   /**

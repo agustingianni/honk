@@ -376,7 +376,7 @@ export class History {
    */
   constructor(
     private readonly host: HistoryHost,
-    private pending: HistoryRequest[] = [],
+    private readonly pending: HistoryRequest[] = [],
     private readonly edges = new Map<string, HistoryEdge>(),
   ) {}
 
@@ -401,7 +401,7 @@ export class History {
   }
 
   /** True if a request for `targetKey` waits for its reply. */
-  isAsked(targetKey: string): boolean {
+  hasRequest(targetKey: string): boolean {
     return this.pending.some((r) => r.target === targetKey);
   }
 
@@ -422,7 +422,7 @@ export class History {
 
   /** Forgets the requests: the connection that would answer them is gone, or their keys no longer match. */
   forgetRequests(): void {
-    this.pending = [];
+    this.pending.length = 0;
   }
 
   /**
