@@ -1090,3 +1090,73 @@ test("a WHOIS cut off by a new casemapping leaves nothing in the next WHOIS of t
   expect(server().casemapping).toBe("rfc1459");
   expect(await nextWhoisChannels()).toBe("alice is in @#honk");
 });
+
+test("a 301 with no nick shows nothing", async () => {
+  await inHonk();
+  irc.sendRaw(":fake.irc 301 $NICK");
+  await irc.synced();
+  expect(allTexts().some((t) => t.includes("away") || t.includes("bug"))).toBe(false);
+});
+
+test("someone away is said in each buffer it goes to, even with the same text", async () => {
+  await inHonk();
+  irc.sendRaw(":fake.irc 301 $NICK alice :lunch");
+  await until(() => texts("#honk").includes("alice is away: lunch"));
+  m.openDm("alpha", "alice");
+  m.setActive("alpha", "#honk");
+  irc.sendRaw(":fake.irc 301 $NICK alice :lunch");
+  await until(() => texts("alice").includes("alice is away: lunch"));
+});
+
+test("someone away is said once whatever the case of their nick", async () => {
+  await inHonk();
+  m.openDm("alpha", "alice");
+  m.setActive("alpha", "#honk");
+  irc.sendRaw(":fake.irc 301 $NICK alice :lunch");
+  irc.sendRaw(":fake.irc 301 $NICK Alice :lunch");
+  await until(() => texts("alice").includes("alice is away: lunch"));
+  await irc.synced();
+  expect(allTexts().filter((t) => t.endsWith("is away: lunch"))).toEqual(["alice is away: lunch"]);
+});
+
+test("after the answer to your /away, a 306 nobody asked for does not show that text again", async () => {
+  await inHonk();
+  m.handleInput("/away lunch");
+  await until(() => server().away === "lunch");
+  // A Bouncer brings you back, and later marks you away again, with no /away typed.
+  irc.sendRaw(":fake.irc 305 $NICK :You are no longer marked as being away");
+  await until(() => server().away === undefined);
+  irc.sendRaw(":fake.irc 306 $NICK :You have been marked as being away");
+  await until(() => server().away !== undefined);
+  expect(texts("#honk").at(-1)).toBe("You are away.");
+});
+
+test("an /away cut off by /disconnect is forgotten: a 306 after the next login does not show its text", async () => {
+  await inHonk();
+  m.handleInput("/away lunch");
+  m.disconnectServer("alpha", "bye");
+  await until(() => server().status === "disconnected");
+  await m.connectServer("alpha");
+  await until(() => server().status === "connected");
+  irc.sendRaw(":fake.irc 306 $NICK :You have been marked as being away");
+  await until(() => server().away !== undefined);
+  expect(server().away).toBe("");
+  expect(texts("#honk").at(-1)).toBe("You are away.");
+});
+
+test.each([true, false])(
+  "away with no text (a 306 nobody asked for) ends at a reconnect: honk sends no AWAY (draft/pre-away: %p)",
+  async (preAway) => {
+    if (!preAway) irc.withheldCaps.add("draft/pre-away");
+    await inHonk();
+    irc.sendRaw(":fake.irc 306 $NICK :You have been marked as being away");
+    await until(() => server().away === "");
+    m.disconnectServer("alpha", "bye");
+    await until(() => server().status === "disconnected");
+    await m.connectServer("alpha");
+    await until(() => irc.received.filter((l) => l.command === "JOIN").length === 2);
+    await irc.synced();
+    expect(lastClientLines().filter((l) => l.startsWith("AWAY"))).toEqual([]);
+    expect(server().away).toBeUndefined();
+  },
+);

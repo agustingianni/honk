@@ -197,6 +197,7 @@ import { socksProxy } from "./protocol/socks5.ts";
 import { RenderGate } from "./renderGate.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
+import { Away } from "./away.ts";
 import { Motd, type MotdStore } from "./motd.ts";
 import { command } from "./messageLines.ts";
 
@@ -338,11 +339,6 @@ interface ServerControl {
   /** Where the last History batch of each Buffer (by nameKey) reached back to. See askOlder. */
   historyEdges: Map<string, HistoryEdge>;
   /**
-   * The away text last shown, by nick (see nameKey) and then by buffer, so a DM says
-   * "is away" once, not per message.
-   */
-  awayShown: Map<string, Map<string, string>>;
-  /**
    * True once a FAIL MARKREAD was shown on this connection. honk sends MARKREAD on its
    * own about once a second, so a server that keeps refusing it would flood *status.
    */
@@ -370,8 +366,8 @@ interface ServerControl {
   numerics: ReadonlyMap<string, NumericHandler>;
   /** The MOTD: its lines while they come, and whether you asked with /motd. See motd.ts. */
   motd: Motd;
-  /** The text of your last /away, "" to come back, until its 305 or 306. */
-  awayAsked?: string;
+  /** Your /away and its answers, and who was shown as away where. See away.ts. */
+  away: Away;
   /**
    * Channels you closed in this run, by nameKey, with their names. A reconnect joins
    * the config's channels again, but not these, and a Bouncer's replay of one is
@@ -397,7 +393,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(whois: Whois, missedDms: MissedDms, motd: Motd): ServerControl {
+function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Away): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -415,15 +411,15 @@ function createControl(whois: Whois, missedDms: MissedDms, motd: Motd): ServerCo
     topicOnJoin: new Set(),
     historyRequests: [],
     historyEdges: new Map(),
-    awayShown: new Map(),
     markReadFailShown: false,
     leavingAll: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
     wasReady: false,
     earlyBuffers: [],
     whois,
-    numerics: numericTable(whois.numerics, motd.numerics),
+    numerics: numericTable(whois.numerics, motd.numerics, away.numerics),
     motd,
+    away,
     left: new Map(),
     joinKeys: new Map(),
   };
@@ -736,7 +732,7 @@ export class IrcManager {
     show: (serverId, buffer, message) => this.showUnlessIgnored(serverId, buffer, message),
     log: (serverId, buffer, input) => this.logRecorder?.chat(serverId, buffer, input),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
-    spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
+    spoke: (serverId, nick) => this.getControl(serverId).away.spoke(nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.statusmsgOf(serverId),
     isBot: (serverId, nick) => this.conns.get(serverId)?.users.isBot(nick) === true,
@@ -1048,7 +1044,7 @@ export class IrcManager {
 
   /**
    * Makes the handle of a new server: its bookkeeping, with the modules that keep its
-   * state (Whois, MissedDms), which read the handle itself.
+   * state (Whois, MissedDms, Motd, Away), which read the handle itself.
    */
   private addHandle(server: ServerState): void {
     const serverId = server.id;
@@ -1066,14 +1062,22 @@ export class IrcManager {
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
       askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
     });
+    const show = (buffer: string, text: string) => this.pushMessage(serverId, buffer, makeMessage("system", text));
     const motd = new Motd({
       lastHash: () => this.motds?.get(serverId),
       saveHash: (hash) => this.motds?.set(serverId, hash),
-      show: (buffer, text) => this.pushMessage(serverId, buffer, makeMessage("system", text)),
+      show,
       replyTarget: () => this.replyTarget(serverId),
       motdEnded: () => this.settleCasemapping(serverId),
     });
-    const handle = new ServerHandle(server, createControl(whois, missedDms, motd));
+    const away = new Away({
+      server: () => handle.state,
+      fold: (name) => this.key(serverId, name),
+      replyWhere: (nick) => this.replyWhere(serverId, nick),
+      replyTarget: () => this.replyTarget(serverId),
+      show,
+    });
+    const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away));
     this.handles.set(serverId, handle);
   }
 
@@ -1199,7 +1203,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     this.accountRegistrations.connectionLost(serverId);
     ctrl.motd.connectionLost();
-    ctrl.awayAsked = undefined;
+    ctrl.away.connectionLost();
     this.forgetRequestsByName(serverId);
   }
 
@@ -1215,16 +1219,11 @@ export class IrcManager {
     ctrl.whoRows = [];
     ctrl.cycling.clear();
     ctrl.topicOnJoin.clear();
-    ctrl.awayShown.clear();
+    ctrl.away.forgetShown();
     const prefix = joinPrefix(serverId);
     for (const key of this.requestedJoins.keys()) {
       if (key.startsWith(prefix)) this.requestedJoins.delete(key);
     }
-  }
-
-  /** Forgets which "is away" texts were shown for this nick, in every buffer. */
-  private forgetAwayShown(serverId: string, nick: string): void {
-    this.getControl(serverId).awayShown.delete(this.key(serverId, nick));
   }
 
   /** The Session of a server when it is registered, so it can send. */
@@ -2013,7 +2012,7 @@ export class IrcManager {
     this.hintSasl(serverId, conn);
     this.autojoin(h, conn, restored);
     h.control.missedDms.askTargets(conn.session);
-    this.restoreAway(serverId, conn.session);
+    h.control.away.restore(conn.session);
     conn.nickWatch.start();
   }
 
@@ -2059,24 +2058,6 @@ export class IrcManager {
   private showPresence(serverId: string, { nick, presence }: PresenceChange): void {
     if (!this.hasBuffer(serverId, nick)) return;
     this.pushMessage(serverId, nick, makeMessage("system", presence === "online" ? backOnlineText(nick) : offlineText(nick)));
-  }
-
-  /**
-   * You were away when the last connection ended: a new connection starts not away, so
-   * honk sends your /away text again. A Bouncer that kept you away answers 306 too.
-   * An away state with no text (an unasked 306) is not sent: it is dropped. With
-   * draft/pre-away the text already went before CAP END (#381), so nothing is sent.
-   */
-  private restoreAway(serverId: string, session: Session): void {
-    const server = this.servers.get(serverId);
-    if (server?.away === undefined) return;
-    if (!server.away) {
-      server.away = undefined;
-      return;
-    }
-    if (session.awaySentEarly) return;
-    this.getControl(serverId).awayAsked = server.away;
-    session.send("AWAY", [server.away]);
   }
 
   /**
@@ -2636,12 +2617,9 @@ export class IrcManager {
         // "263 LIST :... try again": the server is busy. A 263 for another command shows as before.
         if (args[0]?.toUpperCase() === "LIST") return this.channelLists.refused(serverId);
         break;
+      // Someone you wrote to is away. Whois took it already if it is part of a WHOIS reply.
       case "301":
-        return this.onAway(serverId, args[0], args[1]);
-      // The answers to your AWAY: 305 you are back, 306 you are away.
-      case "305":
-      case "306":
-        return this.onOwnAway(serverId, code === "306");
+        return ctrl.away.someoneAway(args[0], args[1]);
       case "331":
       case "332": {
         const channel = args[0] ?? "";
@@ -2816,24 +2794,6 @@ export class IrcManager {
     this.emit();
   }
 
-  /**
-   * 305 or 306: the server took your AWAY. One short line says so, with the text you
-   * gave, and the status bar shows it (server.away):
-   *
-   *   /away lunch -> "You are away: lunch."
-   *   /away       -> "You are back."
-   */
-  private onOwnAway(serverId: string, away: boolean): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
-    const ctrl = this.getControl(serverId);
-    const asked = ctrl.awayAsked;
-    ctrl.awayAsked = undefined;
-    server.away = away ? asked || server.away || "" : undefined;
-    const text = !away ? "You are back." : server.away ? `You are away: ${server.away}.` : "You are away.";
-    this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
-  }
-
   /** Shows the lines of a reply to a command, one after the other, in `where`: by default where you are. */
   private showReply(serverId: string, texts: readonly string[], where = this.replyTarget(serverId)): void {
     for (const text of texts) this.pushMessage(serverId, where, makeMessage("system", text));
@@ -2845,29 +2805,6 @@ export class IrcManager {
    */
   private inWhowas(serverId: string, nick: string | undefined): boolean {
     return Boolean(this.getControl(serverId).asked.kept("whowas", this.key(serverId, nick ?? ""))?.length);
-  }
-
-  /**
-   * 301, "alice is away", outside a WHOIS reply (see whois.ts for the one inside): the
-   * server answers a message to someone who is away. It says so on every message, so a
-   * DM shows it only when the away text changes.
-   */
-  private onAway(serverId: string, nick: string | undefined, away: string | undefined): void {
-    if (!nick) return;
-    const ctrl = this.getControl(serverId);
-    const key = this.key(serverId, nick);
-    const where = this.replyWhere(serverId, nick);
-    const text = away ?? "";
-    let shown = ctrl.awayShown.get(key);
-    if (!shown) ctrl.awayShown.set(key, (shown = new Map()));
-    const whereKey = this.key(serverId, where);
-    if (shown.get(whereKey) === text) return;
-    shown.set(whereKey, text);
-    this.pushMessage(
-      serverId,
-      where,
-      makeMessage("system", text ? `${nick} is away: ${text}` : `${nick} is away.`),
-    );
   }
 
   /**
@@ -4552,7 +4489,7 @@ export class IrcManager {
     dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => this.getControl(serverId).motd.ask(),
-    askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
+    askingAway: (serverId, text) => this.getControl(serverId).away.ask(text),
     typedNick: (serverId) => {
       this.conns.get(serverId)?.nickWatch.stopRegain();
     },
