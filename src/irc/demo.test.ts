@@ -27,6 +27,19 @@ test("/whois in the demo is worded as a real WHOIS reply", async () => {
   ]);
 });
 
+test("a demo server has no host, so connecting it does nothing", async () => {
+  m = new IrcManager();
+  m.startDemo();
+  const find = () => m!.getSnapshot().servers.find((s) => s.id === "demo-libera");
+  await until(() => find() !== undefined);
+  const libera = () => find()!;
+  const before = { status: libera().status, lines: libera().buffers["*status"]?.messages.length };
+  await m.connectServer("demo-libera");
+  // A Session would say "connecting" at once, and the snapshot shows it after a render.
+  await Bun.sleep(50);
+  expect({ status: libera().status, lines: libera().buffers["*status"]?.messages.length }).toEqual(before);
+});
+
 test("the demo has wide characters to show how honk measures them", () => {
   const birds = DEMO_NETWORKS.find((n) => n.id === "demo-libera")?.buffers.find((b) => b.name === "#birds");
   // Wider in cells than in code units: CJK. Narrower: a ZWJ emoji or a flag.

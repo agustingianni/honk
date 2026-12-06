@@ -99,6 +99,12 @@ test("an invite ends with the connection", async () => {
   expect(server().invites ?? []).toEqual([]);
 });
 
+test("/disconnect says so in *status", async () => {
+  m.disconnectServer("alpha");
+  await until(() => server().status === "disconnected");
+  expect(texts(STATUS_BUFFER).at(-1)).toBe("Disconnected.");
+});
+
 test("an invite for you matches your nick in any case", async () => {
   irc.sendRaw(":alice!a@h INVITE GOOSE #secret");
   await until(invited);
