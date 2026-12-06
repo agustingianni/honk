@@ -14,12 +14,26 @@
  * A change heard while a NAMES reply is open is replayed on top of it at the 366, since
  * the reply may be older (#543): a JOIN of dave before the 366 keeps dave in the list.
  *
- * The order on screen: the highest mode first (in PREFIX order: ~ & @ % +), then the
- * nick without case, as the server folds it (#187).
+ * The order on screen: people before bots (#378), so the user list can put the bots
+ * under their own header (see firstBot). Then the highest mode first (in PREFIX order:
+ * ~ & @ % +), then the nick without case, as the server folds it (#187).
  */
 
 import type { NickEntry } from "../types.ts";
 import { parseModes, parsePrefix } from "./protocol/channels.ts";
+
+/**
+ * The index of the first bot in a user list sorted by UserLists, or its length when
+ * it has none. The bots come last, so this walks only over them: the title bar asks
+ * on every keystroke.
+ *
+ *   firstBot([alice, goose, ci (bot)]) -> 2
+ */
+export function firstBot(users: readonly { bot?: boolean }[]): number {
+  let i = users.length;
+  while (i > 0 && users[i - 1]!.bot) i--;
+  return i;
+}
 
 interface Member {
   nick: string;
@@ -422,13 +436,24 @@ export class UserLists {
       }
       return best;
     };
-    const rows = [...list].map(([key, m]) => ({ key, rank: rank(m.prefixes), nick: m.nick, prefixes: m.prefixes }));
-    rows.sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1));
+    const rows = [...list].map(([key, m]) => ({
+      key,
+      bot: this.bots.has(key),
+      rank: rank(m.prefixes),
+      nick: m.nick,
+      prefixes: m.prefixes,
+    }));
+    rows.sort(
+      (a, b) =>
+        Number(a.bot) - Number(b.bot) ||
+        a.rank - b.rank ||
+        (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1),
+    );
     return rows.map((r): NickEntry => {
       const prefix = symbols[r.rank] ?? "";
       const entry: NickEntry = { prefix, nick: r.nick };
       if (r.prefixes.length > 1) entry.ranks = r.prefixes;
-      if (this.bots.has(r.key)) entry.bot = true;
+      if (r.bot) entry.bot = true;
       if (this.away.has(r.key)) entry.away = true;
       return entry;
     });

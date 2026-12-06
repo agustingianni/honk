@@ -185,6 +185,17 @@ test("the user list fits its header with a large count", () => {
   expect(nicklistWidth(Array.from({ length: 12345 }, (_, i) => ({ prefix: "", nick: `u${i}` })))).toBe(16);
 });
 
+test("the user list fits the bots' header, and a bot's nick needs no room for a mark", () => {
+  const many = Array.from({ length: 12345 }, (_, i) => ({ prefix: "", nick: `b${i}`, bot: true }));
+  // "BOTS (12345)" is 12 cells: 15 with its padding. Its count is of the bots only.
+  expect(nicklistWidth([{ prefix: "", nick: "al" }, ...many])).toBe(15);
+  // A bot's nick gets the same room as a person's.
+  const nick = "fernando_cuts_x";
+  const width = nicklistWidth([{ prefix: "", nick, bot: true }]);
+  expect(width).toBe(nicklistWidth(users(nick)));
+  expect(truncate(nick, nicklistNickRoom(width))).toBe(nick);
+});
+
 test("on a wide terminal the panels get the widths they want", () => {
   expect(panelLayout(200, { sidebar: 24, nicklist: 20 })).toEqual({ sidebar: 24, nicklist: 20, chat: 156 });
 });

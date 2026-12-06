@@ -50,3 +50,49 @@ test("your own nick is dimmed while you are away", async () => {
   ];
   expect(await dimmed(users, true)).toEqual({ bob: false, goose: true });
 });
+
+/** The rows of a user list 16 cells wide, trimmed, with no trailing blank rows. */
+async function listRows(users: NickEntry[]): Promise<string[]> {
+  const { renderOnce, captureCharFrame, renderer } = await testRender(
+    <Nicklist width={16} users={users} myNick="goose" myAway={false} casemapping="rfc1459" onSelectUser={() => {}} />,
+    { width: 16, height: 12 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => {
+    await renderOnce();
+  });
+  const rows = captureCharFrame().split("\n").map((row) => row.trimEnd());
+  while (rows.at(-1) === "") rows.pop();
+  return rows;
+}
+
+test("bots get their own section under the people, an ops bot keeps its @", async () => {
+  // In the order UserLists sorts them: the bots last.
+  const users: NickEntry[] = [
+    { prefix: "@", nick: "alice" },
+    { prefix: "", nick: "goose" },
+    { prefix: "@", nick: "ChanServ", bot: true },
+    { prefix: "", nick: "ci", bot: true },
+  ];
+  expect(await listRows(users)).toEqual([
+    "",
+    "  USERS (2)",
+    "",
+    " @alice",
+    "  goose",
+    "",
+    "  BOTS (2)",
+    " @ChanServ",
+    "  ci",
+  ]);
+});
+
+test("a channel of only bots says no users, then lists the bots", async () => {
+  const users: NickEntry[] = [{ prefix: "", nick: "ci", bot: true }];
+  expect(await listRows(users)).toEqual(["", "  USERS (0)", "", "  No users", "", "  BOTS (1)", "  ci"]);
+});
+
+test("a channel with no bots has no BOTS header", async () => {
+  const rows = await listRows([{ prefix: "", nick: "goose" }]);
+  expect(rows.some((row) => row.includes("BOTS"))).toBe(false);
+});

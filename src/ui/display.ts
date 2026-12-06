@@ -4,6 +4,7 @@ import { theme } from "../theme.ts";
 import type { BufferState, ConnectionStatus, Density, ServerState, StoreSnapshot } from "../types.ts";
 import { plainLine } from "../safeText.ts";
 import { isPersonal } from "../irc/names.ts";
+import { firstBot } from "../irc/userList.ts";
 import { glyphs } from "./glyphs.ts";
 import { COMPACT_BELOW_ROWS } from "../settings.ts";
 
@@ -220,7 +221,7 @@ export function noticeLabel(from: string | undefined): string {
   return `-${from ?? "notice"}-`;
 }
 
-/** The mark before the nick of a bot (#378), on its Lines and in the user list, or "": the gear, U+FE0E and a space ("[b]" in ASCII). See Glyphs.bot. */
+/** The mark before the nick of a bot on its Lines (#378), or "": the gear, U+FE0E and a space ("[b]" in ASCII). See Glyphs.bot. */
 export function botMark(m: { bot?: boolean }): string {
   return m.bot ? glyphs.bot : "";
 }
@@ -320,4 +321,15 @@ export function scrollboxStyle(bg: string) {
 export function serverVia(server: Pick<ServerState, "config" | "bouncer">): string | undefined {
   const { config } = server;
   return config.via || (config.username?.includes("/") ? config.host : undefined) || server.bouncer;
+}
+
+/**
+ * The user count of a channel's title bar: "3 users", or "2 users, 1 bot" when some are
+ * bots, as the USERS and BOTS headers of the user list count them (#378).
+ */
+export function usersCount(users: readonly { bot?: boolean }[]): string {
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const people = firstBot(users);
+  const bots = users.length - people;
+  return bots === 0 ? count(people, "user") : `${count(people, "user")}, ${count(bots, "bot")}`;
 }

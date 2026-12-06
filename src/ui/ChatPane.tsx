@@ -29,7 +29,7 @@ import "./ChatInput.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type Draft, Drafts } from "./drafts.ts";
 import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
-import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate, usersCount } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { type FeedWindow, feedWindow, growAbove, growBelow, windowRows } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
@@ -980,7 +980,7 @@ export function ChatPane({
   // the separator with a space on each side, and the count with its margin).
   // FormattedText cuts it after it parses it, so a cut link still opens the
   // whole URL.
-  const usersText = buffer?.kind === "channel" ? `${buffer.users.length} users` : "";
+  const usersText = buffer?.kind === "channel" ? usersCount(buffer.users) : "";
   const separator = ` ${glyphs.topicSeparator} `;
   const topicRoom =
     paneWidth - 4 - cellWidth(title) - cellWidth(separator) - (usersText ? cellWidth(usersText) + 2 : 0);

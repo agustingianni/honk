@@ -33,7 +33,7 @@ export interface Glyphs {
   part: string;
   system: string;
   /**
-   * Before the nick of a bot, on its Lines and in the user list (#378). U+FE0E asks for the
+   * Before the nick of a bot on its Lines (#378); the user list lists bots under their own header instead. U+FE0E asks for the
    * plain glyph: a font without one draws the gear as a color emoji, two cells wide, and
    * the space after it gives that emoji room, so it does not cover the nick.
    */
