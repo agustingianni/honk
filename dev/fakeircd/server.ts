@@ -486,6 +486,18 @@ export class FakeIrcd {
     return out;
   }
 
+  /**
+   * Resolves once the clients have read every line sent to them before it: a PING goes
+   * out after those lines, and a client reads in order, so its PONG comes after them.
+   */
+  async synced(): Promise<void> {
+    const token = `synced-${++this.syncs}`;
+    const pong = this.waitFor((l) => l.command === "PONG" && l.params.at(-1) === token);
+    this.sendRaw(`PING :${token}`);
+    await pong;
+  }
+  private syncs = 0;
+
   /** Resolves with the next line a client sends that matches. Rejects after `timeoutMs`. */
   waitFor(match: (l: ReceivedLine) => boolean, timeoutMs = 2000): Promise<ReceivedLine> {
     return new Promise((resolve, reject) => {

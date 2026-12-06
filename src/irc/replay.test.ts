@@ -269,12 +269,9 @@ describe("through the manager", () => {
     });
     await m.connectServer("alpha");
     await until(() => lines().some((l) => l.kind === "join"));
-    // The History that honk asks for after the join comes first. honk reads the server
-    // in order, so its PONG to a later PING says it has the History.
+    // The History that honk asks for after the join comes first.
     await until(() => irc.received.some((l) => l.command === "CHATHISTORY"));
-    const pong = irc.waitFor((l) => l.command === "PONG" && l.params.at(-1) === "history-done");
-    irc.sendRaw("PING :history-done");
-    await pong;
+    await irc.synced();
   }
 
   /** Sends `batchLines` as one CHATHISTORY batch, then a live line to know it arrived. */

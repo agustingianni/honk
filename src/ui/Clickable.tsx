@@ -177,8 +177,10 @@ const FOCUS_CLICK_MS = 500;
 /** How long a click on a link waits for a second click, which makes it a double-click. */
 export const DOUBLE_CLICK_MS = 250;
 
-/** The clock of the click guards below. stopClickClock replaces it in a test. */
-const clickClock = { now: () => performance.now() };
+/** Set while a test stopped the click guards' clock (stopClickClock). */
+let clockStoppedAt: number | undefined;
+/** The clock of the click guards below. */
+const clickNow = () => clockStoppedAt ?? performance.now();
 
 /**
  * For a test: the click guards' clock stands still until the returned function starts
@@ -186,10 +188,9 @@ const clickClock = { now: () => performance.now() };
  * when a slow machine takes longer than the guard between the two.
  */
 export function stopClickClock(): () => void {
-  const at = performance.now();
-  clickClock.now = () => at;
+  clockStoppedAt = performance.now();
   return () => {
-    clickClock.now = () => performance.now();
+    clockStoppedAt = undefined;
   };
 }
 
@@ -204,7 +205,7 @@ function trackFocus(renderer: CliRenderer): { at: number } {
     // Never, until it does.
     const state = { at: Number.NEGATIVE_INFINITY };
     renderer.on("focus", () => {
-      state.at = clickClock.now();
+      state.at = clickNow();
     });
     focusedAtByRenderer.set(renderer, state);
     focused = state;
@@ -218,7 +219,7 @@ function trackFocus(renderer: CliRenderer): { at: number } {
  * not open anything.
  */
 function justFocused(renderer: CliRenderer): boolean {
-  return clickClock.now() - trackFocus(renderer).at < FOCUS_CLICK_MS;
+  return clickNow() - trackFocus(renderer).at < FOCUS_CLICK_MS;
 }
 
 /**
@@ -297,7 +298,7 @@ export function useGuardedClick(
       onMouseDown: (event) => {
         event.stopPropagation();
         open.cancel();
-        const afterAct = clickClock.now() - actedAt.current < DOUBLE_CLICK_MS;
+        const afterAct = clickNow() - actedAt.current < DOUBLE_CLICK_MS;
         pressed.current = plain(event, button) && !afterAct ? id(event) : undefined;
       },
       onMouseUp: (event) => {
@@ -305,7 +306,7 @@ export function useGuardedClick(
         const same = pressed.current === id(event);
         pressed.current = undefined;
         if (!same || !plain(event, button) || justFocused(renderer)) return;
-        actedAt.current = clickClock.now();
+        actedAt.current = clickNow();
         if (waitForDoubleClick) open.later(() => act(event));
         else act(event);
       },
@@ -331,9 +332,9 @@ export function useBackdropClose(
   { button, inside }: { button: number | "any"; inside?: (release: MouseEvent) => boolean },
 ): GuardedHandlers {
   const guarded = useGuardedClick();
-  const openedAt = useRef(clickClock.now());
+  const openedAt = useRef(clickNow());
   return guarded(button, "backdrop", (release) => {
-    if (clickClock.now() - openedAt.current < DOUBLE_CLICK_MS || inside?.(release)) return;
+    if (clickNow() - openedAt.current < DOUBLE_CLICK_MS || inside?.(release)) return;
     onClose();
   });
 }
