@@ -112,6 +112,7 @@ test("a saved channel past the server's CHANLIMIT: honk stops waiting and shows 
   await m.connectServer("beta");
   await until(() => active()?.buffer === "#go");
   expect(active()).toEqual(at("beta", "#go"));
+  expect(m.activeToSave()).toEqual(at("beta", "#go"));
 });
 
 test("a saved channel that cannot be joined, with no other channel: the *status on screen is saved", async () => {

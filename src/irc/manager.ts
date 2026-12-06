@@ -628,14 +628,7 @@ export class IrcManager {
     showStatusWhileWaiting: (serverId) => {
       this.active = { serverId, buffer: STATUS_BUFFER };
     },
-    showFirstChannel: (serverId) => {
-      this.activeChosen = true;
-      const server = this.servers.get(serverId);
-      if (!server || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
-      const session = this.conns.get(serverId)?.session;
-      const first = channelNames(server).find((name) => session?.isIn(name));
-      if (first) this.setActive(serverId, first);
-    },
+    showFirstChannel: (serverId) => this.showFirstChannel(serverId),
   });
   /** The focus moved in this run (setActive), so `active` is not just the first *status. */
   private activeChosen = false;
@@ -3936,6 +3929,20 @@ export class IrcManager {
    */
   restoreActive(saved: ActiveBuffer): void {
     this.reopen.waitFor(saved);
+  }
+
+  /**
+   * The channel to reopen could not be joined: honk shows the first channel it is in, as
+   * it would have without a saved buffer, and saves that. See Reopen.joinFailed.
+   */
+  private showFirstChannel(serverId: string): void {
+    // The *status on screen is saved, unless a channel replaces it.
+    this.activeChosen = true;
+    const server = this.servers.get(serverId);
+    if (!server || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
+    const session = this.conns.get(serverId)?.session;
+    const first = channelNames(server).find((name) => session?.isIn(name));
+    if (first) this.setActive(serverId, first);
   }
 
   /**
