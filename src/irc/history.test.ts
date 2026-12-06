@@ -336,4 +336,47 @@ describe("/history in a busy channel (#150)", () => {
     await until(() => asked().length === 3);
     expect(asked()[2]).toBe("LATEST");
   });
+
+  test("a channel closed and joined again: /history asks from its new latest History, not from where the old one reached", async () => {
+    irc = await FakeIrcd.start({ network: "alpha" });
+    irc.fillHistory("#honk", 5);
+    for (let i = 0; i < 30; i++) {
+      irc.join("dave", "#honk");
+      irc.part("dave", "#honk");
+    }
+    m = new IrcManager({});
+    m.addServer({
+      id: "alpha",
+      name: "alpha",
+      host: "127.0.0.1",
+      port: irc.port,
+      tls: false,
+      nick: "goose",
+      channels: ["#honk"],
+      autoConnect: false,
+    });
+    await m.connectServer("alpha");
+    const buffer = () => m!.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers["#honk"];
+    const texts = () => buffer()?.messages.map((x) => x.text) ?? [];
+    const history = () => irc!.received.filter((l) => l.command === "CHATHISTORY");
+    await until(() => history().length >= 1);
+    irc.say("erin", "#honk", "now");
+    await until(() => texts().includes("now"));
+    m.setActive("alpha", "#honk");
+    // The first /history reaches back to the older lines, past the Events.
+    m.handleInput("/history");
+    await until(() => texts().includes("older line 5 of 5"));
+    m.handleInput("/close");
+    await until(() => !buffer());
+    m.handleInput("/join #honk");
+    await until(() => history().length === 3);
+    irc.say("erin", "#honk", "again");
+    await until(() => texts().includes("again"));
+    m.setActive("alpha", "#honk");
+    m.handleInput("/history");
+    await until(() => history().length === 4);
+    // It asks from the same place as the first /history did: the oldest Event of the latest History.
+    expect(history().map((l) => l.params[0])).toEqual(["LATEST", "BEFORE", "LATEST", "BEFORE"]);
+    expect(history()[3]!.params[2]).toBe(history()[1]!.params[2]!);
+  });
 });
