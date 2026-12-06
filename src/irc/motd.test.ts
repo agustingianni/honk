@@ -98,3 +98,66 @@ test("a /motd typed before the 005 lines still shows its answer, when they chang
   irc.sendRaw(":fake.server 005 $NICK CASEMAPPING=ascii :are supported by this server");
   await until(() => status().includes("The server has no message of the day."));
 });
+
+/** Sends a MOTD the way a server does, unasked or as the answer to a /motd. */
+function sendMotd(...texts: string[]): void {
+  irc.sendRaw(":fake.server 375 $NICK :- fake.server Message of the Day -");
+  for (const text of texts) irc.sendRaw(`:fake.server 372 $NICK :${text}`);
+  irc.sendRaw(":fake.server 376 $NICK :End of /MOTD command.");
+}
+
+test("a MOTD starts at its 375, and its empty lines are left out", async () => {
+  await open();
+  irc.sendRaw(":fake.server 372 $NICK :- A stray line.");
+  sendMotd("- A new line.", "", "- The last line.");
+  await until(() => status().includes("- The last line."));
+  const after = status().slice(status().indexOf("- Be nice.") + 1);
+  expect(after).toEqual(["- A new line.", "- The last line."]);
+});
+
+test("a 422 nobody asked for says nothing", async () => {
+  await open();
+  irc.sendRaw(":fake.server 422 $NICK :MOTD File is missing");
+  await irc.synced();
+  expect(status()).not.toContain("The server has no message of the day.");
+});
+
+test("an empty MOTD shows nothing, also when it comes again", async () => {
+  irc.motd = [];
+  const connected = () => m?.getSnapshot().servers[0]?.status === "connected";
+  await open({ ready: connected });
+  await open({ ready: connected });
+  await irc.synced();
+  expect(status().some((t) => t.includes("message of the day"))).toBe(false);
+});
+
+test("after /motd has its answer, a MOTD sent later is not an answer: it goes to *status", async () => {
+  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  m!.setActive("alpha", "#honk");
+  m!.handleInput("/motd");
+  await until(() => lines("#honk").includes("- Be nice."));
+  sendMotd("- Welcome to alpha.", "- Be nice.");
+  await until(() => status().includes(unchangedMotdText(2)));
+  expect(lines("#honk").filter((t) => t === "- Be nice.")).toHaveLength(1);
+});
+
+test("after /motd is answered with a 422, a MOTD sent later goes to *status", async () => {
+  irc.motd = null;
+  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  m!.setActive("alpha", "#honk");
+  m!.handleInput("/motd");
+  await until(() => lines("#honk").includes("The server has no message of the day."));
+  sendMotd("- Back again.");
+  await until(() => status().includes("- Back again."));
+  expect(lines("#honk")).not.toContain("- Back again.");
+});
+
+test("a /motd cut off by /disconnect is forgotten: the next login's MOTD is not its answer", async () => {
+  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  m!.setActive("alpha", "#honk");
+  m!.handleInput("/motd");
+  m!.disconnectServer("alpha");
+  await m!.connectServer("alpha");
+  await until(() => status().includes(unchangedMotdText(2)));
+  expect(lines("#honk")).not.toContain("- Be nice.");
+});
