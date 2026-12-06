@@ -1088,9 +1088,9 @@ export class IrcManager {
   /**
    * Call once a connection knows its server's casemapping. If it differs from the one
    * the kept name keys were made with, those keys no longer match, so they are dropped:
-   * read markers (the server sends them again for each JOIN), and whatever still waits
-   * for an answer. Folding them again can't work: a key folded with rfc1459 no longer
-   * says whether the name had "[" or "{".
+   * read markers (the server sends them again for each JOIN), and the requests whose
+   * answers name a nick or a channel. Folding them again can't work: a key folded with
+   * rfc1459 no longer says whether the name had "[" or "{".
    */
   private settleCasemapping(serverId: string): void {
     const server = this.servers.get(serverId);
@@ -1100,7 +1100,9 @@ export class IrcManager {
     ctrl.left = new Map([...ctrl.left.values()].map((name) => [this.key(serverId, name), name]));
     ctrl.joinKeys = new Map([...ctrl.joinKeys.values()].map((k) => [this.key(serverId, k.name), k]));
     this.readMarkerTracker.forget(serverId);
-    this.forgetPendingRequests(serverId);
+    // Only these: a /register, a /motd or an /away typed between 001 and the 005 lines
+    // still gets its answer.
+    this.forgetRequestsByName(serverId);
     this.outbox.casemappingChanged(serverId);
   }
 
@@ -1126,14 +1128,24 @@ export class IrcManager {
   /** Forgets the requests waiting for an answer: the connection that would answer is gone. */
   private forgetPendingRequests(serverId: string): void {
     const ctrl = this.getControl(serverId);
-    ctrl.historyRequests = [];
     this.accountRegistrations.connectionLost(serverId);
+    ctrl.motdAsked = false;
+    ctrl.awayAsked = undefined;
+    this.forgetRequestsByName(serverId);
+  }
+
+  /**
+   * Forgets the requests whose answers name a nick or a channel, such as a WHOIS, a WHO
+   * or a /join: after a new casemapping, the names in the answers may no longer match.
+   */
+  private forgetRequestsByName(serverId: string): void {
+    const ctrl = this.getControl(serverId);
+    ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
+    ctrl.whois.clear();
     ctrl.asked.clear();
     ctrl.whoRows = [];
     ctrl.cycling.clear();
-    ctrl.motdAsked = false;
-    ctrl.awayAsked = undefined;
     ctrl.topicOnJoin.clear();
     ctrl.awayShown.clear();
     const prefix = joinPrefix(serverId);
