@@ -868,29 +868,95 @@ whose server time is more than 60 s old does not count either.
 ### Where the keys live after the split (ADR 0008)
 
 ADR 0008 splits honk into a Core that stays connected and Clients (the TUI, the
-web UI) that attach to it. The prototype already runs in the manager, which
-becomes the Core. So the chat keys and the honk key live in the Core: one honk key
-per Core, not one per Client.
+web UI, later phone apps) that attach to it. The answer depends on who runs the
+Core:
 
-Why the Core:
+| Core | Who can read your encrypted DMs if the keys are in the Core | Where the keys belong |
+|---|---|---|
+| Your own (your laptop, your VPS) | Only you | The Core |
+| Run by someone else (honk.cloud, many users) | The operator | Your installed Clients |
+
+**A Core you run yourself.** The prototype already works this way: it runs in the
+manager, which becomes the Core. One honk key per Core, not one per Client:
 
 - The Core is the end of the IRC connection. A line arrives while no Client is
   attached, and only the Core can answer a handshake or a "vouch?" then.
 - Your desk and your phone see the same chat. With keys in each Client, every
   Client would be one more "honk of yours", the same problem as two honks on one
-  bouncer, and you would need device linking first.
-- The web UI gains nothing from keys of its own: the Core serves the web UI's
-  code, so a Core that wants your keys can serve code that sends them.
+  bouncer.
+- Other effects: the Keychain (H3) only helps a Core on a Mac. The Core keeps
+  decrypted Lines only in memory (not in the Log), so a Client that attaches later
+  sees the last 500 Lines of the chat, and nothing from before a Core restart.
 
-What it costs: the end of "end to end" is your Core. When the Core runs on your
-laptop or a VPS you control, that is fine. When someone else runs the Core (a
-hosted honk), that person can read your encrypted DMs. honk should say so
-plainly. Real end to end for a hosted Core needs keys in an installed Client and
-device linking, which is a separate, larger project.
+**A Core someone else runs.** Then keys in the Core would let the operator read
+every user's encrypted DMs, which is exactly who end-to-end encryption should
+protect you from. The keys move to the Clients, as in Signal: the Client does all
+the crypto, and the Core only stores and forwards ciphertext and public keys (see
+"The Core as a directory and a mailbox" below). Costs:
 
-Other effects: the Keychain (H3) only helps a Core on a Mac. The Core keeps
-decrypted Lines only in memory (not in the Log), so a Client that attaches later
-sees the last 500 Lines of the chat, and nothing from before a Core restart.
+- The Core cannot search encrypted DMs or put their text in notifications.
+  Search runs in the Client. A notification says "Encrypted message from ann"
+  unless the phone app decrypts it itself.
+- More IRC lines: one copy of each line per device of the receiver.
+- The web UI cannot hold keys (see "Who could steal the keys" below).
+- It moves almost all of the prototype's e2e code from the manager to the Client.
+
+Until that exists, a shared Core should either turn encrypted DMs off, or say:
+"This honk runs on a server that someone else operates. They can read encrypted
+DMs."
+
+**Does the protocol fit keys on the Client?** Mostly yes. No crypto is thrown away:
+
+- The line format (AES-256-GCM, one key per direction, the counter nonce, `m` and
+  `end`) works the same in a Client.
+- The honk key math is already shaped like Signal's X3DH, which was built for
+  keys on devices with a server in the middle.
+- The two codes, the commitment, the confirm line and the GitHub vouch all work
+  wherever both ends run. Each device runs `/secure github` once.
+
+Three things change:
+
+1. **Chat keys are saved on the device**, encrypted. A Client is closed and opened
+   all the time; it must go on with a chat when it comes back. Keys on disk weaken
+   forward secrecy, so the symmetric ratchet (`k_next = HKDF(k, "next")` after each
+   line, then forget the old key) stops being optional.
+2. **The wire needs a device id.** One nick can have several ends, so the sender
+   runs one chat per device and sends each line once per device:
+
+   ```
+   today:   +honk-e2e 1 m <sid> <data>
+   then:    +honk-e2e 2 m <device> <sid> <data>     (one line per device of bob)
+   ```
+
+   The sender also needs bob's device list, and a reason to trust it: device
+   linking.
+3. **The handshake waits for a Client.** Commit, key, open needs both ends online.
+   A request to bob waits in bob's Core until a Client of bob's attaches. If a chat
+   must start while bob is offline, the answer is prekeys: bob's Client leaves
+   signed one-time keys on the Core, as in X3DH. That cannot use the short code
+   with a commitment, so first contact then needs the vouch or a code compared
+   later.
+
+Also, `trusted-keys.json` lives on each device, so your devices must share it.
+Otherwise your laptop trusts ann and your phone asks for a code again. The Core
+can store it encrypted under a key only your devices have, as Matrix does with its
+key backup.
+
+**Device linking**, in short: how one person's several devices all count as "the
+same you", so friends trust you once, not each device. Without it, a message from
+your new phone looks to ann exactly like someone using your nick ("this is a honk
+key you do not know"). Two known designs:
+
+- Signal: a new device shows a QR code, the main phone scans it and sends the new
+  device a copy of the identity key over an encrypted channel. Friends see no
+  change.
+- Matrix cross-signing: each device keeps its own key, and a master key signs
+  every device key you approve. Friends trust the master key once.
+
+For honk, a device signs the new device's key, and a friend's honk that trusts the
+first device accepts the second. The GitHub vouch is already a light form of this:
+two honk keys vouched for by the same GitHub account show as "new honk key, same
+GitHub user", and `/trust bob` takes one step instead of a code.
 
 ### Lessons from Tailscale (checked 2026-12-06)
 
@@ -934,6 +1000,240 @@ not on a timer.
 What to take first: the signed device list and expiry. Together they make "keys
 in the Client, a shared Core" safe against the operator, without a revocation
 system that must reach every friend.
+
+### The Core as a directory and a mailbox
+
+With keys on the Clients, a shared Core takes on some jobs of Tailscale's
+coordination server, for encrypted DMs only:
+
+- **A directory.** It keeps each user's public keys: device keys, the signed
+  device list, and prekeys if they are ever added. It hands them out on request.
+- **A mailbox.** It holds encrypted lines and handshake requests while none of
+  your Clients is attached.
+- **A router.** It passes each encrypted line to the Client of the device it is
+  for.
+
+For everything else it stays the Core of ADR 0008: IRC connections, the Log,
+channels, unread counts, read markers. Channels are plain text on IRC, so the
+operator can read them anyway.
+
+Two differences from Tailscale's coordination server:
+
+1. **It is never a source of trust.** Tailscale's server is trusted unless Tailnet
+   Lock is on. For honk the "lock" is on from day one: every key the Core hands out
+   carries a signature that the receiver checks itself.
+
+   ```
+   ann's honk asks: "devices of bob?"
+   the Core answers: [laptop key, phone key, each signed by a device of bob's ann already trusts]
+   ann's honk checks the signatures. A key the Core added has no valid signature -> refused.
+   ```
+
+   The worst a dishonest Core can do is refuse service.
+2. **The other side may not be on your Core.** ann may use another Core, a plain
+   local honk, or a different network. So bob's device list travels over IRC as
+   signed lines. The Core may cache them and answer for bob while bob is offline,
+   but it is not the only place they live: a mailbox with a cache, not an
+   authority.
+
+### Joining devices
+
+A device joins in two steps, and the Core must not be able to do the second one:
+
+1. **Join the Core**: "this device may use my account". ADR 0009's pairing code. It
+   gives a session.
+2. **Join your device list**: "this device is me, for encryption". A device you
+   already trust signs the new device's key. The code for this step travels
+   outside the Core: a QR code that a camera reads, or digits you type. If it went
+   through the Core, a dishonest Core could swap in its own key.
+
+**The first device** makes its keys and a device list signed by itself. The GitHub
+vouch works as today. honk suggests a second device right away, as Tailnet Lock
+asks for two signing devices:
+
+```
+$ honk
+Encryption: this is your first device. honk made its keys.
+  Device: "goose-mbp" (key 7Q2F 9XKD ...)
+  Tip: link a second device (/devices link), so a lost laptop never locks you out.
+```
+
+**TUI, a new laptop when your phone is already linked.** The TUI shows a QR code in
+the terminal. It holds the new device's public key, its name and a one-time
+secret. The phone's camera reads it, so the Core never sees it:
+
+```
+new laptop$ honk --core https://irc.example.com
+Step 1: type the pairing code from a device you already use: 4821-7730
+Step 2: scan this with a linked device (honk app -> Devices -> Link):
+
+   ##########  ##  ######
+   ##      ##    ####  ##      (QR: device key + name + one-time secret)
+   ##########  ##  ######
+
+   Or type on that device: /devices link K7MV-3QPA-XW9D
+```
+
+The phone asks "Link "work-laptop" to your account? It will read your encrypted
+DMs from now on." On yes, it signs the laptop's key and adds it to the device
+list. The laptop then gets your trust list from the Core, encrypted so only your
+devices can open it.
+
+**TUI on a server with no camera (a VPS).** A one-time link code, like Tailscale's
+pre-signed auth keys:
+
+```
+laptop: /devices link-code
+  honk-link-7Q2F-9XKD-M3RA (works once, for 10 minutes)
+
+vps$ honk --core https://irc.example.com --link honk-link-7Q2F-9XKD-M3RA
+Linked as "vps". Signed by "goose-mbp".
+```
+
+**iOS.**
+
+- Join: scan the QR code on the TUI or another phone, or open a `honk://pair#...`
+  link.
+- Keys: Ed25519 and X25519 in the Keychain, "this device only", so they never sync
+  to iCloud. The Secure Enclave only does P-256, so it cannot hold these keys; at
+  most it protects a key that encrypts them.
+- Notifications: Apple's push service only wakes the app, with the line still
+  encrypted. A Notification Service Extension decrypts it on the phone and shows
+  "ann: are you back?". Without it: "Encrypted message from ann". Signal shows
+  previews the same way.
+
+**Android.**
+
+- Join: the same QR scan or link code.
+- Keys: the Android Keystore. Newer Android versions hold Curve25519 keys there;
+  on older ones, a Keystore AES key encrypts a key honk stores itself. Not checked
+  which version added it.
+- Notifications: an FCM data message, decrypted by the app before it shows
+  anything.
+- A choice: Tailscale does not let Android sign new devices. honk could allow it,
+  or ask for a desktop to sign.
+
+**What friends see.** ann's honk gets bob's new device list over IRC, signed by a
+device of bob's she already trusts. It accepts the new device without a code and
+shows one quiet line:
+
+```
+bob linked a new device: "bob's iPhone" (signed by bob's laptop).
+```
+
+A device no trusted device signed is refused, with a warning.
+
+**Removing a device.** `/devices remove iphone` from another device. As in
+Tailscale, removing should need a second device, so a thief with one device
+cannot remove the others. If every device is lost: a new install, a new GitHub
+vouch, and friends see "new honk key, same GitHub user" with a careful prompt. A
+printed recovery code would be the Tailscale-style extra.
+
+### honk.cloud: the first steps
+
+Say honk is offered as a service at honk.cloud. ADR 0009's pairing assumes a
+terminal on the Core, and a honk.cloud user never has one. So the first step is an
+account login of its own.
+
+1. **Sign up with a passkey**, no password:
+
+   ```
+   honk.cloud
+     Create your honk
+     Name: goose
+     [ Continue with a passkey ]      (Face ID, Touch ID, a YubiKey, or Windows Hello)
+     [ Continue with GitHub ]         (optional)
+   ```
+
+   A passkey cannot be phished or reused, and there is no password database to
+   leak. honk.cloud has a fixed domain, which passkeys need. GitHub login is a
+   convenience: it tells honk.cloud your GitHub id, so making the vouch later is
+   one click. It never replaces the vouch, which is signed by your own SSH key
+   and so cannot be faked by honk.cloud. honk.cloud then starts your Core.
+
+2. **Say plainly what honk.cloud can see**, before a network is added:
+
+   ```
+   Your honk runs on our servers. We can see:
+     - your channels and what is said in them (IRC channels are not encrypted)
+     - who you DM and when
+     - your IRC passwords (NickServ, SASL), because your honk logs in for you
+   We cannot read encrypted DMs. Their keys live only on your devices.
+   ```
+
+3. **Add a network**, such as Libera with your nick and SASL password. Your Core
+   connects and stays connected.
+
+4. **Connect the first installed device.** The honk.cloud page shows "Connect a
+   device" with a QR code and a pairing code: ADR 0009 pairing, started from the
+   logged-in browser instead of a terminal.
+
+   ```
+   $ honk --core https://honk.cloud/goose
+   Type the code from honk.cloud -> Devices -> Connect: 4821-7730
+   Connected. Encryption: this is your first device. honk made its keys.
+   ```
+
+   From there, "Joining devices" above applies.
+
+**The browser never holds encryption keys.** The web UI at honk.cloud shows
+channels and plain DMs. Encrypted DMs open only in the TUI or the phone apps, and
+the web UI says so.
+
+**For us, the first building step** is an ADR for honk.cloud accounts: passkey
+signup, how a Core is started per user, the "what we can see" notice, pairing from
+a web session, and "the browser never holds encryption keys". Grill its business
+and trust questions first (who can sign up, how IRC passwords are stored).
+
+### Who could steal the keys
+
+Any honk code that holds your keys could send them away; encryption cannot protect
+you from the program doing the encrypting. The difference is who can change that
+code, how quietly, and for whom:
+
+| Client | How its code could be changed | Can it target only you? | Would anyone notice? |
+|---|---|---|---|
+| Web UI at honk.cloud | honk.cloud serves new code on every page load | Yes: a different page for one user, one time | No, nothing is left behind |
+| TUI | A new release, which you choose to install | Hard: every download of a release is the same file | Yes: the release is public and can be compared with the source |
+| iOS or Android app | An update through Apple's or Google's store, after review | Very hard: the store ships one binary to everyone | Probably: the update is public, but app binaries are hard to compare with source |
+
+End-to-end encryption protects you from whoever runs the server, not from whoever
+writes the client. An installed app changes the attack from "quietly change one
+user's page tonight" to "ship a bad release to every user, in public". Rules that
+keep that bar high:
+
+- **honk.cloud never serves client code.** The TUI updates from signed GitHub
+  releases, only when you run `honk upgrade`. A TUI that updated itself from
+  honk.cloud would be as weak as the web UI.
+- **Reproducible builds for the TUI**, so anyone can build a release from source
+  and compare the bytes. Bun's `--compile` needs checking for this.
+- **Signed releases with a public log**, such as Sigstore, so a release signed in
+  secret, or for one user, is missing from the log.
+- **Building from source stays possible**, for people who trust nobody.
+- **iOS stays the weakest of the installed three**: nobody can check that an App
+  Store binary matches the source (Signal has the same open problem), and Apple
+  could in theory ship a different binary.
+
+Even when the same people write honk and run honk.cloud, this protects users when
+honk.cloud is broken into (the attacker gets the servers, not the release signing
+keys), and when honk.cloud is forced to target one user (for example by a court
+order).
+
+**WhatsApp Web has the same problem**, from memory, not checked for this doc:
+
+- Every visit to web.whatsapp.com loads code from Meta, and since WhatsApp's
+  multi-device change the browser is a linked device with its own keys.
+- Meta's answer (2022) is Code Verify, a browser extension. Cloudflare keeps the
+  expected hashes of the code, and the extension compares what the browser got.
+  It only warns, only helps people who installed it, and trusts Cloudflare not to
+  work with Meta.
+- Signal has no web client, on purpose: Signal Desktop is an installed app.
+- Proton Mail's web client has the same problem, and is often criticized for it.
+
+Options for honk: (1) no encryption keys in the web UI, the recommendation and
+Signal's choice; (2) a Code Verify-style extension, much work for a weak warning;
+(3) a web UI served by an installed honk on your own machine (ADR 0008 allows
+that), which is really the TUI with a browser window.
 
 ### Are the algorithms right? (review of 2026-12-06)
 
@@ -1073,6 +1373,12 @@ for the name.
    revoking a stolen honk key, and a Core on a VPS.
 8. **Later:** identity keys (check once per person), then maybe CPace. OpenID
    Connect only if an organization asks.
+9. **A shared Core (honk.cloud).** Keys move to installed Clients, the Core
+   becomes a directory and mailbox, and devices join by a signed device list (see
+   "Where the keys live after the split" to "Who could steal the keys"). First
+   step: grill and write an ADR for honk.cloud accounts. Not researched yet:
+   flood limits on real networks for a longer handshake, and export rules for
+   shipping crypto.
 
 The prototype hacks (`PROTOTYPE e2e`) should not go to main as they are. The real
 version would make SecureDms a module of the Core with its own state file, put the
