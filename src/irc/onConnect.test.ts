@@ -128,7 +128,7 @@ test("a /msg shows once: its echo still matches after the server's CASEMAPPING a
   irc.join("bot", "#bots");
   await connect(["/msg bot hi"]);
   await until(() => server().buffers.bot?.messages.some((x) => x.text === "hi" && x.delivery === undefined) ?? false);
-  await Bun.sleep(100);
+  await irc.synced();
   expect(texts("bot").filter((t) => t === "hi")).toEqual(["hi"]);
 });
 
@@ -179,7 +179,7 @@ test("a disconnect during a /delay stops the rest of the list", async () => {
   void connect(["/raw MODE goose +x", "/delay 1", "/msg bot hi"]);
   await until(() => afterLogin().includes("MODE goose +x"));
   m.disconnectServer("lab");
-  await Bun.sleep(1200);
+  await Bun.sleep(3000);
   expect(afterLogin()).not.toContain("PRIVMSG bot hi");
   // Not even tried: the /msg would say "Not connected to lab".
   expect(texts().join("\n")).not.toContain("Not connected");

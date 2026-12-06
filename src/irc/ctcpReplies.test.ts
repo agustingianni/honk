@@ -207,9 +207,9 @@ describe("CTCP replies over a connection", () => {
 
   test("with \"ctcpReplies\": false, honk sends nothing, not even to PING", async () => {
     const { fake } = await connect(false);
-    const reply = fake.waitFor((l) => l.command === "NOTICE", 300);
     fake.say("alice", "goose", "", { ctcp: "VERSION" });
     fake.say("bob", "goose", "1", { ctcp: "PING" });
-    expect(await reply.then(() => "sent", () => "nothing")).toBe("nothing");
+    await fake.synced();
+    expect(fake.received.filter((l) => l.command === "NOTICE")).toEqual([]);
   });
 });

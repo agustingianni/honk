@@ -128,7 +128,7 @@ test("a wrong password just read from the command stops honk: it does not run th
   const cmd = counted("wrong horse");
   await connect({ passwordCommand: cmd.command });
   await until(() => status().some((t) => t.startsWith("Login failed")));
-  await Bun.sleep(200);
+  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
   expect(cmd.runs()).toBe(1);
 });
 

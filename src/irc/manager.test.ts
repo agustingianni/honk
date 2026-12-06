@@ -260,7 +260,7 @@ test("TARGETS pages follow the server's page cap, and stop after MISSED_TARGETS_
   await busyChannels(60);
   await dropAndReconnect(() => {});
   await until(() => targetsAsked().length >= MISSED_TARGETS_PAGES);
-  await Bun.sleep(200);
+  await irc.synced();
   expect(targetsAsked().map((l) => l.params[3])).toEqual(Array.from({ length: MISSED_TARGETS_PAGES }, () => "2"));
 });
 

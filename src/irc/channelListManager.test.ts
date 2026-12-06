@@ -120,7 +120,7 @@ test("ifMissing reads the saved list and returns it, and sends no LIST", async (
   const list = m.requestChannelList("alpha", { ifMissing: true });
   expect(list?.channels).toEqual([rust]);
   expect(list?.state).toBe("idle");
-  await Bun.sleep(50);
+  await irc.synced();
   expect(lists()).toBe(0);
 });
 

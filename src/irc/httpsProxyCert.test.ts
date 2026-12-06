@@ -36,7 +36,7 @@ test.each([false, true])("an untrusted proxy certificate stops the reconnects, w
       "  /connect",
   );
   // FAST_RECONNECT would try again after about 200 ms.
-  await Bun.sleep(300);
+  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
   expect(proxy.connections()).toBe(1);
   expect(irc.clientList()).toEqual([]);
 });

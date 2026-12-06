@@ -487,14 +487,44 @@ export class FakeIrcd {
   }
 
   /**
-   * Resolves once the clients have read every line sent to them before it: a PING goes
-   * out after those lines, and a client reads in order, so its PONG comes after them.
+   * Resolves once the clients have nothing left to send: use it to check that honk did
+   * not do something, in place of a sleep.
+   *
+   * One round sends a PING to each registered client and waits for each PONG. A client
+   * reads in order, so its PONG comes after it handled every line sent before. But honk
+   * sends PONG at once, ahead of the lines in its send queue (sendQueue.ts), and a line
+   * it sends can bring a reply that makes it send more. So the rounds go on until one
+   * brings nothing but its PONGs. A queue waiting for its window sends a marker PING,
+   * so it shows up too. Not covered: lines that wait for a honk timer, such as the rate
+   * limit without SAFERATE (see safeRate) or a /delay.
+   *
+   *   m.handleInput("/msg alice two");
+   *   await irc.synced();
+   *   expect(sent("PRIVMSG")).toHaveLength(1);
+   *
+   * Throws with no registered client: nothing to wait for, so the check after it would
+   * prove nothing.
    */
   async synced(): Promise<void> {
-    const token = `synced-${++this.syncs}`;
-    const pong = this.waitFor((l) => l.command === "PONG" && l.params.at(-1) === token);
-    this.sendRaw(`PING :${token}`);
-    await pong;
+    for (let round = 0; round < 20; round++) {
+      const token = `synced-${++this.syncs}`;
+      const clients = [...this.clients].filter((c) => c.registered && !c.sock.destroyed && !c.sock.readableEnded);
+      if (clients.length === 0) throw new Error("fakeircd: synced() with no registered client");
+      const from = this.received.length;
+      const pongs = clients.map((c) => this.pongFrom(c, token));
+      for (const c of clients) this.sendRaw(`PING :${token}`, c.id);
+      await Promise.all(pongs);
+      if (!this.received.slice(from).some((l) => l.command !== "PONG")) return;
+    }
+    throw new Error("fakeircd: synced(): the clients still send after 20 rounds");
+  }
+
+  private async pongFrom(c: Client, token: string): Promise<void> {
+    try {
+      await this.waitFor((l) => l.client === c.id && l.command === "PONG" && l.params.at(-1) === token, 5000);
+    } catch {
+      throw new Error(`fakeircd: synced() got no PONG from client ${c.id} (${c.nick})`);
+    }
   }
   private syncs = 0;
 

@@ -313,7 +313,7 @@ test("#100: a refused message marks the right line not sent, when the replies co
     ].join("\r\n"),
   );
   await until(() => lines("bob").every((x) => x.delivery !== "pending"));
-  await Bun.sleep(50);
+  await irc.synced();
   const mine = lines("bob").filter((x) => x.isSelf);
   const byText = Object.fromEntries(mine.map((x) => [x.text, x.delivery ?? "delivered"]));
   expect(byText).toEqual({ hi: "delivered", there: "failed" });
@@ -332,7 +332,7 @@ test("#151: with a password and no SASL on the server, honk stops and says why",
   await start({ password: "secret" }, { irc: (i) => i.withheldCaps.add("sasl") });
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).at(-1)).toStartWith("Login failed: this server does not offer SASL login.\nhonk stopped reconnecting.\n");
-  await Bun.sleep(300);
+  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
   expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
 });
 
@@ -384,7 +384,7 @@ test("#166: a fourth nick in use stops honk instead of a reconnect loop", async 
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).filter((t) => t.includes("is not available, trying"))).toHaveLength(3);
   expect(texts(STATUS_BUFFER).at(-1)).toStartWith("The server refused the nick goose___");
-  await Bun.sleep(300);
+  await Bun.sleep(3 * FAST_RECONNECT.timeouts.backoff);
   expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
 });
 
@@ -466,7 +466,7 @@ test("#51 and #52: through a bouncer, replayed channels say no 'You joined', and
   await until(() => texts(STATUS_BUFFER).includes("Rejoined #honk, #rust (restored by the bouncer)."));
   expect(server().buffers["#honk"]).toBeDefined();
   expect(texts("#honk")).not.toContain("You joined #honk");
-  await Bun.sleep(200);
+  await irc.synced();
   expect(received("JOIN")).toHaveLength(0);
   expect(server().buffers["#other"]).toBeUndefined();
 });
@@ -564,7 +564,7 @@ test("#152: NickServ identify goes out after 001, and autojoin waits for 900", a
   const identify = await irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "NickServ");
   expect(identify.params[1]).toBe("IDENTIFY goose pw");
   expect(irc.clientList()[0]!.registered).toBe(true);
-  await Bun.sleep(200);
+  await irc.synced();
   expect(received("JOIN")).toHaveLength(0);
   irc.sendRaw(":fake.irc 900 $NICK goose!goose@fake.host goose :You are now logged in as goose");
   await until(() => received("JOIN").length === 1);

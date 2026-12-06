@@ -147,7 +147,7 @@ test("a batch the server refuses with FAIL BATCH shows as not sent, and the next
   irc.multiline = { maxBytes: 4096, maxLines: 2 };
   m.sendLines(["one", "two", "three"]);
   await until(() => mine()[0]?.delivery === "failed");
-  await Bun.sleep(100);
+  await irc.synced();
   expect(mine().map((x) => [x.text, x.delivery])).toEqual([["one\ntwo\nthree", "failed"]]);
   m.sendLines(["four", "five"]);
   await until(() => mine()[1]?.msgid !== undefined);
