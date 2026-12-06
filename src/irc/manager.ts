@@ -1063,9 +1063,7 @@ export class IrcManager {
     const missedDms = new MissedDms({
       server: () => handle.state,
       missed: () => handle.control.missed,
-      setMissed: (window) => {
-        handle.control.missed = window;
-      },
+      setMissed: (window) => (handle.control.missed = window),
       syncMarker: () => this.logRecorder?.syncMarker(serverId),
       askedTargets: () => this.logRecorder?.askedTargets(serverId),
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
@@ -1638,11 +1636,9 @@ export class IrcManager {
 
   /** Stops and forgets the server's Session. Its events stop at once. */
   private closeConnection(serverId: string, reason: string): void {
-    // Not handle(): a server that never connected has no Session to close.
-    const handle = this.handles.get(serverId);
-    const conn = handle?.conn;
-    if (!handle || !conn) return;
-    handle.conn = undefined;
+    const conn = this.conns.get(serverId);
+    if (!conn) return;
+    this.handle(serverId).conn = undefined;
     conn.unsubscribe();
     conn.session.stop(reason);
     // Its lists leave the screen now: the next Session starts with none.
