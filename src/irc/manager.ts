@@ -1704,7 +1704,8 @@ export class IrcManager {
   /**
    * Every event of a server's Session, in order: its lines, closed batches and state
    * changes. A bug in honk's handling of one is shown in *status (see reportBug), and
-   * the next event goes on.
+   * the next event goes on. `conn` is the connection the event came from: `h.conn`,
+   * since closeConnection stops the events before it changes `h.conn`.
    */
   private onEvent(h: ServerHandle, conn: Connection, ev: ProtocolEvent): void {
     const serverId = h.state.id;
