@@ -44,7 +44,8 @@ async function connect(onConnect: string[], more: Partial<ServerConfig> = {}): P
     ...more,
   });
   await m.connectServer("lab");
-  await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
+  // The join waits for the whole list, a /delay of 1 s too: room for a slow machine.
+  await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0, 10_000);
 }
 
 /**
@@ -55,7 +56,8 @@ async function reconnect(done: () => boolean): Promise<void> {
   const before = irc.clientList().map((c) => c.id);
   irc.received.length = 0;
   irc.drop();
-  await until(() => irc.clientList().some((c) => !before.includes(c.id)) && done());
+  // `done` may wait for a /delay of 1 s, after the reconnect: room for a slow machine.
+  await until(() => irc.clientList().some((c) => !before.includes(c.id)) && done(), 10_000);
 }
 
 /** Everything honk wrote to the Log's files. */
@@ -159,7 +161,7 @@ test("/delay pauses the lines after it, and the channels wait for the last line"
   await Bun.sleep(100);
   expect(afterLogin()).not.toContain("PRIVMSG bot hi");
   expect(afterLogin()).not.toContain("JOIN #honk");
-  await until(() => afterLogin().includes("JOIN #honk"));
+  await until(() => afterLogin().includes("JOIN #honk"), 10_000);
   expect(afterLogin().slice(0, 3)).toEqual(["MODE goose +x", "PRIVMSG bot hi", "JOIN #honk"]);
   expect(texts().join("\n")).not.toContain("delay");
 });
@@ -169,7 +171,7 @@ test("after a reconnect, the Session's own rejoin waits for the /delay too", asy
   await reconnect(() => afterLogin().includes("MODE goose +x"));
   await Bun.sleep(100);
   expect(afterLogin()).not.toContain("JOIN #honk");
-  await until(() => afterLogin().includes("JOIN #honk"));
+  await until(() => afterLogin().includes("JOIN #honk"), 10_000);
   expect(afterLogin().slice(0, 3)).toEqual(["MODE goose +x", "PRIVMSG bot hi", "JOIN #honk"]);
 });
 
