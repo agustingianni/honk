@@ -711,25 +711,25 @@ export class SecureDms {
       return;
     }
 
-    // An encrypted line this honk cannot read: from a chat it lost (a restart) or never had.
-    // Once per chat, it asks the peer to start a new chat and send the lines again.
+    // An encrypted line this honk cannot read. Only a chat this honk itself had before it
+    // restarted gets a "nochat": a bouncer sends each line to every client of the account,
+    // and another honk there may have this chat. A "nochat" from this honk would end it.
     const restoredChat = s?.restored && s.state === "closed" && s.sid === w.sid;
     if (w.op === "m" && (!s || s.sid !== w.sid || restoredChat)) {
       if (!s) {
         if (this.unaskedCount(serverId) >= MAX_UNASKED) return;
-        const closed = this.fresh(from, "a", w.sid, "closed", { unasked: true, unknownSidNoted: w.sid, closedWhy: `${from} sent an encrypted line from a chat this honk does not have.` });
+        const closed = this.fresh(from, "a", w.sid, "closed", { unasked: true, unknownSidNoted: w.sid, closedWhy: `${from} sent an encrypted line from a chat this honk does not have. It may be another honk of yours on this account.` });
         this.put(serverId, closed);
-        this.sendNochat(serverId, from, w.sid, w.data.slice(0, 8).reduce((n, b) => (n << 8n) | BigInt(b), 0n));
         return note(this.describe(from, closed), "error");
       }
       if (s.unknownSidNoted === w.sid) return;
       s.unknownSidNoted = w.sid;
-      this.sendNochat(serverId, from, w.sid, w.data.slice(0, 8).reduce((n, b) => (n << 8n) | BigInt(b), 0n));
       if (restoredChat) {
+        this.sendNochat(serverId, from, w.sid, w.data.slice(0, 8).reduce((n, b) => (n << 8n) | BigInt(b), 0n));
         s.rejoinUntil = this.now() + REJOIN_MS;
         return note(`${from} still has the encrypted chat this honk lost when it restarted. Asked ${from}'s honk to start a new one and send its lines again.`);
       }
-      return note(`${from} sent an encrypted line from another chat, which this honk cannot read. Asked ${from}'s honk to start a new one.`, "error");
+      return note(`${from} sent an encrypted line from another chat, which this honk cannot read. It may be another honk of yours on this account. If not, type /secure to start again.`, "error");
     }
     if (!s || s.sid !== w.sid) return;
 

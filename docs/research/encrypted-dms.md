@@ -853,6 +853,45 @@ Limits:
 Tests: 4 new ones in `secureDm.prototype.test.ts`. Both flows were also driven live
 with two honks over fakeircd.
 
+**Two honks on one account.** A bouncer such as soju sends each line to every
+client of an account. With honk on a laptop and on a VPS, only one of them has the
+chat. The first version of this fix let the other honk answer "nochat", which
+ended the working chat. Now honk sends "nochat" only for a chat it had itself
+before its restart (a restored chat with the same sid). The other honk shows "It
+may be another honk of yours on this account" and sends nothing. A test with two
+bob honks behind one relay failed before this change and passes after it.
+
+Bouncer playback is already safe: honk passes an encrypted line to this code only
+when it is fresh. A line from a `chathistory` batch counts as replayed, and a line
+whose server time is more than 60 s old does not count either.
+
+### Where the keys live after the split (ADR 0008)
+
+ADR 0008 splits honk into a Core that stays connected and Clients (the TUI, the
+web UI) that attach to it. The prototype already runs in the manager, which
+becomes the Core. So the chat keys and the honk key live in the Core: one honk key
+per Core, not one per Client.
+
+Why the Core:
+
+- The Core is the end of the IRC connection. A line arrives while no Client is
+  attached, and only the Core can answer a handshake or a "vouch?" then.
+- Your desk and your phone see the same chat. With keys in each Client, every
+  Client would be one more "honk of yours", the same problem as two honks on one
+  bouncer, and you would need device linking first.
+- The web UI gains nothing from keys of its own: the Core serves the web UI's
+  code, so a Core that wants your keys can serve code that sends them.
+
+What it costs: the end of "end to end" is your Core. When the Core runs on your
+laptop or a VPS you control, that is fine. When someone else runs the Core (a
+hosted honk), that person can read your encrypted DMs. honk should say so
+plainly. Real end to end for a hosted Core needs keys in an installed Client and
+device linking, which is a separate, larger project.
+
+Other effects: the Keychain (H3) only helps a Core on a Mac. The Core keeps
+decrypted Lines only in memory (not in the Log), so a Client that attaches later
+sees the last 500 Lines of the chat, and nothing from before a Core restart.
+
 ### Are the algorithms right? (review of 2026-12-06)
 
 Every primitive comes from Bun's own WebCrypto. Bun's WebCrypto is WebKit's code

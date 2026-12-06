@@ -20,13 +20,20 @@ function honk(me: string, relay: (from: string, to: string, text: string) => voi
     honkKey: () => key,
     trust,
     sendRaw: (_s, peer, text) => {
+      activity++;
       seen.sent.push({ to: peer, text });
       relay(me, peer, text);
       return true;
     },
     room: () => 400,
-    showChat: (_s, peer, _k, text, self) => seen.chat.push({ peer, text, self }),
-    note: (_s, _p, text) => seen.notes.push(text),
+    showChat: (_s, peer, _k, text, self) => {
+      activity++;
+      seen.chat.push({ peer, text, self });
+    },
+    note: (_s, _p, text) => {
+      activity++;
+      seen.notes.push(text);
+    },
     fold: (_s, n) => n.toLowerCase(),
     me: () => me,
     save: (entries) => (seen.saved = entries),
@@ -35,7 +42,18 @@ function honk(me: string, relay: (from: string, to: string, text: string) => voi
 }
 
 type Honk = ReturnType<typeof honk>;
-const settle = () => new Promise((r) => setTimeout(r, 80));
+/** Bumped by every line sent, note and chat Line, in every honk of the test. */
+let activity = 0;
+/** Waits until no honk did anything for 40 ms (at most 3 s), instead of a fixed time
+ *  that a cold start of Bun's crypto can overrun. */
+async function settle(): Promise<void> {
+  const start = Date.now();
+  let seen = -1;
+  while (seen !== activity && Date.now() - start < 3000) {
+    seen = activity;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+}
 const codeOf = (h: Honk) => h.seen.notes.map((n) => /: (\d{3} \d{3})\. Then type/.exec(n)?.[1]).filter(Boolean).at(-1);
 
 function pair() {
@@ -96,7 +114,11 @@ test("both sides get the same code, and the typed code turns encryption on", asy
   bob.dms.send("srv", "alice", "message", "hi alice, ünïcode");
   await settle();
   expect(alice.seen.chat.at(-1)).toEqual({ peer: "bob", text: "hi alice, ünïcode", self: false });
-  for (const s of [...alice.seen.sent, ...bob.seen.sent]) expect(s.text).not.toContain("hi");
+  // Whole messages: a short word such as "hi" turns up in random base64 now and then.
+  for (const s of [...alice.seen.sent, ...bob.seen.sent]) {
+    expect(s.text).not.toContain("hi bob");
+    expect(s.text).not.toContain("hi alice");
+  }
 });
 
 test("a long message is cut into lines that fit", async () => {
@@ -311,4 +333,40 @@ test("a nochat for another chat, or with a counter alice never sent, changes not
   p.alice.dms.incoming("srv", "bob", nochat(sid, 1000n), false);
   await settle();
   expect(p.alice.dms.state("srv", "bob")).toBe("secure");
+});
+
+test("a second honk on the same account (a bouncer) does not end the chat the first one has", async () => {
+  // bob runs two honks on one bouncer account: "laptop" has the chat, "vps" never had it.
+  // The bouncer sends alice's lines to both, and each bob honk's own lines to the other as self.
+  const peers: Record<string, Honk> = {};
+  const relay = (from: string, _to: string, text: string) =>
+    queueMicrotask(() => {
+      if (from === "alice") {
+        peers.laptop?.dms.incoming("srv", "alice", text, false);
+        peers.vps?.dms.incoming("srv", "alice", text, false);
+      } else {
+        peers.alice?.dms.incoming("srv", "bob", text, false);
+        peers[from === "laptop" ? "vps" : "laptop"]?.dms.incoming("srv", "bob", text, true);
+      }
+    });
+  peers.alice = honk("alice", relay);
+  // Both bob honks have the nick "bob"; the relay needs to know which one sent.
+  peers.laptop = honk("bob", (_f, to, text) => relay("laptop", to, text));
+  const alice = peers.alice;
+  const laptop = peers.laptop;
+  alice.dms.command("srv", "bob", "");
+  await settle();
+  laptop.dms.command("srv", "alice", "");
+  await settle();
+  alice.dms.command("srv", "bob", codeOf(laptop)!);
+  laptop.dms.command("srv", "alice", codeOf(alice)!);
+  const vps = honk("bob", (_f, to, text) => relay("vps", to, text));
+  peers.vps = vps;
+  alice.dms.send("srv", "bob", "message", "for bob");
+  await settle();
+  await settle();
+  expect(vps.seen.sent.filter((x) => x.text.includes("nochat"))).toEqual([]);
+  expect(alice.dms.state("srv", "bob")).toBe("secure");
+  expect(laptop.seen.chat.at(-1)).toEqual({ peer: "alice", text: "for bob", self: false });
+  expect(vps.seen.notes.at(-1)).toContain("another honk of yours");
 });
