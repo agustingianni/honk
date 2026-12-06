@@ -892,6 +892,49 @@ Other effects: the Keychain (H3) only helps a Core on a Mac. The Core keeps
 decrypted Lines only in memory (not in the Log), so a Client that attaches later
 sees the last 500 Lines of the chat, and nothing from before a Core restart.
 
+### Lessons from Tailscale (checked 2026-12-06)
+
+If one Core serves many people, the person who runs it must not be able to read
+their DMs. Then the keys belong in the Clients, and the Core only passes
+ciphertext and public keys along. Tailscale has the same shape: a central
+coordination server that many people use, and that should not be able to read or
+join their traffic. Checked against Tailscale's own pages:
+[how it works](https://tailscale.com/blog/how-tailscale-works),
+[Tailnet Lock](https://tailscale.com/kb/1226/tailnet-lock),
+[the Tailnet Lock whitepaper](https://tailscale.com/kb/1230/tailnet-lock-whitepaper),
+[key expiry](https://tailscale.com/kb/1028/key-expiry),
+[DERP](https://tailscale.com/kb/1232/derp-servers),
+[key management](https://tailscale.com/blog/tailscale-key-management).
+
+| Tailscale | What it means for honk |
+|---|---|
+| "The private key never, ever leaves its node." The coordination server hands out public keys, addresses and policy. | The shared Core hands out bob's device keys. Only bob's Clients hold the private keys. |
+| DERP relays "blindly" forward traffic that is already encrypted. One exception: DERP also relays discovery packets that are not WireGuard-encrypted. | The IRC server and the Core are relays of ciphertext. Like DERP's discovery packets, honk's handshake lines are visible: who talks to whom, and when. |
+| Tailnet Lock: "Node keys that fail signature verification are not accepted." A new node is locked out until a trusted Tailnet Lock key signs its node key. Without it, a malicious Tailscale could "stealthily insert new nodes". | The most useful lesson. Every entry in bob's device list must be signed by a device of bob's that ann already trusts. The Core cannot add a device of its own. |
+| Separate keys: a machine key, a node key (X25519, renewed when you log in again), and a Tailnet Lock key (Ed25519, verified with the ZIP215 rules). | The honk key is X25519 and cannot sign. Device linking needs a separate Ed25519 signing key per device that signs device lists only, never messages, so chats stay deniable. Verify with strict rules (compare finding A1). |
+| The lock's state is a hash chain of signed updates (AUMs, Authority Update Messages). Each node checks it. The chain can fork, and recovery can rewrite it to remove an attacker's updates. Updates are encoded with deterministic CBOR, so the signed bytes have one spelling. | bob's device list as a chain of signed changes ("add phone", "remove old laptop"). Use one exact byte encoding for anything signed, as the transcripts already do. |
+| Node keys expire: 180 days by default for new tailnets, 1 to 180 days by setting, and expiry can be turned off per device. | Device signatures and GitHub vouches could expire, for example after 6 months. Revocation must reach every friend; expiry is the backstop when it does not. |
+| Revoking a Tailnet Lock key needs several signing nodes to co-sign. Nodes signed by a revoked key must be signed again. | Removing a stolen device should need a second device of yours, so a thief with one device cannot remove the others. |
+| Tailnet Lock needs at least two signing nodes, allows at most 20, and asks you to rotate lock keys at most once a year. Android cannot be a signing node. | Ask for two devices before linking is on; one lost laptop must not lock you out. Limit the device list size. |
+| Disablement secrets: they stop a compromised server from turning Tailnet Lock off. Store them in a password manager or print them. "If you lose your disablement secrets ... the tailnet cannot be recovered." | honk needs an explicit answer for "I lost every device". Today it is: a new install, a new GitHub vouch, and friends see "new honk key, same GitHub user" with a careful prompt. A printed recovery code is the Tailscale-style option. |
+| Pre-signed auth keys (`tailscale lock sign $AUTH_KEY`) let a headless server join "so that you don't need to add the node and then sign its node key." | A one-time link code made on your laptop lets a VPS or a headless Client join without a screen: `/secure link-code` on the laptop, `honk --link <code>` on the server. |
+| Login is outsourced: "we always outsource authentication to an OAuth2, OIDC (OpenID Connect), or SAML provider". Tailnet Lock exists because trusting that provider and Tailscale was not enough. | honk already has both halves: the GitHub vouch (the provider) and `trusted-keys.json` (your own record). |
+| Turning Tailnet Lock on is trust on first use: the admin picks the first trusted keys, and the docs say to check `tailscale lock status` on each node. | First contact in honk is the same: the code, or the GitHub vouch, decides the first key. |
+
+What Tailnet Lock does not do: it does not stop the server from refusing service,
+and a compromised device exposes its own key. Both hold for honk too.
+
+Corrections to what I said before checking: disablement secrets exist to stop a
+compromised server from turning the lock off, not mainly for "all signing devices
+lost" (losing them can make the tailnet unrecoverable). The pages read name Google
+and Microsoft accounts as identity providers, not GitHub. The machine key is
+described only in a 2021 post, and node keys are renewed when you log in again,
+not on a timer.
+
+What to take first: the signed device list and expiry. Together they make "keys
+in the Client, a shared Core" safe against the operator, without a revocation
+system that must reach every friend.
+
 ### Are the algorithms right? (review of 2026-12-06)
 
 Every primitive comes from Bun's own WebCrypto. Bun's WebCrypto is WebKit's code
