@@ -35,8 +35,9 @@ test("a demo server has no host, so connecting it does nothing", async () => {
   const libera = () => find()!;
   const before = { status: libera().status, lines: libera().buffers["*status"]?.messages.length };
   await m.connectServer("demo-libera");
-  // A Session would say "connecting" at once, and the snapshot shows it after a render.
-  await Bun.sleep(50);
+  // A Session would say "connecting" at once. A change of Buffer renders the state now.
+  m.setActive("demo-libera", "*status");
+  await until(() => m!.getSnapshot().active?.buffer === "*status");
   expect({ status: libera().status, lines: libera().buffers["*status"]?.messages.length }).toEqual(before);
 });
 
