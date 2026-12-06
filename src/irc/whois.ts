@@ -33,7 +33,7 @@ export interface WhoisHost {
 export class Whois {
   /** WHOIS replies being collected, from 311 to 318, by nameKey. */
   private readonly replies = new Map<string, WhoisInfo>();
-  /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
+  /** The nicks (by nameKey) whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   private readonly pending = new Set<string>();
 
   constructor(private readonly host: WhoisHost) {}
@@ -103,8 +103,11 @@ export class Whois {
     return true;
   }
 
-  /** A new login starts: the replies collected so far get no 318. */
-  forgetReplies(): void {
+  /**
+   * A new login starts: the replies collected so far get no 318, so they go. Only the
+   * replies: clear() also forgets the nicks whose reply is arriving.
+   */
+  startLogin(): void {
     this.replies.clear();
   }
 
@@ -116,8 +119,8 @@ export class Whois {
 
   private add(nick: string | undefined, fields: Partial<WhoisInfo>): void {
     if (!nick) return;
-    const whois = this.replies;
     const key = this.host.fold(nick);
-    whois.set(key, { ...whois.get(key), nick: whois.get(key)?.nick ?? nick, ...fields });
+    const before = this.replies.get(key);
+    this.replies.set(key, { ...before, nick: before?.nick ?? nick, ...fields });
   }
 }

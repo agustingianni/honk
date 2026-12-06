@@ -1745,7 +1745,7 @@ export class IrcManager {
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
-        ctrl.whois.forgetReplies();
+        ctrl.whois.startLogin();
         ctrl.motd = [];
         conn.networkSaid = false;
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Logging in..."));
