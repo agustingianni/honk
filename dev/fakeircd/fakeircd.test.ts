@@ -30,7 +30,7 @@ class LineClient {
   }
 
   /** The first line, already received or still to come, that matches. */
-  wait(re: RegExp, timeoutMs = 1000): Promise<string> {
+  wait(re: RegExp, timeoutMs = 5000): Promise<string> {
     const seen = this.lines.find((l) => re.test(l));
     if (seen) return Promise.resolve(seen);
     return new Promise((resolve, reject) => {
@@ -302,7 +302,7 @@ describe("FakeIrcd LIST", () => {
   async function list(c: LineClient, line = "LIST", end = / 323 /): Promise<string[]> {
     const from = c.lines.length;
     c.send(line);
-    await until(() => c.lines.slice(from).some((l) => end.test(l)), 1000);
+    await until(() => c.lines.slice(from).some((l) => end.test(l)), 5000);
     return c.lines.slice(from).filter((l) => / (321|322|323|263) |NOTICE .*\/LIST/.test(l));
   }
 

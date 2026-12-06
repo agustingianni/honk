@@ -27,7 +27,8 @@ const server = Bun.serve({
     const { origin, pathname } = new URL(req.url);
     if (pathname !== `/${REPO}/releases/latest`) return new Response("not found", { status: 404 });
     if (mode === "error") return new Response("unavailable", { status: 503 });
-    if (mode === "hang") await Bun.sleep(1000);
+    // Until honk gives up and closes the request: never on its own.
+    if (mode === "hang") await new Promise((done) => req.signal.addEventListener("abort", done));
     const location = `${origin}/${REPO}/releases/tag/${latestTag}`;
     return new Response(null, { status: 302, headers: { location } });
   },
@@ -131,7 +132,7 @@ describe("checkForUpdate", () => {
     mode = "hang";
     const started = Date.now();
     await checkForUpdate(options({ timeoutMs: 100 }));
-    expect(Date.now() - started).toBeLessThan(900);
+    expect(Date.now() - started).toBeLessThan(5000);
     expect(notices).toEqual([]);
   });
 

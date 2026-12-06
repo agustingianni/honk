@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, onTestFinished, test } from "bun:test";
 import type { MousePointerStyle } from "@opentui/core";
 import { MouseButtons } from "@opentui/core/testing";
 import { useRenderer } from "@opentui/react";
@@ -10,6 +10,7 @@ import {
   LinkArea,
   NameText,
   PointerTracker,
+  stopClickClock,
   type NameActions,
 } from "./Clickable.tsx";
 
@@ -297,11 +298,15 @@ describe("NameText", () => {
       { width: 30, height: 3 },
     );
     await renderOnce();
+    // Within the focus guard, also when a slow machine takes longer between the clicks.
+    const startClock = stopClickClock();
+    onTestFinished(startClock);
     renderer.emit("focus");
     await act(() => mockMouse.click(1, 0));
     expect(opened).toEqual([]);
-    await act(() => mockMouse.click(6, 0)); // still within the focus guard
+    await act(() => mockMouse.click(6, 0));
     expect(opened).toEqual([]);
+    startClock();
     await Bun.sleep(550);
     await act(() => mockMouse.click(1, 0));
     await Bun.sleep(DOUBLE_CLICK_MS * 3);

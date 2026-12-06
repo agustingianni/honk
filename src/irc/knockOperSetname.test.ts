@@ -58,7 +58,9 @@ test("/knock: the knocker sees it was delivered, and an op of the channel sees w
   irc.op("#rust", "goose");
   await until(() => users("#rust").includes("@goose"));
   other = await connect("gander", []);
-  await until(() => server(other).status === "connected");
+  // Not only "connected", which comes at 001: /knock waits for the 005 that offers KNOCK.
+  // It also names the network, and a slow machine can take a moment between the two.
+  await until(() => server(other).networkName === "alpha");
   other.setActive("alpha", STATUS_BUFFER);
   other.handleInput("/knock #rust please let me in");
   await until(() => texts(STATUS_BUFFER, other).includes("Your knock on #rust was delivered to its operators."));

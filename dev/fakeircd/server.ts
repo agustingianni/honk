@@ -240,7 +240,7 @@ export class FakeIrcd {
   readonly failHistoryIn = new Set<string>();
   /** CHATHISTORY TARGETS gets a FAIL and no batch while this is true. */
   failTargets = false;
-  /** Lowercase nicks that CHATHISTORY TARGETS leaves out, as a server may (ircv3-specifications#604). */
+  /** Lowercase nicks or channels that CHATHISTORY TARGETS leaves out, as a server may (ircv3-specifications#604). */
   readonly hiddenTargets = new Set<string>();
   /** Lowercase targets whose CHATHISTORY gets no reply until releaseHistory(). */
   readonly holdHistoryIn = new Set<string>();
@@ -485,6 +485,18 @@ export class FakeIrcd {
     for (const ch of this.channels.values()) out[ch.name] = this.names(ch);
     return out;
   }
+
+  /**
+   * Resolves once the clients have read every line sent to them before it: a PING goes
+   * out after those lines, and a client reads in order, so its PONG comes after them.
+   */
+  async synced(): Promise<void> {
+    const token = `synced-${++this.syncs}`;
+    const pong = this.waitFor((l) => l.command === "PONG" && l.params.at(-1) === token);
+    this.sendRaw(`PING :${token}`);
+    await pong;
+  }
+  private syncs = 0;
 
   /** Resolves with the next line a client sends that matches. Rejects after `timeoutMs`. */
   waitFor(match: (l: ReceivedLine) => boolean, timeoutMs = 2000): Promise<ReceivedLine> {
