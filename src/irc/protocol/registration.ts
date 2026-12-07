@@ -298,6 +298,49 @@ export class Registration {
       case "900": // logged in, but not the end of SASL: soju sends 900 after 001
         this.account = m.params[2];
         return [];
+      case "902":
+      case "903":
+      case "904":
+      case "905":
+      case "906":
+      case "907":
+      case "908":
+        return this.onSaslResult(m);
+      case "432":
+        return this.onNickInvalid(m);
+      case "433":
+      case "436":
+      case "437":
+        return this.onNickTaken(m);
+      case "464":
+        return [fatal({ code: "password-refused", text: last(m) })];
+      case "465":
+        return [fatal({ code: "banned", text: last(m) })];
+      case "451": // "451 * :You have not registered", for CAP LS, or "451 * CAP :..."
+        if (!this.waitsForLs || (m.params.length >= 3 && m.params[1]?.toUpperCase() !== "CAP")) return [];
+        return this.noCap();
+      case "421":
+        if (m.params[1]?.toUpperCase() !== "CAP") return [];
+        return this.noCap();
+      case "001":
+        if (this.mech && !this.saslDone) return [fatal({ code: "sasl-unavailable" })];
+        this.nick = m.params[0] ?? this.nick;
+        this.phase = "done";
+        return [
+{ kind: "registered", nick: this.nick, account: this.account }];
+      default:
+        return [];
+    }
+  }
+
+  /**
+   * A SASL result counts only while honk waits for one: a server may send a stray 904
+   * with no login going on, and it must not stop honk for good (#666). 900 is not one
+   * of these: it only names the account.
+   */
+  private onSaslResult(m: Message): RegOut[] {
+    if (this.phase !== "sasl") return [];
+    switch (m.command) {
       case "903":
         if (this.serverUnproved) {
           return [fatal({ code: "sasl-aborted", text: `The server said you are logged in, but skipped its ${this.mech?.name} proof, so it may not be the real server.` })];
@@ -333,28 +376,6 @@ export class Registration {
         if (this.next.length > 0) return [];
         return [fatal({ code: "sasl-mech-unavailable", wanted: this.mech?.name ?? "", offered })];
       }
-      case "432":
-        return this.onNickInvalid(m);
-      case "433":
-      case "436":
-      case "437":
-        return this.onNickTaken(m);
-      case "464":
-        return [fatal({ code: "password-refused", text: last(m) })];
-      case "465":
-        return [fatal({ code: "banned", text: last(m) })];
-      case "451": // "451 * :You have not registered", for CAP LS, or "451 * CAP :..."
-        if (!this.waitsForLs || (m.params.length >= 3 && m.params[1]?.toUpperCase() !== "CAP")) return [];
-        return this.noCap();
-      case "421":
-        if (m.params[1]?.toUpperCase() !== "CAP") return [];
-        return this.noCap();
-      case "001":
-        if (this.mech && !this.saslDone) return [fatal({ code: "sasl-unavailable" })];
-        this.nick = m.params[0] ?? this.nick;
-        this.phase = "done";
-        return [
-{ kind: "registered", nick: this.nick, account: this.account }];
       default:
         return [];
     }

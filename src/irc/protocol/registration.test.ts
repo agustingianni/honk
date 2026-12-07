@@ -141,6 +141,31 @@ describe("Registration", () => {
     ]);
   });
 
+  test.each(["902", "903", "904", "905", "906", "907", "908"])("a stray %s before honk sends AUTHENTICATE is ignored (#666)", (n) => {
+    // No SASL set: a stray numeric before CAP LS.
+    const none = talk({}, [`:s ${n} * :x`, ":s CAP * LS :batch", ":s CAP * ACK :batch", ":s 001 goose :Welcome"]);
+    expect(none.events.filter((e) => e.kind !== "registered")).toEqual([]);
+    expect(none.sent.filter((l) => l === "CAP END")).toHaveLength(1);
+    expect(none.registered).toBeDefined();
+    // SASL set, but the numeric comes before the REQ reply: honk still logs in.
+    const early = talk({ sasl: [plain("a", "b")] }, [":s CAP * LS :sasl", `:s ${n} * :x`, ":s CAP * ACK :sasl"]);
+    expect(early.events).toEqual([]);
+    expect(early.sent.at(-1)).toBe("AUTHENTICATE PLAIN");
+  });
+
+  test("a stray 904 after a SASL login that worked is ignored (#666)", () => {
+    const { fatalCode, registered } = talk({ sasl: [plain("a", "b")] }, [
+      ":s CAP * LS :sasl",
+      ":s CAP * ACK :sasl",
+      "AUTHENTICATE +",
+      ":s 903 * :SASL authentication successful",
+      ":s 904 * :SASL authentication failed",
+      ":s 001 goose :Welcome",
+    ]);
+    expect(fatalCode).toBeUndefined();
+    expect(registered).toBeDefined();
+  });
+
   const fatalCases: [string, Partial<RegConfig>, string[], Fatal["code"]][] = [
     ["a password and no sasl cap (#151)", { sasl: [plain("a", "b")] }, [":s CAP * LS :batch"], "sasl-unavailable"],
     ["mechanism not offered", { sasl: [plain("a", "b")] }, [":s CAP * LS :sasl=EXTERNAL"], "sasl-mech-unavailable"],
