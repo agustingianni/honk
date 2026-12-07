@@ -3793,10 +3793,11 @@ export class IrcManager {
     this.logRecorder?.connectionLost(serverId);
     if (!ctrl.registered) return;
     const server = h.state;
-    startOffline(server);
-    if (ctrl.lastHeardAt === undefined) return;
+    const since = ctrl.lastHeardAt;
+    startOffline(server, new Date(since ?? Date.now()));
+    if (since === undefined) return;
     ctrl.missed = {
-      since: ctrl.lastHeardAt,
+      since,
       nick: server.nick,
       buffers: new Set(server.bufferOrder),
     };

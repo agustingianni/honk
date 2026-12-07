@@ -54,8 +54,10 @@ export function lastLineIndex(messages: readonly ChatMessage[], after: readonly 
 /**
  * A registered connection was lost: an Offline time starts after the last Line of each
  * channel and DM. History that has not come for the time before will not come now.
+ * `from` is the last time honk heard the server. honk notices a dead link only later:
+ * after the computer wakes from sleep, or after its PING gets no answer.
  */
-export function startOffline(server: ServerState): void {
+export function startOffline(server: ServerState, from: Date): void {
   const after = server.bufferOrder.flatMap((name) => {
     const buf = server.buffers[name];
     const lastLine = buf?.kind === "status" ? undefined : buf?.messages.at(-1);
@@ -63,7 +65,7 @@ export function startOffline(server: ServerState): void {
   });
   const earlier = server.offline?.at(-1);
   if (earlier) replaceLast(server, { filled: withMissing(earlier) });
-  server.offline = [...(server.offline ?? []), { from: new Date(), after }].slice(-MAX_OFFLINE_TIMES);
+  server.offline = [...(server.offline ?? []), { from, after }].slice(-MAX_OFFLINE_TIMES);
 }
 
 /**
