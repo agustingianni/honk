@@ -141,20 +141,20 @@ describe("Registration", () => {
     ]);
   });
 
-  test("SASL numerics outside a SASL login are ignored (#666)", () => {
-    for (const n of ["902", "903", "904", "905", "906", "907", "908"]) {
-      // No SASL set: a stray numeric before CAP LS.
-      const none = talk({}, [`:s ${n} * :x`, ":s CAP * LS :batch", ":s CAP * ACK :batch", ":s 001 goose :Welcome"]);
-      expect(none.events.filter((e) => e.kind !== "registered")).toEqual([]);
-      expect(none.sent.filter((l) => l === "CAP END")).toHaveLength(1);
-      expect(none.registered).toBeDefined();
-      // SASL set, but the numeric comes before the REQ reply: honk still logs in.
-      const early = talk({ sasl: [plain("a", "b")] }, [":s CAP * LS :sasl", `:s ${n} * :x`, ":s CAP * ACK :sasl"]);
-      expect(early.events).toEqual([]);
-      expect(early.sent.at(-1)).toBe("AUTHENTICATE PLAIN");
-    }
-    // After a login that worked: a late 904 does not undo it.
-    const late = talk({ sasl: [plain("a", "b")] }, [
+  test.each(["902", "903", "904", "905", "906", "907", "908"])("a stray %s before honk sends AUTHENTICATE is ignored (#666)", (n) => {
+    // No SASL set: a stray numeric before CAP LS.
+    const none = talk({}, [`:s ${n} * :x`, ":s CAP * LS :batch", ":s CAP * ACK :batch", ":s 001 goose :Welcome"]);
+    expect(none.events.filter((e) => e.kind !== "registered")).toEqual([]);
+    expect(none.sent.filter((l) => l === "CAP END")).toHaveLength(1);
+    expect(none.registered).toBeDefined();
+    // SASL set, but the numeric comes before the REQ reply: honk still logs in.
+    const early = talk({ sasl: [plain("a", "b")] }, [":s CAP * LS :sasl", `:s ${n} * :x`, ":s CAP * ACK :sasl"]);
+    expect(early.events).toEqual([]);
+    expect(early.sent.at(-1)).toBe("AUTHENTICATE PLAIN");
+  });
+
+  test("a stray 904 after a SASL login that worked is ignored (#666)", () => {
+    const { fatalCode, registered } = talk({ sasl: [plain("a", "b")] }, [
       ":s CAP * LS :sasl",
       ":s CAP * ACK :sasl",
       "AUTHENTICATE +",
@@ -162,8 +162,8 @@ describe("Registration", () => {
       ":s 904 * :SASL authentication failed",
       ":s 001 goose :Welcome",
     ]);
-    expect(late.fatalCode).toBeUndefined();
-    expect(late.registered).toBeDefined();
+    expect(fatalCode).toBeUndefined();
+    expect(registered).toBeDefined();
   });
 
   const fatalCases: [string, Partial<RegConfig>, string[], Fatal["code"]][] = [
