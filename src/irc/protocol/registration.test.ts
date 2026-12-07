@@ -141,7 +141,7 @@ describe("Registration", () => {
     ]);
   });
 
-  test("SASL numerics before honk sends AUTHENTICATE are ignored (#666)", () => {
+  test("SASL numerics outside a SASL login are ignored (#666)", () => {
     for (const n of ["902", "903", "904", "905", "906", "907", "908"]) {
       // No SASL set: a stray numeric before CAP LS.
       const none = talk({}, [`:s ${n} * :x`, ":s CAP * LS :batch", ":s CAP * ACK :batch", ":s 001 goose :Welcome"]);
@@ -153,6 +153,17 @@ describe("Registration", () => {
       expect(early.events).toEqual([]);
       expect(early.sent.at(-1)).toBe("AUTHENTICATE PLAIN");
     }
+    // After a login that worked: a late 904 does not undo it.
+    const late = talk({ sasl: [plain("a", "b")] }, [
+      ":s CAP * LS :sasl",
+      ":s CAP * ACK :sasl",
+      "AUTHENTICATE +",
+      ":s 903 * :SASL authentication successful",
+      ":s 904 * :SASL authentication failed",
+      ":s 001 goose :Welcome",
+    ]);
+    expect(late.fatalCode).toBeUndefined();
+    expect(late.registered).toBeDefined();
   });
 
   const fatalCases: [string, Partial<RegConfig>, string[], Fatal["code"]][] = [

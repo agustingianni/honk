@@ -146,7 +146,7 @@ const REQ_BYTES = 400;
 /** "aborted": honk sent "AUTHENTICATE *" and stopped, so the server's answers don't count. */
 type Phase = "ls" | "req" | "sasl" | "end" | "done" | "aborted";
 
-/** The numerics that end or redirect a SASL login. 900 is not one: soju sends it after 001. */
+/** The numerics that end or redirect a SASL login. 900 is not one: it only names the account. */
 const SASL_RESULTS = new Set(["902", "903", "904", "905", "906", "907", "908"]);
 
 const send = (line: string): RegOut => ({ kind: "send", line });
