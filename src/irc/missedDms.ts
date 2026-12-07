@@ -19,33 +19,34 @@
  * the manager through MissedDmsHost.
  */
 
-import type { ServerState } from "../types.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
-import { bufferKey, dmNames } from "./buffers.ts";
 import { requestHistory, requestTargets } from "./history.ts";
 import { timestampParam } from "./protocol/message.ts";
 import {
   dmTargets,
   MISSED_MARGIN_MS,
   MISSED_TARGETS,
+  type MissedLines,
   type MissedTargetsPaging,
-  type MissedWindow,
   nextTargetsFrom,
   targetsOf,
   type TargetsLine,
 } from "./missed.ts";
-import { casemappingOf, chantypesOf } from "./names.ts";
-import { nameKey } from "./protocol/casemapping.ts";
 import type { Message, Session } from "./protocol/index.ts";
 import { clampLimit } from "./protocol/history.ts";
 
 /** What MissedDms needs from the manager, for its server. */
 export interface MissedDmsHost {
-  /** The server's state: your nick, its casemapping, and its open DMs. */
-  server(): ServerState | undefined;
-  /** What honk knew when the connection was lost. See missed.ts. */
-  missed(): MissedWindow | undefined;
-  setMissed(window: MissedWindow): void;
+  /** Your nick now. */
+  nick(): string;
+  /** The key of a nick, in the server's casemapping (see nameKey). */
+  fold(name: string): string;
+  /** The server's channel prefixes, such as "#&" (see chantypesOf). */
+  chantypes(): string;
+  /** The names of the open DMs, in sidebar order. */
+  openDms(): string[];
+  /** The name of the open Buffer for `nick`, such as "BOB" for "Bob", or `nick` itself (see bufferKey). */
+  bufferName(nick: string): string;
   /** The Log's Sync marker for this server: when honk last had everything. */
   syncMarker(): number | undefined;
   /** The Log waits for the reply to TARGETS. */
@@ -76,7 +77,14 @@ export class MissedDms {
   /** The TARGETS pages for the DMs you missed, while their reply is coming. */
   private paging?: MissedTargetsPaging;
 
-  constructor(private readonly host: MissedDmsHost) {}
+  /**
+   * @param missed The server's missed window. MissedDms starts it from the Sync marker,
+   *   and widens it with the DMs it loads.
+   */
+  constructor(
+    private readonly host: MissedDmsHost,
+    private readonly missed: MissedLines,
+  ) {}
 
   /** A new login (001): this connection has asked nothing yet. */
   startLogin(): void {
@@ -91,20 +99,16 @@ export class MissedDms {
    * same reply.
    */
   askTargets(session: Session): void {
-    const server = this.host.server();
-    if (!server || this.targetsAsked || !session.caps.has("draft/chathistory")) return;
+    if (this.targetsAsked || !session.caps.has("draft/chathistory")) return;
     this.targetsAsked = true;
     const marker = this.host.syncMarker();
     // The first connection of this run: what you missed is what the Log misses. No
     // channel counts as missed, the same as on any start.
-    let missed = this.host.missed();
-    if (!missed && marker !== undefined) {
-      missed = { since: marker, nick: server.nick, buffers: new Set() };
-      this.host.setMissed(missed);
-    }
-    if (!missed) return this.loadOpenDms(server, session);
+    if (this.missed.since() === undefined && marker !== undefined) this.missed.lost(marker, this.host.nick(), []);
+    const since = this.missed.since();
+    if (since === undefined) return this.loadOpenDms(session);
     // From the earlier of the two, so a DM the Log misses is found too.
-    const from = Math.min(missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
+    const from = Math.min(since, marker ?? Infinity) - MISSED_MARGIN_MS;
     const limit = clampLimit(MISSED_TARGETS, session.chathistoryLimit);
     this.paging = { from, to: Date.now(), limit, pages: 1, lines: [] };
     requestTargets(session, from, this.paging.to, limit);
@@ -144,22 +148,20 @@ export class MissedDms {
    * the missed-line checks in pushMessage then badge and notify it. See missed.ts.
    */
   private loadMissedDms(session: Session, lines: readonly TargetsLine[]): void {
-    const server = this.host.server();
     this.paging = undefined;
-    const missed = this.host.missed();
-    if (!server || !missed) return;
-    const casemapping = casemappingOf(server);
-    const nicks = dmTargets(lines, [missed.nick, server.nick], casemapping, chantypesOf(server));
+    const since = this.missed.since();
+    const nickThen = this.missed.nick();
+    if (since === undefined || nickThen === undefined) return;
+    const fold = (name: string) => this.host.fold(name);
+    const nicks = dmTargets(lines, [nickThen, this.host.nick()], fold, this.host.chantypes());
     // The list is a hint, not complete (ircv3-specifications#604), so the DMs open on
     // screen ask too.
-    const named = new Set(nicks.map((n) => nameKey(n, casemapping)));
-    for (const name of dmNames(server)) {
-      if (!named.has(nameKey(name, casemapping))) nicks.push(name);
+    const named = new Set(nicks.map(fold));
+    for (const name of this.host.openDms()) {
+      if (!named.has(fold(name))) nicks.push(name);
     }
-    const buffers = new Set(missed.buffers);
-    for (const nick of nicks) buffers.add(bufferKey(server, nick));
-    this.host.setMissed({ ...missed, buffers });
-    askDmHistory(session, nicks, timestampParam(missed.since - MISSED_MARGIN_MS));
+    this.missed.add(nicks.map((nick) => this.host.bufferName(nick)));
+    askDmHistory(session, nicks, timestampParam(since - MISSED_MARGIN_MS));
     this.host.answeredTargets(nicks);
   }
 
@@ -168,8 +170,8 @@ export class MissedDms {
    * missed, but a DM open from the last run (addServer) has no join to bring its read
    * marker and History. So ask for them as a join does.
    */
-  private loadOpenDms(server: ServerState, session: Session): void {
-    const nicks = dmNames(server);
+  private loadOpenDms(session: Session): void {
+    const nicks = this.host.openDms();
     askDmHistory(session, nicks, "*");
     for (const nick of nicks) this.host.askedLatest(nick);
   }

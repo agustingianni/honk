@@ -85,5 +85,3 @@ touches, and a test can pass a fake one. Write it so:
   methods take no server id.
 - **The module does its own work.** It takes plain names and folds them
   itself, so a caller passes `target`, not `target` and `targetKey`.
-
-MissedDms still takes `server()`. Bring a module in line when you change it.
