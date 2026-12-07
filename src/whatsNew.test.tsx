@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { act } from "react";
 import { oneServer, renderApp } from "./testApp.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
-import { releaseNotesUrl } from "./updateCheck.ts";
+import { releaseNotesUrl } from "./version.ts";
 
 const NO_LOG: LogSearch = { off: "not in this test" };
 const NOTES = releaseNotesUrl("v0.3.0");

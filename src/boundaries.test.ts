@@ -78,9 +78,7 @@ const ALLOWED: Record<Layer, Layer[]> = {
 // Breaks that exist today, sorted. Each fix removes its line here; the test
 // fails when a line is fixed but still listed, so this list only shrinks.
 const KNOWN: string[] = [
-  "src/App.tsx (tui) imports src/updateCheck.ts (app)",
   "src/config.ts (core) imports src/keyConfig.ts (tui)",
-  "src/images/protocol.ts (core) imports src/notifyProtocol.ts (tui)",
   "src/irc/commands.ts (core) imports src/keys.ts (tui)",
   "src/irc/slashCommands.ts (core) imports src/keys.ts (tui)",
   "src/settings.ts (core) imports src/notifyProtocol.ts (tui)",

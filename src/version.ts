@@ -1,3 +1,6 @@
+// Which honk this is (its version and release asset), and where honk lives: its
+// website, its GitHub repository, and the release notes of each version.
+
 // The release build (scripts/release.ts) replaces these two names with string
 // literals through `bun build --define`. When honk runs from source, nothing
 // replaces them, and `typeof` reads an undeclared name without throwing.
@@ -17,6 +20,19 @@ export const TARGET: string | undefined =
 
 /** The honk website. The install script is at WEBSITE + "install.sh". */
 export const WEBSITE = "https://agustingianni.github.io/honk/";
+
+/** honk's GitHub repository, as "owner/name". */
+export const REPO = "agustingianni/honk";
+
+/** The GitHub page with the release notes of `tag`. */
+export function releaseNotesUrl(tag: string): string {
+  return `https://github.com/${REPO}/releases/tag/${encodeURIComponent(tag)}`;
+}
+
+/** "What's new in v0.3.0: <link to its release notes>". */
+export function whatsNewLine(tag: string): string {
+  return `What's new in ${tag}: ${releaseNotesUrl(tag)}`;
+}
 
 /** The line `honk --version` prints, such as "honk v0.2.0 (darwin-arm64)". */
 export function versionLine(): string {

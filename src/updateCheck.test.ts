@@ -12,7 +12,7 @@ import {
   type UpdateCheckOptions,
 } from "./updateCheck.ts";
 import type { UpdateNotice } from "./types.ts";
-import { REPO } from "./upgrade.ts";
+import { REPO } from "./version.ts";
 import { tempDir } from "./testTempDir.ts";
 
 // A fake github.com. `mode` picks how it answers the releases/latest page.
