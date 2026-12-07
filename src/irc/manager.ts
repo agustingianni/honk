@@ -308,10 +308,8 @@ interface ServerControl {
   missedTimer: ReturnType<typeof setTimeout> | null;
   /** The /delay of the onConnect list (#363), until the lines after it run. */
   onConnectTimer?: ReturnType<typeof setTimeout>;
-  /** The replies you asked for (/topic, /who, /raw MODE #honk...), by channel or nick (nameKey). */
+  /** The replies you asked for (/topic, /who, /raw MODE #honk...), and the rows of a WHO reply. See askedReplies.ts. */
   asked: AskedReplies;
-  /** The rows (352) of the WHO reply arriving, until its 315. */
-  whoRows: WhoRow[];
   /** The History requests of this server, and how far back each Buffer's History reached. See history.ts. */
   history: History;
   /**
@@ -353,7 +351,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Away, history: History, joins: Joins): ServerControl {
+function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Away, history: History, joins: Joins, asked: AskedReplies): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -365,8 +363,7 @@ function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Awa
     missedMentions: [],
     missedTimer: null,
     missedDms,
-    asked: new AskedReplies(),
-    whoRows: [],
+    asked,
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
     wasReady: false,
@@ -979,8 +976,9 @@ export class IrcManager {
    */
   private addHandle(server: ServerState): void {
     const serverId = server.id;
+    const fold = this.foldFor(serverId);
     const whois = new Whois({
-      fold: (name) => this.key(serverId, name),
+      fold,
       showReply: (lines) => this.showReply(serverId, lines),
       markBot: (nick) => handle.conn?.users.markBot(nick),
     });
@@ -1003,7 +1001,7 @@ export class IrcManager {
     });
     const away = new Away({
       server: () => handle.state,
-      fold: (name) => this.key(serverId, name),
+      fold,
       replyWhere: (nick) => this.replyWhere(serverId, nick),
       replyTarget: () => this.replyTarget(serverId),
       show,
@@ -1016,8 +1014,9 @@ export class IrcManager {
       latestCame: (target, reply) => this.noteOfflineFill(serverId, target, reply),
       ignored: (source, type) => this.ignores(serverId, source, type),
     });
-    const joins = new Joins({ fold: (name) => this.key(serverId, name) });
-    const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away, history, joins));
+    const joins = new Joins({ fold });
+    const asked = new AskedReplies({ fold });
+    const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away, history, joins, asked));
     this.handles.set(serverId, handle);
   }
 
@@ -1088,7 +1087,7 @@ export class IrcManager {
     return nameKey(name, this.casemapping(serverId));
   }
 
-  /** `key` for one server, as the functions of channelRenames.ts take it. */
+  /** `key` for one server: the fold of each module's host, and of channelRenames.ts. */
   private foldFor(serverId: string): (name: string) => string {
     return (name) => this.key(serverId, name);
   }
@@ -1144,7 +1143,6 @@ export class IrcManager {
     ctrl.history.forgetRequests();
     ctrl.whois.clear();
     ctrl.asked.clear();
-    ctrl.whoRows = [];
     ctrl.joins.forgetRequests();
     ctrl.away.forgetShown();
   }
@@ -2420,7 +2418,7 @@ export class IrcManager {
     const realname = msg.params.at(-1);
     if (replayed || realname === undefined || !this.same(serverId, nickOf(msg), this.servers.get(serverId)?.nick)) return;
     const ctrl = this.getControl(serverId);
-    const asked = ctrl.asked.answered("realname", this.key(serverId, realname));
+    const asked = ctrl.asked.answered("realname", realname);
     const changed = ctrl.ready && realname !== ctrl.realname;
     ctrl.realname = realname;
     if (!asked && !changed) return;
@@ -2509,7 +2507,7 @@ export class IrcManager {
     // In a WHOWAS reply: the server they were on (312), the account they used (330). A
     // WHOIS reply has them too, so this comes before the modules.
     if ((code === "312" || code === "330") && this.inWhowas(serverId, args[0]))
-      return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
+      return ctrl.asked.collect("whowas", args[0] ?? "", [code, ...args]);
     // A module of this server may handle it. If none does, or the one that could says it
     // is not its reply, the switch goes on as before.
     if (ctrl.numerics.get(code)?.(args)) return;
@@ -2533,9 +2531,8 @@ export class IrcManager {
       case "331":
       case "332": {
         const channel = args[0] ?? "";
-        const key = this.key(serverId, channel);
-        const asked = ctrl.asked.answered("topic", key);
-        if (asked && code === "332") ctrl.asked.expectNext("topic", key);
+        const asked = ctrl.asked.answered("topic", channel);
+        if (asked && code === "332") ctrl.asked.expectNext("topic", channel);
         const joined = ctrl.joins.endTopicWait(channel);
         const topic = code === "332" ? (args[1] ?? "") : "";
         if (this.membership.topicReply(serverId, channel, topic, { asked, joined })) return;
@@ -2548,22 +2545,21 @@ export class IrcManager {
       case "333": {
         // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
         const [channel = "", who = "", setAt = ""] = args;
-        if (ctrl.asked.isNext("topic", this.key(serverId, channel))) this.membership.topicSetBy(serverId, channel, who, setAt);
+        if (ctrl.asked.isNext("topic", channel)) this.membership.topicSetBy(serverId, channel, who, setAt);
         return;
       }
       case "324": {
         // "#honk +nt", or "#honk +lk 50 key". Only one you asked for shows: a bouncer
         // sends one unasked when it joins the channel again.
         const [channel = "", ...modes] = args;
-        const key = this.key(serverId, channel);
-        if (!ctrl.asked.answered("modes", key)) return;
-        ctrl.asked.expectNext("modes", key);
+        if (!ctrl.asked.answered("modes", channel)) return;
+        ctrl.asked.expectNext("modes", channel);
         return this.membership.modesReply(serverId, channel, modes, this.replyTarget(serverId));
       }
       case "329": {
         // "#honk 1764338580", right after the 324 you asked for.
         const [channel = "", createdAt = ""] = args;
-        if (!ctrl.asked.isNext("modes", this.key(serverId, channel))) return;
+        if (!ctrl.asked.isNext("modes", channel)) return;
         return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
       }
       case "341": {
@@ -2581,10 +2577,9 @@ export class IrcManager {
       case "366": {
         // A server sends no 331 for a channel with no topic, so the JOIN's ask ends here.
         const channel = args[0] ?? "";
-        const key = this.key(serverId, channel);
         ctrl.joins.endTopicWait(channel);
         // The NAMES of a JOIN only fills the user list. One you asked for (/names) also shows.
-        const asked = ctrl.asked.answered("names", key);
+        const asked = ctrl.asked.answered("names", channel);
         const reply = this.membership.endOfNames(conn.users, channel, asked);
         if (asked) this.showReply(serverId, [namesLine(channel, reply)], this.replyWhere(serverId, channel));
         return;
@@ -2593,7 +2588,7 @@ export class IrcManager {
       case "352": {
         const row = whoRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
         this.onWhoRow(serverId, conn, row);
-        ctrl.whoRows.push(row);
+        ctrl.asked.whoRow(row);
         return;
       }
       // A WHOX reply. Only the WHO honk sends after a join asks for one: see whoQuery.
@@ -2603,26 +2598,23 @@ export class IrcManager {
         if (!row) break;
         this.onWhoRow(serverId, conn, row);
         // As a 352: the 315 after it may answer a /who of yours for the same channel.
-        ctrl.whoRows.push(row);
+        ctrl.asked.whoRow(row);
         return;
       }
       case "315": {
         const mask = args[0] ?? "";
-        const rows = ctrl.whoRows;
-        ctrl.whoRows = [];
-        if (ctrl.asked.answered("who", this.key(serverId, mask))) {
-          this.showReply(serverId, whoLines(mask, rows), this.replyWhere(serverId, mask));
-        }
+        const rows = ctrl.asked.whoEnd(mask);
+        if (rows) this.showReply(serverId, whoLines(mask, rows), this.replyWhere(serverId, mask));
         return;
       }
       // A WHOWAS reply: a 314 per time the nick was seen, each with a 312, then 369.
       // Only one you asked for is kept, and shows.
       case "314":
-        return ctrl.asked.collect("whowas", this.key(serverId, args[0] ?? ""), [code, ...args]);
+        return ctrl.asked.collect("whowas", args[0] ?? "", [code, ...args]);
       case "369": {
         // After a 406 (no record of the nick), the ask has ended and the error said it.
         const nick = args[0] ?? "";
-        const replies = ctrl.asked.take("whowas", this.key(serverId, nick));
+        const replies = ctrl.asked.take("whowas", nick);
         if (replies) this.showReply(serverId, whowasLines(nick, whowasEntries(replies)));
         return;
       }
@@ -2631,7 +2623,7 @@ export class IrcManager {
         const server = this.servers.get(serverId);
         if (!server) return;
         server.userModes = userModesOf(args[0] ?? "");
-        const asked = ctrl.asked.answered("modes", this.key(serverId, server.nick));
+        const asked = ctrl.asked.answered("modes", server.nick);
         const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
         return void this.pushMessage(serverId, where, makeMessage("system", userModesReplyText(server.userModes)));
       }
@@ -2660,7 +2652,7 @@ export class IrcManager {
     if (name) {
       // "403 #gone :No such channel" answers a /topic too.
       // Not a success such as 711 (a knock went out): it fails no request.
-      if (args[0] && replyKind(name) === "error") ctrl.asked.failed(this.key(serverId, args[0]));
+      if (args[0] && replyKind(name) === "error") ctrl.asked.failed(args[0]);
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
@@ -2682,9 +2674,8 @@ export class IrcManager {
   private onModeListReply(serverId: string, session: Session, kind: ModeListKind, end: boolean, args: readonly string[]): void {
     const asked = this.getControl(serverId).asked;
     const channel = args[0] ?? "";
-    const key = this.key(serverId, channel);
-    if (!end) return asked.collect(kind, key, args);
-    const kept = asked.take(kind, key);
+    if (!end) return asked.collect(kind, channel, args);
+    const kept = asked.take(kind, channel);
     if (!kept) return;
     const entries = kept.map((params) => parseModeListEntry(kind, params));
     const where = this.replyWhere(serverId, channel);
@@ -2714,7 +2705,7 @@ export class IrcManager {
    * Then a 312 or a 330 is part of it, not of a WHOIS reply.
    */
   private inWhowas(serverId: string, nick: string | undefined): boolean {
-    return Boolean(this.getControl(serverId).asked.kept("whowas", this.key(serverId, nick ?? ""))?.length);
+    return Boolean(this.getControl(serverId).asked.kept("whowas", nick ?? "")?.length);
   }
 
   /**
@@ -4374,7 +4365,7 @@ export class IrcManager {
     trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
-    asking: (serverId, kind, name) => void this.getControl(serverId).asked.ask(kind, this.key(serverId, name)),
+    asking: (serverId, kind, name) => void this.getControl(serverId).asked.ask(kind, name),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
     registering: (serverId, password) => this.accountRegistrations.asked(serverId, password),
     askingCtcp: (serverId, nick, command, text) =>
