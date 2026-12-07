@@ -1007,8 +1007,7 @@ export class IrcManager {
     const history = new History({
       nick: () => handle.state.nick,
       fold,
-      chantypes: () => chantypesOf(handle.state),
-      bufferName: (name) => bufferKey(handle.state, name),
+      chantypes: () => this.chantypes(serverId),
       show: (buffer, message, replays, beforeLineId) => this.pushMessage(serverId, buffer, message, replays, beforeLineId),
       redact: (line) => this.redactions.redact(serverId, line),
       log: (target, request) => this.logRecorder?.history(serverId, target, request),
@@ -2467,15 +2466,9 @@ export class IrcManager {
     } else if (command.toUpperCase() === "CHATHISTORY") {
       const target = historyFailTarget(
         params.slice(2, -1),
-        (name) =>
-          name !== STATUS_BUFFER &&
-          (this.hasBuffer(serverId, name) ||
-            ctrl.history.hasRequest(name)),
+        (name) => name !== STATUS_BUFFER && (this.hasBuffer(serverId, name) || ctrl.history.hasRequest(name)),
       );
-      const failed = ctrl.history.takeFailed(
-        labelOf(line.msg.tags, line.batch),
-        target,
-      );
+      const failed = ctrl.history.takeFailed(labelOf(line.msg.tags, line.batch), target);
       const buffer = failed?.target ?? target;
       if (failed?.backfill || failed?.backfillTargets) {
         // The backfill shows nothing on screen, its FAILs neither.

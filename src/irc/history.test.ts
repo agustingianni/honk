@@ -13,7 +13,7 @@ import {
   takeFailedHistoryRequest,
   takeHistoryRequest,
 } from "./history.ts";
-import { bufferKey, makeMessage } from "./buffers.ts";
+import { makeMessage } from "./buffers.ts";
 import { casemappingOf, chantypesOf, nameKey } from "./names.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import { Isupport } from "./protocol/isupport.ts";
@@ -72,7 +72,6 @@ function setup(pending: HistoryRequest[] = []) {
     nick: () => server.nick,
     fold: (name) => nameKey(name, casemappingOf(server)),
     chantypes: () => chantypesOf(server),
-    bufferName: (name) => bufferKey(server, name),
     show: (buffer, m) => {
       lines.push(m);
       shown.push(`${buffer}: ${m.from ?? "-"} ${m.text}`);

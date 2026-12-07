@@ -12,7 +12,8 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const chat = (name: string) => (server().buffers[name]?.messages ?? []).filter((x) => x.kind === "message");
+const messages = (name: string) => server().buffers[name]?.messages ?? [];
+const chat = (name: string) => messages(name).filter((x) => x.kind === "message");
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
 
 beforeEach(async () => {
@@ -50,14 +51,7 @@ test("/history in #Mixed brings its older lines in before the screen", async () 
   m.setActive("alpha", "#Mixed");
   m.handleInput("/history 5");
   await until(() => chat("#Mixed").length === 54);
-  expect(chat("#Mixed").slice(0, 6).map((x) => x.text)).toEqual([
-    "older line 7 of 60",
-    "older line 8 of 60",
-    "older line 9 of 60",
-    "older line 10 of 60",
-    "older line 11 of 60",
-    "older line 12 of 60",
-  ]);
+  expect(chat("#Mixed").slice(0, 6).map((x) => x.text)).toEqual([7, 8, 9, 10, 11, 12].map((n) => `older line ${n} of 60`));
 });
 
 test("/history in #Mixed with nothing older says so", async () => {
@@ -67,7 +61,7 @@ test("/history in #Mixed with nothing older says so", async () => {
   m.setActive("alpha", "#Mixed");
   m.handleInput("/history 5");
   const said = (x: { text: string }) => x.text === "The server has no older messages in #Mixed.";
-  await until(() => (server().buffers["#Mixed"]?.messages ?? []).some(said));
+  await until(() => messages("#Mixed").some(said));
 });
 
 test("your own line that /history brings back is yours", async () => {

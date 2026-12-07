@@ -323,8 +323,6 @@ export interface HistoryHost {
   fold(name: string): string;
   /** The server's channel prefixes, such as "#&" (see chantypesOf). */
   chantypes(): string;
-  /** The name of the open Buffer for `name`, such as "#rust" for "#Rust", or `name` itself (see bufferKey). */
-  bufferName(name: string): string;
   /**
    * Shows a Line in a Buffer, and opens the Buffer if it has to. `replays` counts the
    * Replays of this batch in that Buffer (see replay.ts). The Line goes before the Line
@@ -411,8 +409,7 @@ export class History {
 
   /** True if a request for `target` waits for its reply. */
   hasRequest(target: string): boolean {
-    const targetKey = this.host.fold(target);
-    return this.pending.some((r) => r.target === targetKey);
+    return this.pending.some((r) => r.target === this.host.fold(target));
   }
 
   /** Takes the request a FAIL CHATHISTORY answers. See takeFailedHistoryRequest. */
@@ -470,6 +467,8 @@ export class History {
     const newTimes: number[] = [];
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
+    // A line from your nick is yours.
+    const you = this.host.fold(this.host.nick());
     // Its REDACTs go first: a Line of this batch they delete then shows deleted when it
     // comes, so it never counts as unread or as a Mention (see redaction.ts).
     for (const { lines } of messages) {
@@ -492,13 +491,13 @@ export class History {
       const rawText = v?.type === "privmsg" || v?.type === "notice" ? v.text : (msg.params[1] ?? "");
       const ctcp = parseCtcp(rawText);
       if (!isShown(cmd === "NOTICE" ? "notice" : "privmsg", ctcp)) continue;
-      const isSelf = this.host.fold(from) === this.host.fold(this.host.nick());
+      const isSelf = this.host.fold(from) === you;
       // A line to "@#rust" (its ops only) goes to #rust, marked "[@]", as it does live.
       const routed = routeLine(msg.params[0] ?? STATUS_BUFFER, ctcp ? ctcp.text : rawText, from, isSelf, session.isupport.statusmsg, this.host.chantypes());
       const target = batchTarget || routed.target;
       const { text } = routed;
       const msgKind = cmd === "NOTICE" ? "notice" : ctcp ? "action" : "message";
-      const key = this.host.bufferName(target);
+      const key = this.host.fold(target);
       let replays = batchReplays.get(key);
       if (!replays) batchReplays.set(key, (replays = new HistoryBatch()));
       // An Ergo HistServ line is an Event played back as a PRIVMSG, for a client without
