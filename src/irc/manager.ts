@@ -992,7 +992,8 @@ export class IrcManager {
       motdEnded: () => this.settleCasemapping(serverId),
     });
     const away = new Away({
-      server: () => handle.state,
+      awayText: () => handle.state.away,
+      setAwayText: (text) => (handle.state.away = text),
       fold,
       replyWhere: (nick) => this.replyWhere(serverId, nick),
       replyTarget: () => this.replyTarget(serverId),
