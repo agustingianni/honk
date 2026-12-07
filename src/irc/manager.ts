@@ -1005,7 +1005,9 @@ export class IrcManager {
       show,
     });
     const history = new History({
-      server: () => handle.state,
+      nick: () => handle.state.nick,
+      fold,
+      chantypes: () => this.chantypes(serverId),
       show: (buffer, message, replays, beforeLineId) => this.pushMessage(serverId, buffer, message, replays, beforeLineId),
       redact: (line) => this.redactions.redact(serverId, line),
       log: (target, request) => this.logRecorder?.history(serverId, target, request),
@@ -2464,15 +2466,9 @@ export class IrcManager {
     } else if (command.toUpperCase() === "CHATHISTORY") {
       const target = historyFailTarget(
         params.slice(2, -1),
-        (name) =>
-          name !== STATUS_BUFFER &&
-          (this.hasBuffer(serverId, name) ||
-            ctrl.history.hasRequest(this.key(serverId, name))),
+        (name) => name !== STATUS_BUFFER && (this.hasBuffer(serverId, name) || ctrl.history.hasRequest(name)),
       );
-      const failed = ctrl.history.takeFailed(
-        labelOf(line.msg.tags, line.batch),
-        target === undefined ? undefined : this.key(serverId, target),
-      );
+      const failed = ctrl.history.takeFailed(labelOf(line.msg.tags, line.batch), target);
       const buffer = failed?.target ?? target;
       if (failed?.backfill || failed?.backfillTargets) {
         // The backfill shows nothing on screen, its FAILs neither.
@@ -3135,7 +3131,7 @@ export class IrcManager {
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
-    this.getControl(serverId).history.forgetEdge(this.key(serverId, from));
+    this.getControl(serverId).history.forgetEdge(from);
     this.conns.get(serverId)?.nickWatch.sync();
   }
 
@@ -3480,7 +3476,7 @@ export class IrcManager {
       requestFill: (serverId, target, fill) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        this.getControl(serverId).history.askFill(session, target, this.key(serverId, target), fill);
+        this.getControl(serverId).history.askFill(session, target, fill);
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
@@ -3491,7 +3487,7 @@ export class IrcManager {
       requestBackfill: (serverId, page) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        this.getControl(serverId).history.askBackfill(session, this.key(serverId, page.target), page);
+        this.getControl(serverId).history.askBackfill(session, page);
       },
     }, { backfillAfterMs });
   }
@@ -4320,7 +4316,7 @@ export class IrcManager {
       const ctrl = this.getControl(serverId);
       ctrl.earlyBuffers = ctrl.earlyBuffers.filter((early) => !this.same(serverId, early, name));
       // A /history after /clear starts over from the latest Lines.
-      ctrl.history.forgetEdge(this.key(serverId, name));
+      ctrl.history.forgetEdge(name);
     },
     server: (serverId) => this.servers.get(serverId),
     servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
@@ -4363,8 +4359,8 @@ export class IrcManager {
     },
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
-    askOlder: (serverId, session, target, targetKey, messages, limit) =>
-      this.getControl(serverId).history.askOlder(session, target, targetKey, messages, limit),
+    askOlder: (serverId, session, target, messages, limit) =>
+      this.getControl(serverId).history.askOlder(session, target, messages, limit),
     // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
     connect: (serverId) => {
       this.getControl(serverId).linkOnly = undefined;

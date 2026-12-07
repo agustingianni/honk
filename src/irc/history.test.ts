@@ -14,6 +14,8 @@ import {
   takeHistoryRequest,
 } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
+import { casemappingOf, chantypesOf } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import { Isupport } from "./protocol/isupport.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -68,7 +70,9 @@ function setup(pending: HistoryRequest[] = []) {
   const replies: ({ target: string } & LatestReply)[] = [];
   const edges = new Map<string, HistoryEdge>();
   const host: HistoryHost = {
-    server: () => server,
+    nick: () => server.nick,
+    fold: (name) => nameKey(name, casemappingOf(server)),
+    chantypes: () => chantypesOf(server),
     show: (buffer, m) => {
       lines.push(m);
       shown.push(`${buffer}: ${m.from ?? "-"} ${m.text}`);
