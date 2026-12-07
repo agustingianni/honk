@@ -976,8 +976,9 @@ export class IrcManager {
    */
   private addHandle(server: ServerState): void {
     const serverId = server.id;
+    const fold = this.foldFor(serverId);
     const whois = new Whois({
-      fold: (name) => this.key(serverId, name),
+      fold,
       showReply: (lines) => this.showReply(serverId, lines),
       markBot: (nick) => handle.conn?.users.markBot(nick),
     });
@@ -1000,7 +1001,7 @@ export class IrcManager {
     });
     const away = new Away({
       server: () => handle.state,
-      fold: (name) => this.key(serverId, name),
+      fold,
       replyWhere: (nick) => this.replyWhere(serverId, nick),
       replyTarget: () => this.replyTarget(serverId),
       show,
@@ -1013,8 +1014,8 @@ export class IrcManager {
       latestCame: (target, reply) => this.noteOfflineFill(serverId, target, reply),
       ignored: (source, type) => this.ignores(serverId, source, type),
     });
-    const joins = new Joins({ fold: (name) => this.key(serverId, name) });
-    const asked = new AskedReplies({ fold: (name) => this.key(serverId, name) });
+    const joins = new Joins({ fold });
+    const asked = new AskedReplies({ fold });
     const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away, history, joins, asked));
     this.handles.set(serverId, handle);
   }
@@ -1086,7 +1087,7 @@ export class IrcManager {
     return nameKey(name, this.casemapping(serverId));
   }
 
-  /** `key` for one server, as the functions of channelRenames.ts take it. */
+  /** `key` for one server: the fold of each module's host, and of channelRenames.ts. */
   private foldFor(serverId: string): (name: string) => string {
     return (name) => this.key(serverId, name);
   }
@@ -2576,10 +2577,9 @@ export class IrcManager {
       case "366": {
         // A server sends no 331 for a channel with no topic, so the JOIN's ask ends here.
         const channel = args[0] ?? "";
-        const key = this.key(serverId, channel);
         ctrl.joins.endTopicWait(channel);
         // The NAMES of a JOIN only fills the user list. One you asked for (/names) also shows.
-        const asked = ctrl.asked.answered("names", key);
+        const asked = ctrl.asked.answered("names", channel);
         const reply = this.membership.endOfNames(conn.users, channel, asked);
         if (asked) this.showReply(serverId, [namesLine(channel, reply)], this.replyWhere(serverId, channel));
         return;

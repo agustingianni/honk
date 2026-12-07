@@ -1,9 +1,9 @@
 import type { WhoRow } from "./replies.ts";
 
 /**
- * The replies you asked for on one connection, by kind and channel (its nameKey), so a
- * reply shows only when you asked for it. A Bouncer such as soju sends some of them
- * unasked: it forwards the first 324 and 329 of a channel to every client.
+ * The replies you asked for on one connection, by kind and name, so a reply shows only
+ * when you asked for it. A Bouncer such as soju sends some of them unasked: it forwards
+ * the first 324 and 329 of a channel to every client.
  *
  *   /topic #honk          ask("topic", "#honk")   its 331 or 332 is answered("topic", "#honk")
  *   /raw MODE #honk       ask("modes", "#honk")   its 324 is answered("modes", "#honk")
@@ -33,9 +33,9 @@ export interface AskedHost {
 }
 
 export class AskedReplies {
-  /** By kind, then channel: the params of the replies gathered so far, for a list. */
+  /** By kind, then folded name: the params of the replies gathered so far, for a list. */
   private readonly asked = new Map<AskedKind, Map<string, string[][]>>();
-  /** The follow-up the next numeric may be, as "kind channel". */
+  /** The follow-up the next numeric may be, as "kind name", the name folded. */
   private next?: string;
   /** The follow-up the current numeric may be. */
   private current?: string;
@@ -44,12 +44,12 @@ export class AskedReplies {
 
   constructor(private readonly host: AskedHost) {}
 
-  /** You asked for the `kind` reply of `channel`. */
+  /** You asked for the `kind` reply of `name`. */
   ask(kind: AskedKind, name: string): void {
-    const channel = this.host.fold(name);
-    let channels = this.asked.get(kind);
-    if (!channels) this.asked.set(kind, (channels = new Map()));
-    if (!channels.has(channel)) channels.set(channel, []);
+    const key = this.host.fold(name);
+    let names = this.asked.get(kind);
+    if (!names) this.asked.set(kind, (names = new Map()));
+    if (!names.has(key)) names.set(key, []);
   }
 
   /** Keeps the params of one entry of a list you asked for, such as a 367; drops it if you did not ask. */
@@ -64,10 +64,10 @@ export class AskedReplies {
 
   /** The params collect() kept, if you asked for this list. It ends the ask, as answered does. */
   take(kind: AskedKind, name: string): string[][] | undefined {
-    const channel = this.host.fold(name);
-    const channels = this.asked.get(kind);
-    const kept = channels?.get(channel);
-    channels?.delete(channel);
+    const key = this.host.fold(name);
+    const names = this.asked.get(kind);
+    const kept = names?.get(key);
+    names?.delete(key);
     return kept;
   }
 
@@ -76,7 +76,7 @@ export class AskedReplies {
     return this.asked.get(kind)?.delete(this.host.fold(name)) ?? false;
   }
 
-  /** The reply that answered the ask may have a follow-up for `channel` next. */
+  /** The reply that answered the ask may have a follow-up for `name` next. */
   expectNext(kind: AskedKind, name: string): void {
     this.next = `${kind} ${this.host.fold(name)}`;
   }
@@ -87,15 +87,15 @@ export class AskedReplies {
     this.next = undefined;
   }
 
-  /** True if the current numeric may be the `kind` follow-up of `channel`. */
+  /** True if the current numeric may be the `kind` follow-up of `name`. */
   isNext(kind: AskedKind, name: string): boolean {
     return this.current === `${kind} ${this.host.fold(name)}`;
   }
 
-  /** An error that names `channel` ends every ask for it. */
+  /** An error that names `name` ends every ask for it. */
   failed(name: string): void {
-    const channel = this.host.fold(name);
-    for (const channels of this.asked.values()) channels.delete(channel);
+    const key = this.host.fold(name);
+    for (const names of this.asked.values()) names.delete(key);
   }
 
   /** One row of a WHO reply: a 352, or a 354 of the WHOX that honk sends after a join. */

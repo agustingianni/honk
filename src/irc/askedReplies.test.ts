@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { AskedReplies } from "./askedReplies.ts";
-import type { WhoRow } from "./replies.ts";
+import { whoRow } from "./replies.ts";
 
 /** A server whose casemapping folds only A-Z. */
 const newAsked = () => new AskedReplies({ fold: (name) => name.toLowerCase() });
@@ -107,7 +107,8 @@ test("an ask is answered whatever case the server names it in", () => {
   expect(asked.isNext("modes", "#HONK")).toBe(true);
 });
 
-const row = (nick: string): WhoRow => ({ channel: "#honk", nick, username: "u", host: "h", realname: nick, prefix: "", away: false, operator: false, bot: false });
+/** The WhoRow of "352 goose #honk ~u h fake.irc <nick> H :0 <nick>". */
+const row = (nick: string) => whoRow(["#honk", "~u", "h", "fake.irc", nick, "H", `0 ${nick}`], "@+");
 
 test("the rows of a WHO you asked for come with its 315; a WHO you did not ask for gives none", () => {
   const asked = newAsked();

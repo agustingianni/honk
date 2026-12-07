@@ -89,6 +89,11 @@ test("/mode #HONK shows the modes of #honk, and when it was made", async () => {
   expect(lines.some((t) => /2025/.test(t))).toBe(true);
 });
 
+test("/names #HONK shows the names in #honk", async () => {
+  const lines = await shows("#honk", "/names #HONK", "goose");
+  expect(lines.some((t) => t.startsWith("#honk (") && t.includes("goose"))).toBe(true);
+});
+
 test("/who #HONK shows the people of #honk", async () => {
   const lines = await shows("#honk", "/who #HONK", "goose");
   expect(lines.length).toBeGreaterThan(0);
