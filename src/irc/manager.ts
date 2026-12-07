@@ -3056,7 +3056,8 @@ export class IrcManager {
    */
   openLogLine(serverId: string, bufferName: string, line: StoredLine): { buffer: string; lineId: string } | undefined {
     const h = this.handles.get(serverId);
-    const at = h && this.logBuffer(h, bufferName);
+    if (!h) return undefined;
+    const at = this.logBuffer(h, bufferName);
     if (!at) return undefined;
     const { log, server, name } = at;
     const hit = storedMessages(name, [line])[0]!;
@@ -3076,7 +3077,7 @@ export class IrcManager {
         return undefined;
       }
       do {
-        if (this.loadOlder(serverId, name) === 0) break;
+        if (this.loadOlderIn(h, name) === 0) break;
         id = find();
       } while (id === undefined && olderThanBuffer());
     }
@@ -3102,9 +3103,14 @@ export class IrcManager {
    */
   loadOlder(serverId: string, bufferName: string): number {
     const h = this.handles.get(serverId);
-    const at = h && this.logBuffer(h, bufferName);
+    return h ? this.loadOlderIn(h, bufferName) : 0;
+  }
+
+  /** loadOlder, for the server `h`. */
+  private loadOlderIn(h: ServerHandle, bufferName: string): number {
+    const at = this.logBuffer(h, bufferName);
     // An empty Buffer was cleared with /clear, or has nothing to scroll.
-    if (!h || !at || at.buf.messages.length === 0) return 0;
+    if (!at || at.buf.messages.length === 0) return 0;
     const { server, name, buf } = at;
     const room = Math.min(SCROLLBACK_LINES, MAX_MESSAGES_WITH_HISTORY - buf.messages.length);
     if (room <= 0) {
