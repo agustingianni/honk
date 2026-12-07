@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash, createHmac, pbkdf2Sync } from "node:crypto";
+import { until } from "../../../dev/fakeircd/testing.ts";
 import { fakeClock } from "../../fakeClock.ts";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import type { ProtocolEvent } from "./events.ts";
@@ -1020,11 +1021,45 @@ describe("Session: SCRAM (#376)", () => {
     t.srv.send("AUTHENTICATE +");
     await flush();
     t.srv.send(server.first(t.srv.written.at(-1)!));
-    await flush();
+    await proofSent(t.srv);
     t.srv.send(server.final(t.srv.written.at(-1)!));
     await flush();
     return t;
   }
+
+  /** The client proof needs PBKDF2 in the thread pool (#660): more than a flush. */
+  const proofSent = (srv: FakeServer) => until(() => isProof(srv.written.at(-1)));
+  const isProof = (line = "") => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString().startsWith("c=biws,");
+
+  test("lines after the server's first message wait for the proof: the PONG comes after it", async () => {
+    const t = setup({ username: "user", password: "pencil" });
+    const server = scramServer("pencil");
+    await t.start();
+    t.srv.send(":s CAP * LS :sasl=SCRAM-SHA-256");
+    t.srv.send(":s CAP * ACK :sasl");
+    await flush();
+    t.srv.send("AUTHENTICATE +");
+    await flush();
+    t.srv.send(`${server.first(t.srv.written.at(-1)!)}\r\nPING :x`);
+    await until(() => t.srv.written.at(-1) === "PONG x");
+    expect(isProof(t.srv.written.at(-2))).toBe(true);
+  });
+
+  test("an attempt that ends while the key is made sends no proof", async () => {
+    const t = setup({ username: "user", password: "pencil" });
+    const server = scramServer("pencil");
+    await t.start();
+    t.srv.send(":s CAP * LS :sasl=SCRAM-SHA-256");
+    t.srv.send(":s CAP * ACK :sasl");
+    await flush();
+    t.srv.send("AUTHENTICATE +");
+    await flush();
+    t.srv.send(server.first(t.srv.written.at(-1)!));
+    await flush(1);
+    t.s.stop();
+    await Bun.sleep(50);
+    expect(t.srv.written.some((l) => isProof(l))).toBe(false);
+  });
 
   test("a password and SCRAM offered: a full exchange, 903, registered", async () => {
     const trace: Trace[] = [];

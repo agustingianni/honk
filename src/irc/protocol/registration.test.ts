@@ -5,30 +5,56 @@ import { external, plain, scram } from "./sasl.ts";
 
 const WANT = ["server-time", "batch", "message-tags", "labeled-response", "draft/chathistory"];
 
-/** Plays a server conversation. Returns what the client sent, and the other outputs. */
+/**
+ * Plays a server conversation. Returns what the client sent, and the other outputs. A
+ * "wait" output (SCRAM's answer to the server's first message) needs talkAsync.
+ */
 function talk(cfg: Partial<RegConfig>, server: string[]) {
+  const p = play(cfg);
+  for (const l of server) if (p.feed(l)) throw new Error(`a wait output after ${l}: use talkAsync`);
+  return p.result();
+}
+
+/** talk, waiting for each "wait" output before the next server line, as the session does. */
+async function talkAsync(cfg: Partial<RegConfig>, server: string[]) {
+  const p = play(cfg);
+  for (const l of server) {
+    let wait = p.feed(l);
+    while (wait) wait = p.take(await wait);
+  }
+  return p.result();
+}
+
+function play(cfg: Partial<RegConfig>) {
   const r = new Registration({ nick: "goose", username: "goose", realname: "Goose", tls: true, wanted: WANT, ...cfg });
   const sent: string[] = [];
   const events: RegOut[] = [];
+  /** Keeps the outputs, and returns the promise of a "wait" among them. */
   const take = (outs: RegOut[]) => {
+    let wait: Promise<RegOut[]> | undefined;
     for (const o of outs) {
       if (o.kind === "send") sent.push(o.line);
+      else if (o.kind === "wait") wait = o.outs;
       else events.push(o);
     }
+    return wait;
   };
   take(r.start());
-  for (const l of server) {
+  const feed = (l: string) => {
     const m = parseMessage(l);
-    if (m) take(r.handle(m));
-  }
-  const fatal = events.find((e) => e.kind === "fatal");
-  return {
-    sent,
-    events,
-    r,
-    fatalCode: fatal?.kind === "fatal" ? fatal.reason.code : undefined,
-    registered: events.find((e) => e.kind === "registered"),
+    return m ? take(r.handle(m)) : undefined;
   };
+  const result = () => {
+    const fatal = events.find((e) => e.kind === "fatal");
+    return {
+      sent,
+      events,
+      r,
+      fatalCode: fatal?.kind === "fatal" ? fatal.reason.code : undefined,
+      registered: events.find((e) => e.kind === "registered"),
+    };
+  };
+  return { take, feed, result };
 }
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
@@ -211,8 +237,8 @@ describe("Registration", () => {
     const toFinal = (mechs = "PLAIN,SCRAM-SHA-256") => [...lsAck(mechs), "AUTHENTICATE +", `AUTHENTICATE ${b64(FIRST)}`];
     const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
 
-    test("offered: SCRAM instead of PLAIN, a full exchange, CAP END after 903", () => {
-      const { sent, r } = talk(both(), [
+    test("offered: SCRAM instead of PLAIN, a full exchange, CAP END after 903", async () => {
+      const { sent, r } = await talkAsync(both(), [
         ...toFinal(),
         `AUTHENTICATE ${b64(PROOF)}`,
         ":s 903 user :SASL authentication successful",
@@ -235,8 +261,8 @@ describe("Registration", () => {
       }
     });
 
-    test("a wrong server proof: AUTHENTICATE * and a fatal, no PLAIN retry", () => {
-      const { sent, events } = talk(both(), [
+    test("a wrong server proof: AUTHENTICATE * and a fatal, no PLAIN retry", async () => {
+      const { sent, events } = await talkAsync(both(), [
         ...toFinal(),
         `AUTHENTICATE ${b64("v=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")}`,
         ":s 906 user :SASL authentication aborted",
@@ -248,11 +274,11 @@ describe("Registration", () => {
     });
 
     // Atheme, seen in the lab: "AUTHENTICATE e=..." and then the 904 at once.
-    test("e= in the server's last message: honk sends nothing and waits for the 904, which decides", () => {
-      const { sent, events } = talk(both(), [...toFinal("SCRAM-SHA-256"), `AUTHENTICATE ${b64("e=invalid-proof")}`]);
+    test("e= in the server's last message: honk sends nothing and waits for the 904, which decides", async () => {
+      const { sent, events } = await talkAsync(both(), [...toFinal("SCRAM-SHA-256"), `AUTHENTICATE ${b64("e=invalid-proof")}`]);
       expect(sent.at(-1)).toBe(`AUTHENTICATE ${b64(FINAL)}`);
       expect(events).toEqual([]);
-      const after = talk(both(), [...toFinal("SCRAM-SHA-256"), `AUTHENTICATE ${b64("e=invalid-proof")}`, ":s 904 user :SASL authentication failed"]);
+      const after = await talkAsync(both(), [...toFinal("SCRAM-SHA-256"), `AUTHENTICATE ${b64("e=invalid-proof")}`, ":s 904 user :SASL authentication failed"]);
       expect(after.events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "904", text: "SASL authentication failed" } }]);
     });
 
@@ -270,8 +296,8 @@ describe("Registration", () => {
       expect(sent.slice(-3)).toEqual(["AUTHENTICATE PLAIN", "AUTHENTICATE " + b64("\0user\0pencil"), "CAP END"]);
     });
 
-    test("904 to SCRAM under sasl: PLAIN on the same connection, then 903 (no SCRAM key for the account)", () => {
-      const { sent, r, fatalCode } = talk(both(), [
+    test("904 to SCRAM under sasl: PLAIN on the same connection, then 903 (no SCRAM key for the account)", async () => {
+      const { sent, r, fatalCode } = await talkAsync(both(), [
         ...toFinal(),
         ":s 904 user :SASL authentication failed",
         "AUTHENTICATE +",
@@ -306,8 +332,8 @@ describe("Registration", () => {
       }
     });
 
-    test("903 before the server's proof: a fatal, no CAP END", () => {
-      const { sent, fatalCode } = talk(both(), [
+    test("903 before the server's proof: a fatal, no CAP END", async () => {
+      const { sent, fatalCode } = await talkAsync(both(), [
         ...toFinal("SCRAM-SHA-256"),
         ":s 903 user :SASL authentication successful",
       ]);
@@ -315,10 +341,10 @@ describe("Registration", () => {
       expect(sent).not.toContain("CAP END");
     });
 
-    test("a server message in 400-byte chunks is put back together", () => {
+    test("a server message in 400-byte chunks is put back together", async () => {
       const long = `${FIRST},x=${"a".repeat(500)}`;
       const chunks = b64(long).match(/.{1,400}/g)!;
-      const { sent } = talk(both(), [
+      const { sent } = await talkAsync(both(), [
         ...lsAck("SCRAM-SHA-256"),
         "AUTHENTICATE +",
         ...chunks.map((c) => `AUTHENTICATE ${c}`),
@@ -328,13 +354,13 @@ describe("Registration", () => {
       expect(unb64(sent.at(-1)!)).toStartWith(FINAL.slice(0, FINAL.indexOf(",p=") + 3));
     });
 
-    test("a server message of exactly 800 base64 letters ends with AUTHENTICATE +", () => {
+    test("a server message of exactly 800 base64 letters ends with AUTHENTICATE +", async () => {
       const long = `${FIRST},x=`.padEnd(600, "a");
       const chunks = b64(long).match(/.{1,400}/g)!;
       expect(chunks.map((c) => c.length)).toEqual([400, 400]);
       const lines = [...lsAck("SCRAM-SHA-256"), "AUTHENTICATE +", ...chunks.map((c) => `AUTHENTICATE ${c}`)];
-      expect(talk(both(), lines).sent.at(-1)).toBe(`AUTHENTICATE ${b64(`n,,n=user,r=${NONCE}`)}`);
-      expect(unb64(talk(both(), [...lines, "AUTHENTICATE +"]).sent.at(-1)!)).toStartWith("c=biws,");
+      expect((await talkAsync(both(), lines)).sent.at(-1)).toBe(`AUTHENTICATE ${b64(`n,,n=user,r=${NONCE}`)}`);
+      expect(unb64((await talkAsync(both(), [...lines, "AUTHENTICATE +"])).sent.at(-1)!)).toStartWith("c=biws,");
     });
 
     test("authMethod scram on a server without it: the fatal names SCRAM-SHA-256", () => {

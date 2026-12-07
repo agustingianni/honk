@@ -5,7 +5,8 @@
  * client certificate.
  */
 
-import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { parseKv } from "./isupport.ts";
 import { saslprep } from "./saslprep.ts";
 
@@ -13,15 +14,23 @@ import { saslprep } from "./saslprep.ts";
 export const AUTH_METHODS = ["sasl", "scram", "saslExternal", "NickServ"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
+/**
+ * The answer to one server challenge (empty for "AUTHENTICATE +"). undefined is no
+ * answer: the server refused (SCRAM's e=: a wrong password, or an account with no SCRAM
+ * key), and its 904 comes next.
+ */
+export type Reply = Uint8Array | undefined;
+
 export interface Mechanism {
   readonly name: string;
   /**
-   * The answer to one server challenge (empty for "AUTHENTICATE +"). undefined is no
-   * answer: the server refused (SCRAM's e=: a wrong password, or an account with no
-   * SCRAM key), and its 904 comes next. It throws a SaslAbort when the server's message
-   * is wrong: honk then sends "AUTHENTICATE *".
+   * The Reply to one server challenge. It throws a SaslAbort when the server's message is
+   * wrong: honk then sends "AUTHENTICATE *". A slow answer comes as a Promise: SCRAM's
+   * salted password takes up to a million PBKDF2 rounds, which run in the thread pool, so
+   * the other connections and the UI don't wait (#660). Until it settles, the caller
+   * gives the mechanism no other challenge.
    */
-  respond(challenge: Uint8Array): Uint8Array | undefined;
+  respond(challenge: Uint8Array): Reply | Promise<Reply>;
   /**
    * For a mechanism where the server proves it knows the password (SCRAM): true once it
    * did. A 903 before that comes from a server that skipped its proof.
@@ -59,10 +68,15 @@ export function authenticateLines(payload: Uint8Array): string[] {
   return out;
 }
 
-/** The most PBKDF2 rounds honk runs: they block the UI, about 0.3 s for a million. */
+/**
+ * The most PBKDF2 rounds honk runs at each login, about 0.3 s of one CPU for a million.
+ * They run in the thread pool, so nothing waits for them but this login.
+ */
 const MAX_ITERATIONS = 1_000_000;
 /** RFC 7677: fewer rounds make the proof cheap to guess the password from. */
 const MIN_ITERATIONS = 4096;
+
+const pbkdf2Async = promisify(pbkdf2);
 
 /** The SCRAM hashes honk speaks: SCRAM-SHA-256 (Ergo) and SCRAM-SHA-512 (Libera's Atheme). */
 export type ScramHash = "SHA-256" | "SHA-512";
@@ -80,7 +94,8 @@ export type ScramHash = "SHA-256" | "SHA-512";
  *   C: (empty)
  *
  * An e= from the server gives no answer (see Mechanism). A wrong server proof, or a
- * server message honk can't use, throws a SaslAbort.
+ * server message honk can't use, throws a SaslAbort. The answer to the server's first
+ * message is a Promise: it needs the salted password (see Mechanism.respond).
  */
 export function scram(
   account: string,
@@ -117,15 +132,16 @@ export function scram(
           }
           if (i < MIN_ITERATIONS) throw new SaslAbort(`The server asked for only ${i} SCRAM rounds, fewer than the ${MIN_ITERATIONS} RFC 7677 asks for.`);
           if (i > MAX_ITERATIONS) throw new SaslAbort(`The server asked for ${i} SCRAM rounds, more than honk runs (${MAX_ITERATIONS}).`);
-          const salted = pbkdf2Sync(normalize(password), Buffer.from(s, "base64"), i, keyBytes, algorithm);
-          const clientKey = hmac(salted, "Client Key");
-          const withoutProof = `c=biws,r=${r}`;
-          const authMessage = `${clientFirstBare},${serverFirst},${withoutProof}`;
-          const signature = hmac(createHash(algorithm).update(clientKey).digest(), authMessage);
-          const proof = Buffer.from(clientKey.map((b, k) => b ^ signature[k]!));
-          verify = hmac(hmac(salted, "Server Key"), authMessage);
-          step = "proof";
-          return utf8.encode(`${withoutProof},p=${proof.toString("base64")}`);
+          return pbkdf2Async(normalize(password), Buffer.from(s, "base64"), i, keyBytes, algorithm).then((salted) => {
+            const clientKey = hmac(salted, "Client Key");
+            const withoutProof = `c=biws,r=${r}`;
+            const authMessage = `${clientFirstBare},${serverFirst},${withoutProof}`;
+            const signature = hmac(createHash(algorithm).update(clientKey).digest(), authMessage);
+            const proof = Buffer.from(clientKey.map((b, k) => b ^ signature[k]!));
+            verify = hmac(hmac(salted, "Server Key"), authMessage);
+            step = "proof";
+            return utf8.encode(`${withoutProof},p=${proof.toString("base64")}`);
+          });
         }
         case "proof": {
           const v = Buffer.from(f.get("v") ?? "", "base64");

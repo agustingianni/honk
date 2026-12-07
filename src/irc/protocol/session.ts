@@ -446,6 +446,8 @@ interface Attempt {
   readySent: boolean;
   /** Set by holdRejoin, to its token: the rejoin and `ready` wait for its release. */
   rejoinHold: number | undefined;
+  /** Registration outputs that come later (a "wait"): the read loop reads no line until then. */
+  regWait: Promise<RegOut[]> | undefined;
 }
 
 /**
@@ -1177,6 +1179,7 @@ export class Session implements Disposable {
       restored: [],
       readySent: false,
       rejoinHold: undefined,
+      regWait: undefined,
     };
     this.attempt = a;
     this.caps.reset();
@@ -1217,6 +1220,7 @@ export class Session implements Disposable {
           if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, reg.mechanism), encoding });
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
+          if (a.regWait) await this.regWait(a);
           if (signal.aborted) break;
           if (burst.due()) {
             await burst.pause();
@@ -1354,7 +1358,25 @@ export class Session implements Disposable {
         return { why: out.why };
       case "fatal":
         return { why: out.reason.code, fatal: out.reason };
+      case "wait":
+        a.regWait = out.outs;
+        return undefined;
     }
+  }
+
+  /**
+   * The outputs of a Registration "wait" (SCRAM's PBKDF2 in the thread pool, #660), once
+   * they come. Only this connection's read loop waits; the next lines stay in the socket.
+   * An attempt that ended meanwhile drops them.
+   */
+  private async regWait(a: Attempt): Promise<void> {
+    const outs = await a.regWait!;
+    a.regWait = undefined;
+    if (a.ac.signal.aborted) return;
+    let end: Ending | undefined;
+    for (const out of outs) end ??= this.onReg(a, out);
+    if (end) this.end(a.ac, end);
+    else if (a.regWait) await this.regWait(a);
   }
 
   /**
