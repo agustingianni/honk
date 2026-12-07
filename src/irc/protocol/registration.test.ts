@@ -141,6 +141,20 @@ describe("Registration", () => {
     ]);
   });
 
+  test("SASL numerics before honk sends AUTHENTICATE are ignored (#666)", () => {
+    for (const n of ["902", "903", "904", "905", "906", "907", "908"]) {
+      // No SASL set: a stray numeric before CAP LS.
+      const none = talk({}, [`:s ${n} * :x`, ":s CAP * LS :batch", ":s CAP * ACK :batch", ":s 001 goose :Welcome"]);
+      expect(none.events.filter((e) => e.kind !== "registered")).toEqual([]);
+      expect(none.sent.filter((l) => l === "CAP END")).toHaveLength(1);
+      expect(none.registered).toBeDefined();
+      // SASL set, but the numeric comes before the REQ reply: honk still logs in.
+      const early = talk({ sasl: [plain("a", "b")] }, [":s CAP * LS :sasl", `:s ${n} * :x`, ":s CAP * ACK :sasl"]);
+      expect(early.events).toEqual([]);
+      expect(early.sent.at(-1)).toBe("AUTHENTICATE PLAIN");
+    }
+  });
+
   const fatalCases: [string, Partial<RegConfig>, string[], Fatal["code"]][] = [
     ["a password and no sasl cap (#151)", { sasl: [plain("a", "b")] }, [":s CAP * LS :batch"], "sasl-unavailable"],
     ["mechanism not offered", { sasl: [plain("a", "b")] }, [":s CAP * LS :sasl=EXTERNAL"], "sasl-mech-unavailable"],

@@ -146,6 +146,9 @@ const REQ_BYTES = 400;
 /** "aborted": honk sent "AUTHENTICATE *" and stopped, so the server's answers don't count. */
 type Phase = "ls" | "req" | "sasl" | "end" | "done" | "aborted";
 
+/** The numerics that end or redirect a SASL login. 900 is not one: soju sends it after 001. */
+const SASL_RESULTS = new Set(["902", "903", "904", "905", "906", "907", "908"]);
+
 const send = (line: string): RegOut => ({ kind: "send", line });
 const fatal = (reason: Fatal): RegOut => ({ kind: "fatal", reason });
 const last = (m: Message): string => m.params.at(-1) ?? "";
@@ -290,6 +293,9 @@ export class Registration {
     else if (m.command !== "ERROR") this.heard = true;
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done" || this.phase === "aborted") return [];
+    // A SASL result counts only while honk waits for one: a server may send a stray 904
+    // with no login going on, and it must not stop honk for good (#666).
+    if (SASL_RESULTS.has(m.command) && this.phase !== "sasl") return [];
     switch (m.command) {
       case "CAP":
         return this.onCap(m);
