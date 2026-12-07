@@ -67,8 +67,8 @@ export interface Transport {
 /** How long close() waits for the server to close after our last line, before it cuts the socket. */
 const CLOSE_GRACE_MS = 1_000;
 /**
- * The most honk lets wait unsent on one link (#653). The send queue keeps a healthy link
- * far below it: the "user" and "background" lanes have at most 4 KB unconfirmed. So
+ * The most honk lets wait unsent on one link (#653). A healthy link stays far below it:
+ * the send queue's window (DEFAULT_WINDOW in sendQueue.ts) paces what the user sends. So
  * more means the server stopped reading, while it may still send, such as PINGs whose
  * PONGs pile up here. Like an ircd's "Max SendQ exceeded", the link ends. Bun counts a
  * string's characters, not its bytes, so text in CJK can hold up to 3 MB.

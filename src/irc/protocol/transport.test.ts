@@ -77,28 +77,24 @@ test("an abort after a write still delivers the line: the QUIT behind a backlog 
 test("a server that stops reading ends the link once 1 MB waits unsent, instead of holding more and more (#653)", async () => {
   // The server takes the connection and never reads, as one that floods PINGs and
   // never reads honk's PONGs.
-  const accepted: Socket[] = [];
-  const server = createServer((s) => {
+  let peer: Socket | undefined;
+  const server = createServer({ pauseOnConnect: true }, (s) => {
+    peer = s;
     s.on("error", () => {});
-    s.pause();
-    accepted.push(s);
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   try {
     const link = await tcpTransport.open({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, tls: false }, new AbortController().signal);
     // 10 MB of PONGs: more than the kernel's buffers and the limit together.
-    for (let i = 0; i < 20_000; i++) link.write("PONG :" + "x".repeat(500));
-    const ended = await (async () => {
-      try {
-        for await (const _ of link.chunks());
-        return "closed";
-      } catch (e) {
-        return e instanceof Error ? e.message : String(e);
-      }
+    const pong = "PONG :" + "x".repeat(500);
+    for (let i = 0; i < 20_000; i++) link.write(pong);
+    // A bounded wait, so a link that never ends fails the test and still runs `finally`.
+    const ended = (async () => {
+      for await (const _ of link.chunks());
     })();
-    expect(ended).toBe("the server stopped reading what honk sends");
+    await expect(Promise.race([ended, Bun.sleep(3000)])).rejects.toThrow("the server stopped reading what honk sends");
   } finally {
-    for (const s of accepted) s.destroy();
+    peer?.destroy();
     server.close();
   }
 });
