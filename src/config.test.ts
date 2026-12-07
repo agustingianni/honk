@@ -80,6 +80,12 @@ describe("a wrong server entry", () => {
     expect(configError({ servers: [{ host, autoConnect: 1 }] })).toContain('"autoConnect" of irc.libera.chat must be true or false');
   });
 
+  test("a password of the wrong type is not shown in the error", () => {
+    const message = configError({ servers: [{ host: "irc.libera.chat", password: 123456, serverPassword: "x" }] });
+    expect(message).toEndWith('honk.json: "password" of irc.libera.chat must be a string');
+    expect(configError({ servers: [{ host: "irc.libera.chat", serverPassword: ["hunter2"] }] })).not.toContain("hunter2");
+  });
+
   test("an entry with no host names its place in the list", () => {
     expect(configError({ servers: [{ host: "irc.libera.chat" }, { nick: "goose" }] })).toEndWith(
       'honk.json: server 2 needs a "host", such as "irc.libera.chat"',

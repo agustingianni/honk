@@ -435,7 +435,7 @@ function readClientCert(path: string, s: ServerConfig): ServerConfig["clientCert
 
 /**
  * The "servers" list, with each entry an object. Null or left out is no servers. Throws a
- * ConfigError for anything else, so a typo never starts honk with no server and no word:
+ * ConfigError for anything else, so a typo never starts honk with no server and no error:
  *
  *   readServerList("honk.json", [null])
  *     -> throws: honk.json: server 1 must be an object, such as {"host": "irc.libera.chat"}, not null
@@ -445,39 +445,48 @@ function readServerList(path: string, value: unknown): ServerConfig[] {
   if (!Array.isArray(value)) {
     throw new ConfigError(`${path}: "servers" must be a list of servers, such as [{"host": "irc.libera.chat"}]`);
   }
-  value.forEach((s: unknown, idx) => checkServerTypes(path, s, idx));
+  value.forEach((s: unknown, idx) => checkServerEntry(path, s, idx));
   return value as ServerConfig[];
 }
 
 const SERVER_STRINGS = ["id", "name", "via", "host", "nick", "username", "realname", "password", "serverPassword"] as const;
 const SERVER_BOOLEANS = ["tls", "autoConnect", "allowPlaintextPassword"] as const;
 
+/** Keys whose value never goes into an error message. */
+const SERVER_SECRETS: readonly string[] = ["password", "serverPassword"];
+
 /**
- * Throws a ConfigError unless server entry `s`, at `idx` in the list, is an object whose
- * plain values have the types honk.schema.json gives them. Null is the same as leaving a
- * key out. The other keys have their own read functions in readConfig.
+ * Throws a ConfigError unless server entry `s`, at `idx` in the list, is an object with a
+ * "host", whose plain values have the types honk.schema.json gives them. Unlike the
+ * schema, null is the same as leaving a key out, as it was before these checks. The
+ * other keys have their own read functions in readConfig:
+ *
+ *   checkServerEntry("honk.json", {"host": "irc.libera.chat", "port": "6697"}, 0)
+ *     -> throws: honk.json: "port" of irc.libera.chat must be a whole number from 1 to 65535, not "6697"
  */
-function checkServerTypes(path: string, s: unknown, idx: number): void {
+function checkServerEntry(path: string, s: unknown, idx: number): void {
   if (typeof s !== "object" || s === null || Array.isArray(s)) {
     throw new ConfigError(`${path}: server ${idx + 1} must be an object, such as {"host": "irc.libera.chat"}, not ${JSON.stringify(s)}`);
   }
   const entry = s as Record<string, unknown>;
   const given = (key: string) => entry[key] !== undefined && entry[key] !== null;
   const where = typeof entry.host === "string" ? entry.host : `server ${idx + 1}`;
-  const wrong = (key: string, what: string) =>
-    new ConfigError(`${path}: "${key}" of ${where} must be ${what}, not ${JSON.stringify(entry[key])}`);
+  const mustBe = (key: string, what: string) => {
+    const shown = SERVER_SECRETS.includes(key) ? "" : `, not ${JSON.stringify(entry[key])}`;
+    return new ConfigError(`${path}: "${key}" of ${where} must be ${what}${shown}`);
+  };
   for (const key of SERVER_STRINGS) {
-    if (given(key) && typeof entry[key] !== "string") throw wrong(key, "a string");
+    if (given(key) && typeof entry[key] !== "string") throw mustBe(key, "a string");
   }
   if (!given("host")) throw new ConfigError(`${path}: server ${idx + 1} needs a "host", such as "irc.libera.chat"`);
   for (const key of SERVER_BOOLEANS) {
-    if (given(key) && typeof entry[key] !== "boolean") throw wrong(key, "true or false");
+    if (given(key) && typeof entry[key] !== "boolean") throw mustBe(key, "true or false");
   }
   const port = entry.port;
   if (given("port") && !(Number.isInteger(port) && (port as number) >= 1 && (port as number) <= 65535)) {
-    throw wrong("port", "a whole number from 1 to 65535");
+    throw mustBe("port", "a whole number from 1 to 65535");
   }
-  if (given("channels") && !isNameList(entry.channels)) throw wrong("channels", 'a list of channels, such as ["#honk"]');
+  if (given("channels") && !isNameList(entry.channels)) throw mustBe("channels", 'a list of channels, such as ["#honk"]');
 }
 
 function readConfigFile(path: string): AppConfig | null {
