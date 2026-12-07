@@ -980,9 +980,14 @@ export class IrcManager {
       },
     });
     const missedDms = new MissedDms({
-      server: () => handle.state,
-      missed: () => missed.window,
-      setMissed: (window) => (missed.window = window),
+      nick: () => handle.state.nick,
+      fold,
+      chantypes: () => this.chantypes(serverId),
+      openDms: () => dmNames(handle.state),
+      bufferName: (nick) => this.bufferKey(serverId, nick),
+      missed: () => missed.began(),
+      startMissed: (since, nick) => missed.lost(since, nick, []),
+      addMissed: (buffers) => missed.add(buffers),
       syncMarker: () => this.logRecorder?.syncMarker(serverId),
       askedTargets: () => this.logRecorder?.askedTargets(serverId),
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),

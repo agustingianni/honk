@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
+import type { MentionEvent } from "../notify.ts";
 import { IrcManager } from "./manager.ts";
 import { timestampParam } from "./protocol/message.ts";
 import { MISSED_TARGETS_PAGES } from "./missed.ts";
@@ -312,4 +313,30 @@ test("a TARGETS reply that honk did not ask for loads no DM", async () => {
   await until(() => texts("#honk").includes("after"));
   await irc.synced();
   expect(latestAsked()).toEqual(["bob"]);
+});
+
+test("a DM open as BOB that Bob wrote to while you were away is asked once, and reports its line", async () => {
+  const reports: string[][] = [];
+  m.onMissedMentions((events: MentionEvent[]) => reports.push(events.map((e) => e.text)));
+  m.handleInput("/query BOB");
+  await until(() => Boolean(server().buffers["BOB"]));
+  m.setActive("alpha", "#honk");
+  // The server names him Bob: the DM open as BOB is the same one.
+  await dropAndReconnect(() => irc.say("Bob", "goose", "are you there?"));
+  await until(() => texts("BOB").includes("are you there?"));
+  expect(latestAsked()).toEqual(["Bob"]);
+  // A missed line in a DM is a missed mention, reported once a few seconds later.
+  await until(() => reports.length === 1, 5000);
+  expect(reports).toEqual([["are you there?"]]);
+});
+
+test("with CASEMAPPING=ascii, dan[ and the open DM dan{ are two people, and each is asked", async () => {
+  // The next connection gets ascii in its 005.
+  irc.casemapping = "ascii";
+  m.handleInput("/query dan{");
+  await until(() => Boolean(server().buffers["dan{"]));
+  m.setActive("alpha", "#honk");
+  await dropAndReconnect(() => irc.say("dan[", "goose", "hi"));
+  await until(() => latestAsked().length === 2);
+  expect(latestAsked().sort()).toEqual(["dan[", "dan{"]);
 });

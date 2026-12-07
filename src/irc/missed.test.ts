@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakeClock } from "../fakeClock.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 import {
@@ -62,6 +63,9 @@ describe("isMissedLine", () => {
 });
 
 describe("dmTargets", () => {
+  const rfc1459 = (name: string) => nameKey(name, "rfc1459");
+  const ascii = (name: string) => nameKey(name, "ascii");
+
   const target = (name: string) => ({
     command: "CHATHISTORY",
     params: ["TARGETS", name, "timestamp=2026-11-26T22:02:00.000Z"],
@@ -69,18 +73,18 @@ describe("dmTargets", () => {
 
   test("lists the nicks and leaves out channels", () => {
     const lines = [target("alice"), target("#honk"), target("bob")];
-    expect(dmTargets(lines, ["goose"], "rfc1459", "#&")).toEqual(["alice", "bob"]);
+    expect(dmTargets(lines, ["goose"], rfc1459, "#&")).toEqual(["alice", "bob"]);
   });
 
   test("leaves out your own nicks, old and new", () => {
     const lines = [target("Goose"), target("goose_"), target("alice")];
-    expect(dmTargets(lines, ["goose", "goose_"], "rfc1459", "#&")).toEqual(["alice"]);
+    expect(dmTargets(lines, ["goose", "goose_"], rfc1459, "#&")).toEqual(["alice"]);
   });
 
   test("lists a nick once, as the server's casemapping folds it", () => {
-    expect(dmTargets([target("alice"), target("Alice")], ["goose"], "rfc1459", "#&")).toEqual(["alice"]);
-    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], "rfc1459", "#&")).toEqual(["bob^"]);
-    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], "ascii", "#&")).toEqual([
+    expect(dmTargets([target("alice"), target("Alice")], ["goose"], rfc1459, "#&")).toEqual(["alice"]);
+    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], rfc1459, "#&")).toEqual(["bob^"]);
+    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], ascii, "#&")).toEqual([
       "bob^",
       "Bob~",
     ]);
@@ -95,7 +99,7 @@ describe("dmTargets", () => {
           { command: "CHATHISTORY", params: ["TARGETS"] },
         ],
         ["goose"],
-        "rfc1459",
+        rfc1459,
         "#&",
       ),
     ).toEqual([]);
