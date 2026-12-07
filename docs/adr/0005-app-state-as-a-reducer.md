@@ -86,5 +86,5 @@ touches, and a test can pass a fake one. Write it so:
 - **The module does its own work.** It takes plain names and folds them
   itself, so a caller passes `target`, not `target` and `targetKey`.
 
-Away, MissedDms and History still take `server()`, and History still takes
-keys from its callers. Bring a module in line when you change it.
+MissedDms and History still take `server()`, and History still takes keys
+from its callers. Bring a module in line when you change it.

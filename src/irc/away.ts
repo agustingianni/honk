@@ -16,6 +16,7 @@ import type { Session } from "./protocol/index.ts";
 export interface AwayHost {
   /** Your away text, which the status bar shows: undefined when you are not away, "" for away with no text. */
   awayText(): string | undefined;
+  /** Sets your away text, after the server took your AWAY, or clears it. */
   setAwayText(text: string | undefined): void;
   /** The key of a nick or a Buffer name, in the server's casemapping (see nameKey). */
   fold(name: string): string;
@@ -122,9 +123,9 @@ export class Away {
   private ownAway(away: boolean): void {
     const asked = this.asked;
     this.asked = undefined;
-    const now = away ? asked || this.host.awayText() || "" : undefined;
-    this.host.setAwayText(now);
-    const text = !away ? "You are back." : now ? `You are away: ${now}.` : "You are away.";
-    this.host.show(this.host.replyTarget(), text);
+    const awayText = away ? asked || this.host.awayText() || "" : undefined;
+    this.host.setAwayText(awayText);
+    const line = !away ? "You are back." : awayText ? `You are away: ${awayText}.` : "You are away.";
+    this.host.show(this.host.replyTarget(), line);
   }
 }
