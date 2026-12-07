@@ -64,6 +64,18 @@ test("its channels follow /join and /part", async () => {
   expect(remembered()[0]?.channels).toEqual(["#rust"]);
 });
 
+test("a RENAME onto a channel you closed before keeps the new name among its channels", async () => {
+  await connect();
+  m.runCommandOn(ID, "/join #goose");
+  await until(() => Boolean(server(ID)?.buffers["#goose"]));
+  m.close(ID, "#goose");
+  await until(() => irc.clientList()[0]?.channels.includes("#goose") === false);
+  // As raw: fakeircd keeps the empty #goose, and would refuse the name.
+  irc.sendRaw(":alice!a@h RENAME #honk #goose :moved");
+  await until(() => Boolean(server(ID)?.buffers["#goose"]));
+  expect(remembered()[0]?.channels).toEqual(["#goose"]);
+});
+
 test("/disconnect makes it come back disconnected; quitting honk does not", async () => {
   await connect();
   m.disconnectAll();
