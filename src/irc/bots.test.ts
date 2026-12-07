@@ -1,7 +1,8 @@
 /**
  * Bots (#378): a nick whose line carries the `bot` tag (a JOIN too, #671), or that
  * 335 in /whois calls a bot, gets a mark in the user list and on its Lines, until it
- * quits. A NICK moves the mark. With countBotUnread: false, a bot line adds nothing to the unread count.
+ * quits. A NICK moves the mark. With countBotUnread: false, a bot line adds nothing
+ * to the unread count.
  */
 import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
