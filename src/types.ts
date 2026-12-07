@@ -1,7 +1,6 @@
 import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/protocol/casemapping.ts";
 import type { LogSettings } from "./log/log.ts";
-import type { KeyOverrides } from "./keys.ts";
 import type { Bouncer } from "./irc/protocol/session.ts";
 import type { AuthMethod } from "./irc/protocol/sasl.ts";
 
@@ -133,8 +132,11 @@ export interface AppConfig {
   timestamps?: string;
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
-  /** The keys of honk's actions, where they differ from the defaults. See src/keyConfig.ts. */
-  keys?: KeyOverrides;
+  /**
+   * The keys of honk's actions, where they differ from the defaults, as the file has
+   * them. The keys are the Client's: it checks them with readKeys in src/keyConfig.ts.
+   */
+  keys?: unknown;
   /**
    * Words that make a channel line a Mention on every Server, like your nick does, such
    * as ["honk", "deploy failed"]. Matched as whole words, ignoring case (#362).

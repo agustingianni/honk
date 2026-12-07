@@ -10,6 +10,7 @@
 import { flaggedSettings, flagValues, type LoadedConfig, readReloadable, settingsOf } from "./config.ts";
 import { isFileProblem, nothingChanged } from "./configValues.ts";
 import type { ClientReload, ReloadResult } from "./irc/manager.ts";
+import { readKeys } from "./keyConfig.ts";
 import type { KeyOverrides } from "./keys.ts";
 import { appDisplay, changedSettings, DISPLAY_KEYS, SETTINGS, settingsInEffect, type SettingKey, type SettingValues } from "./settings.ts";
 import { readSettingsFile, saveSettingInFile } from "./settingsFile.ts";
@@ -78,10 +79,16 @@ export function liveSettings(values: SettingValues, env: Env): LiveSettings {
   };
 }
 
-/** The client's settings as honk starts with `config`. */
+/**
+ * The "keys" of `config`, checked. Throws a ConfigError that says what is wrong. With no
+ * config file there are no keys, so the empty path is never shown.
+ */
+const keysOf = (config: LoadedConfig): KeyOverrides => readKeys(config.path ?? "", config.keys);
+
+/** The client's settings as honk starts with `config`. Throws a ConfigError for wrong "keys". */
 export function startClientSettings(config: LoadedConfig, env: Env): ClientSettings {
   const inUse = settingsOf(config);
-  return { live: liveSettings(inUse, env), keys: config.keys ?? {}, inUse };
+  return { live: liveSettings(inUse, env), keys: keysOf(config), inUse };
 }
 
 /**
@@ -121,7 +128,7 @@ function takeValues(now: ClientSettings, values: SettingValues, env: Env): { nex
 
 /**
  * The client's part of /reload, from the config file as /reload reads it. `report` is
- * for manager.reloadConfig, which says what changed:
+ * for manager.reloadConfig, which says what changed. Throws a ConfigError for wrong "keys":
  *
  *   reloadClientSettings(now, config with "theme": "nord" and "title": false, env).report
  *     -> { applied: ["theme"], later: ["title"], notes: [] }
@@ -132,7 +139,7 @@ export function reloadClientSettings(
   env: Env,
 ): { next: ClientSettings; report: ClientReload; warnings: string[] } {
   const { next, changed, warnings } = takeValues(now, settingsOf(reloaded), env);
-  const keys = reloaded.keys ?? {};
+  const keys = keysOf(reloaded);
   const notes = Bun.deepEquals(now.keys, keys) ? [] : ["changed the keys"];
   return { next: { ...next, keys }, report: { applied: scoped(changed, "client"), later: scoped(changed, "start"), notes }, warnings };
 }
@@ -189,14 +196,14 @@ function saveSetting<K extends SettingKey>(key: K, value: SettingValues[K] | und
  * too, so a file honk can't use changes nothing on either side.
  */
 function reload(io: SettingsIo): Line[] {
-  let reloaded: LoadedConfig;
+  let read: ReturnType<typeof reloadClientSettings>;
   try {
-    reloaded = readReloadable(io.configPath, io.startArgs);
+    read = reloadClientSettings(io.now(), readReloadable(io.configPath, io.startArgs), io.env);
   } catch (err) {
     if (!isFileProblem(err)) throw err;
     return [{ text: nothingChanged(err), kind: "error" }];
   }
-  const { next, report, warnings } = reloadClientSettings(io.now(), reloaded, io.env);
+  const { next, report, warnings } = read;
   const done = io.core.reloadConfig(report);
   if (done.ok) io.use(next, warnings);
   return done.lines;

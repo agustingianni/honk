@@ -111,7 +111,7 @@ interface HotState {
  * were in one field: then they are read from the config file again.
  */
 function clientOf(hot: HotState): ClientSettings {
-  hot.client ??= startClientSettings(loadConfigOrExit(), process.env);
+  hot.client ??= orExit(() => startClientSettings(loadConfig(args), process.env));
   return hot.client;
 }
 
@@ -147,13 +147,13 @@ function clientSettingsAccess(hot: HotState): SettingsAccess {
 const g = globalThis as unknown as { __ircHot?: HotState };
 
 /**
- * The config, or an error and exit 1: one line for a file honk can't use, the stack for
- * anything else. Both go through sayError, since the command line may be a link a web
- * page wrote, and an error such as EISDIR names the --config path.
+ * What `read` returns, or an error and exit 1: one line for a config file honk can't
+ * use, the stack for anything else. Both go through sayError, since the command line
+ * may be a link a web page wrote, and an error such as EISDIR names the --config path.
  */
-function loadConfigOrExit(): ReturnType<typeof loadConfig> {
+function orExit<T>(read: () => T): T {
   try {
-    return loadConfig(args);
+    return read();
   } catch (err) {
     const text = err instanceof ConfigError ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err);
     sayError(`honk: ${text}`);
@@ -162,7 +162,9 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
 }
 
 if (!g.__ircHot) {
-  const config = loadConfigOrExit();
+  const config = orExit(() => loadConfig(args));
+  // Checks the "keys" too, before honk opens anything.
+  const client = orExit(() => startClientSettings(config, process.env));
   const inEffect = settingsInEffect(config);
   const demo = args.includes("--demo");
   // The Log of your chats on disk. Not for the demo. See src/log/log.ts.
@@ -378,7 +380,7 @@ if (!g.__ircHot) {
     version: 0,
     themes,
     themeId: selected.entry.id,
-    client: startClientSettings(config, process.env),
+    client,
     configPath,
     styleVersion: 0,
     saveTheme,

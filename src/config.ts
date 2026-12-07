@@ -6,7 +6,6 @@ import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
-import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
   type AppDisplay,
@@ -460,7 +459,6 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
   const logs = readLogSettings(path, parsed.logs);
   const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
-  const keys = readKeys(path, parsed.keys);
   // The values of each server that need more than a type check, in their checked form.
   // `parsed` itself is never changed.
   const checked = servers.map((s) => {
@@ -503,7 +501,8 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     logs,
     ...(dcc ? { dcc } : {}),
     images,
-    keys,
+    // The Client's to check (see readKeys in src/keyConfig.ts).
+    keys: parsed.keys,
     servers: servers.map((s, idx) => {
       const { tlsFingerprint, tlsServerName, authMethod, clientCert } = checked[idx]!;
       return {
