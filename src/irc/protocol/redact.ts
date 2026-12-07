@@ -3,7 +3,7 @@
  * hidePasswords() for the Log.
  */
 
-import { type Casemapping, nameKey } from "../names.ts";
+import { type Casemapping, nameKey } from "./casemapping.ts";
 import type { Mechanism } from "./sasl.ts";
 
 /**

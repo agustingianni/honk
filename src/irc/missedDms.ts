@@ -23,7 +23,7 @@ import type { ServerState } from "../types.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { bufferKey, dmNames } from "./buffers.ts";
 import { requestHistory, requestTargets } from "./history.ts";
-import { timestampParam } from "./ircLine.ts";
+import { timestampParam } from "./protocol/message.ts";
 import {
   dmTargets,
   MISSED_MARGIN_MS,
@@ -34,7 +34,8 @@ import {
   targetsOf,
   type TargetsLine,
 } from "./missed.ts";
-import { casemappingOf, chantypesOf, nameKey } from "./names.ts";
+import { casemappingOf, chantypesOf } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import type { Message, Session } from "./protocol/index.ts";
 import { clampLimit } from "./protocol/history.ts";
 

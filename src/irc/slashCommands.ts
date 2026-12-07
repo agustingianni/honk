@@ -35,7 +35,8 @@ import {
 import type { AskedKind } from "./askedReplies.ts";
 import { hasMask, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";

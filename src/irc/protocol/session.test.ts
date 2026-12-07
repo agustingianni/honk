@@ -6,7 +6,7 @@ import type { ProtocolEvent } from "./events.ts";
 import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
-import { nameKey } from "../names.ts";
+import { nameKey } from "./casemapping.ts";
 import { DEFAULT_CAPS, ReadBurst, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 

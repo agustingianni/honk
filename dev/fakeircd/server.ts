@@ -22,13 +22,9 @@ import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
 import { parseCtcp } from "../../src/irc/protocol/view.ts";
 import { applyUserModes } from "../../src/irc/userModes.ts";
 import { makeSelfSignedCert } from "./testing.ts";
-import {
-  LineSplitter,
-  parseLine,
-  parseTimestampParam,
-  timestampParam,
-} from "../../src/irc/ircLine.ts";
-import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../../src/irc/names.ts";
+import { LineSplitter, parseLine, parseTimestampParam } from "../../src/irc/ircLine.ts";
+import { timestampParam } from "../../src/irc/protocol/message.ts";
+import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../../src/irc/protocol/casemapping.ts";
 
 export interface FakeIrcdOptions {
   /** 0 picks a free port. Default 0. */

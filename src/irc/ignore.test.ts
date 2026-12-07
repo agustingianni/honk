@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { compileIgnoreList, hasMask, type IgnoreType, ignoreTypeOf, isIgnored, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
-import type { Casemapping } from "./names.ts";
+import type { Casemapping } from "./protocol/casemapping.ts";
 
 const ignored = (list: string[], source: string, type: IgnoreType, mapping: Casemapping = "rfc1459") =>
   isIgnored(compileIgnoreList(list, mapping), source, type, mapping);

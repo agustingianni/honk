@@ -14,7 +14,8 @@
  * reconnect (see logSync.ts).
  */
 
-import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
+import { isChannelName } from "./names.ts";
+import { DEFAULT_CASEMAPPING } from "./protocol/casemapping.ts";
 import type { ChatMessage } from "../types.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Known, type Line, nickOf, type ViewOf } from "./protocol/index.ts";

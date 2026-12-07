@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { nameKey } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import { firstBot, UserLists } from "./userList.ts";
 
 function setup(prefix = "(ov)@+") {

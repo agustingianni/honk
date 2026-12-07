@@ -31,7 +31,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { messageTime, systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
-import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts";
+import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/protocol/casemapping.ts";
 import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
 import type { ModeSyntax } from "../types.ts";

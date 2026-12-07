@@ -7,7 +7,7 @@
 import net from "node:net";
 import tls from "node:tls";
 import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, PROXY_CERT_REJECTED, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./certErrors.ts";
-import { hostPort } from "../../connectTarget.ts";
+import { hostPort } from "./socks5.ts";
 import { httpConnect } from "./httpProxy.ts";
 import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type ProxyServer } from "./socks5.ts";
 

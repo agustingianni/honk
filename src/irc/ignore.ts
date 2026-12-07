@@ -13,7 +13,8 @@
  * leaves them out.
  */
 
-import { type Casemapping, escapeRegExp, isUserSender, nameKey, sameNick } from "./names.ts";
+import { escapeRegExp, isUserSender, sameNick } from "./names.ts";
+import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
 import { parseSource } from "./protocol/message.ts";
 
 /**

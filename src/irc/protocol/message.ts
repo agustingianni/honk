@@ -193,8 +193,15 @@ export function parseServerTime(value: string | undefined): number | undefined {
   return ms;
 }
 
-/** "timestamp=2026-11-26T22:00:00.000Z" for a time in ms. The same one honk uses today. */
-export { timestampParam } from "../ircLine.ts";
+/**
+ * The IRCv3 timestamp parameter that CHATHISTORY and MARKREAD use, for a time in ms:
+ *
+ *   timestampParam(Date.parse("2026-11-26T22:00:00Z"))
+ *   -> "timestamp=2026-11-26T22:00:00.000Z"
+ */
+export function timestampParam(ms: number): string {
+  return `timestamp=${new Date(ms).toISOString()}`;
+}
 
 /**
  * The time of a "timestamp=..." parameter, in ms. Undefined for "*" or anything else.

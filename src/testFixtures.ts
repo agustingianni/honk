@@ -3,7 +3,8 @@
  * so a new required field fails the typecheck here instead of hiding behind a cast.
  */
 import { createBuffer } from "./irc/buffers.ts";
-import { bufferKindFor, DEFAULT_CHANTYPES } from "./irc/names.ts";
+import { bufferKindFor } from "./irc/names.ts";
+import { DEFAULT_CHANTYPES } from "./irc/protocol/isupport.ts";
 import type { StoredLine } from "./log/storedLine.ts";
 import type { BufferState, NickEntry, ServerState } from "./types.ts";
 

@@ -6,7 +6,7 @@
  * reads newer state than the event.
  */
 
-import type { Casemapping } from "../names.ts";
+import type { Casemapping } from "./casemapping.ts";
 import type { SessionState } from "./session.ts";
 import type { Lane } from "./sendQueue.ts";
 import type { Batch, Line } from "./stream.ts";

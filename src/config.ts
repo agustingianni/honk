@@ -10,8 +10,6 @@ import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
   type AppDisplay,
-  AUTH_METHODS,
-  type AuthMethod,
   DCC_PASSIVE,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
@@ -20,6 +18,7 @@ import {
   type ImageSettings,
   type ServerConfig,
 } from "./types.ts";
+import { AUTH_METHODS, type AuthMethod } from "./irc/protocol/sasl.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { onConnectDelay } from "./irc/onConnectLine.ts";
 import { onionProblem, parseProxyUrl } from "./irc/protocol/socks5.ts";

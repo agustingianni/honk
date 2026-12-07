@@ -7,7 +7,7 @@
  * each line goes.
  */
 
-import { hostPort } from "../connectTarget.ts";
+import { hostPort } from "./protocol/socks5.ts";
 import { oneLine } from "../safeText.ts";
 import { command, lines } from "./messageLines.ts";
 import { isLoopbackHost } from "../net/addressScope.ts";

@@ -1,6 +1,6 @@
 import { MouseButton } from "@opentui/core";
 import { memo } from "react";
-import { type Casemapping, nameKey } from "../irc/names.ts";
+import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
 import { firstBot } from "../irc/userList.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";

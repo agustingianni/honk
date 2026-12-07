@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { nameKey } from "./irc/names.ts";
+import { nameKey } from "./irc/protocol/casemapping.ts";
 import { builtinThemes, DEFAULT_THEME_ID, type Theme } from "./themes/index.ts";
 import { colorDistance } from "./themes/scheme.ts";
 

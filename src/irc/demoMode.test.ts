@@ -2,7 +2,8 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { addBuffer, bufferKey, createBuffer, removeBuffer } from "./buffers.ts";
 import { Demo, type DemoHost, demoServers } from "./demoMode.ts";
 import { DEMO_NETWORKS, DEMO_NICK, DEMO_START } from "./demo.ts";
-import { bufferKindFor, DEFAULT_CHANTYPES, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
+import { DEFAULT_CHANTYPES } from "./protocol/isupport.ts";
 import type { MessageKind } from "../types.ts";
 
 /**

@@ -5,13 +5,7 @@
  */
 
 import { type LineTime, timeOf } from "../clock.ts";
-
-/**
- * The longest line LineSplitter keeps, "\r\n" included. A normal IRC line is at most
- * 8191 bytes of IRCv3 tags and a 512-byte message, but a server may allow longer
- * messages (ISUPPORT LINELEN), so the limit leaves plenty of room.
- */
-export const MAX_LINE_BYTES = 64 * 1024;
+import { MAX_LINE_BYTES } from "./protocol/framer.ts";
 
 /**
  * Cuts a byte stream into lines, without "\r\n". A UTF-8 character split across chunks
@@ -136,16 +130,6 @@ export function parseLine(raw: string): IrcLine {
   const params = words.slice(1);
   if (trailAt !== -1) params.push(rest.slice(trailAt + 2));
   return { tags, source, command: (words[0] ?? "").toUpperCase(), params };
-}
-
-/**
- * The IRCv3 timestamp parameter that CHATHISTORY and MARKREAD use, for a time in ms:
- *
- *   timestampParam(Date.parse("2026-11-26T22:00:00Z"))
- *   -> "timestamp=2026-11-26T22:00:00.000Z"
- */
-export function timestampParam(ms: number): string {
-  return `timestamp=${new Date(ms).toISOString()}`;
 }
 
 /**

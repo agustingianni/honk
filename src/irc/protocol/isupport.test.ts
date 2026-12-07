@@ -53,7 +53,7 @@ describe("Isupport", () => {
     expect(i.modesLimit).toBe(3);
   });
 
-  test("names fold with CASEMAPPING, as names.ts does", () => {
+  test("names fold with CASEMAPPING, as casemapping.ts does", () => {
     const i = new Isupport();
     expect(i.fold("Nick[A]^")).toBe("nick{a}~");
     i.apply(["me", "CASEMAPPING=ascii", "x"]);

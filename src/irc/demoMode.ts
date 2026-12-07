@@ -26,14 +26,14 @@ import { selfJoinText, topicText } from "./eventText.ts";
 import {
   bufferKindFor,
   casemappingOf,
-  DEFAULT_CASEMAPPING,
   ANY_CHANTYPES,
-  DEFAULT_CHANTYPES,
   isChannelName,
   mentionsNick,
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
+import { DEFAULT_CASEMAPPING } from "./protocol/casemapping.ts";
+import { DEFAULT_CHANTYPES } from "./protocol/isupport.ts";
 import { describeErrorReply, whoisLines } from "./replies.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
 

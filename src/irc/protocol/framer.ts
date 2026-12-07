@@ -9,7 +9,13 @@
  *   }
  */
 
-import { MAX_LINE_BYTES } from "../ircLine.ts";
+/**
+ * The longest line the Framer keeps, "\r\n" included, and LineSplitter in
+ * src/irc/ircLine.ts too. A normal IRC line is at most 8191 bytes of IRCv3 tags and a
+ * 512-byte message, but a server may allow longer messages (ISUPPORT LINELEN), so the
+ * limit leaves plenty of room.
+ */
+export const MAX_LINE_BYTES = 64 * 1024;
 
 type FramerEvent =
   | { readonly kind: "line"; readonly bytes: Uint8Array }

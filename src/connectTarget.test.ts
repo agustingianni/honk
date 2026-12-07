@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { hostPort, mergeChannels, parseConnectArgs, resolvePort } from "./connectTarget.ts";
+import { mergeChannels, parseConnectArgs, resolvePort } from "./connectTarget.ts";
+import { hostPort } from "./irc/protocol/socks5.ts";
 
 const parse = (line: string) => parseConnectArgs(line.split(" "));
 
