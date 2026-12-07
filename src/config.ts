@@ -378,7 +378,7 @@ function configRelativePath(configPath: string, file: string): string {
  */
 function requireTls(path: string, key: string, s: ServerConfig): void {
   if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
-    throw new ConfigError(`${path}: "${key}" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
+    throw new ConfigError(`${path}: "${key}" needs TLS, but ${s.host} is set to plain text ("tls": false or port 6667)`);
   }
 }
 
@@ -433,6 +433,86 @@ function readClientCert(path: string, s: ServerConfig): ServerConfig["clientCert
   return pair;
 }
 
+/**
+ * The "servers" list, with each entry an object. Null or left out is no servers. Throws a
+ * ConfigError for anything else, so a typo never starts honk with no server and no error:
+ *
+ *   readServerList("honk.json", [null])
+ *     -> throws: honk.json: server 1 must be an object, such as {"host": "irc.libera.chat"}, not null
+ */
+function readServerList(path: string, value: unknown): ServerConfig[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new ConfigError(`${path}: "servers" must be a list of servers, such as [{"host": "irc.libera.chat"}]`);
+  }
+  value.forEach((s: unknown, idx) => checkServerEntry(path, s, idx));
+  return value as ServerConfig[];
+}
+
+const SERVER_STRINGS = ["id", "name", "via", "host", "nick", "username", "realname", "password", "serverPassword"] as const;
+const SERVER_BOOLEANS = ["tls", "autoConnect", "allowPlaintextPassword"] as const;
+
+/**
+ * Throws a ConfigError when two server entries get the same id, given as `ids` in the
+ * order of the entries (see configEntryId). The IrcManager would merge them into one
+ * Server, and one account would be gone with no message (#659). honk does not rename one: an id that changes when you reorder the
+ * entries would move its Lines in the Log (docs/adr/0002).
+ *
+ *   checkUniqueIds("honk.json", ["Libera", "Libera"])
+ *     -> throws: honk.json: servers 1 and 2 both get the id "Libera": give each one its own "id", such as "id": "Libera-2"
+ */
+function checkUniqueIds(path: string, ids: readonly string[]): void {
+  const firstAt = new Map<string, number>();
+  for (const [idx, id] of ids.entries()) {
+    const first = firstAt.get(id);
+    if (first !== undefined) {
+      throw new ConfigError(
+        `${path}: servers ${first + 1} and ${idx + 1} both get the id ${JSON.stringify(id)}: give each one its own "id", such as "id": ${JSON.stringify(`${id}-2`)}`,
+      );
+    }
+    firstAt.set(id, idx);
+  }
+}
+
+/** Keys whose value never goes into an error message. */
+const SERVER_SECRETS: readonly string[] = ["password", "serverPassword"];
+
+/**
+ * Throws a ConfigError unless server entry `s`, at `idx` in the list, is an object with a
+ * "host", whose plain values have the types honk.schema.json gives them. Unlike the
+ * schema, null is the same as leaving a key out, as it was before these checks. The
+ * other keys have their own read functions in readConfig:
+ *
+ *   checkServerEntry("honk.json", {"host": "irc.libera.chat", "port": "6697"}, 0)
+ *     -> throws: honk.json: "port" of irc.libera.chat must be a whole number from 1 to 65535, not "6697"
+ */
+function checkServerEntry(path: string, s: unknown, idx: number): void {
+  if (typeof s !== "object" || s === null || Array.isArray(s)) {
+    throw new ConfigError(`${path}: server ${idx + 1} must be an object, such as {"host": "irc.libera.chat"}, not ${JSON.stringify(s)}`);
+  }
+  const entry = s as Record<string, unknown>;
+  const given = (key: string) => entry[key] !== undefined && entry[key] !== null;
+  const where = typeof entry.host === "string" ? entry.host : `server ${idx + 1}`;
+  const mustBe = (key: string, what: string) => {
+    const shown = SERVER_SECRETS.includes(key) ? "" : `, not ${JSON.stringify(entry[key])}`;
+    return new ConfigError(`${path}: "${key}" of ${where} must be ${what}${shown}`);
+  };
+  for (const key of SERVER_STRINGS) {
+    if (given(key) && typeof entry[key] !== "string") throw mustBe(key, "a string");
+  }
+  if (!given("host")) throw new ConfigError(`${path}: server ${idx + 1} needs a "host", such as "irc.libera.chat"`);
+  for (const key of SERVER_BOOLEANS) {
+    if (given(key) && typeof entry[key] !== "boolean") throw mustBe(key, "true or false");
+  }
+  const port = entry.port;
+  if (given("port") && !(typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535)) {
+    throw mustBe("port", "a whole number from 1 to 65535");
+  }
+  if (given("channels") && !isNameList(entry.channels)) throw mustBe("channels", 'a list of channels, such as ["#honk"]');
+  // Null too: readConfig passes "logExclude" on as it is.
+  if (entry.logExclude !== undefined && !isNameList(entry.logExclude)) throw mustBe("logExclude", 'a list of names, such as ["#secret"]');
+}
+
 function readConfigFile(path: string): AppConfig | null {
   if (!existsSync(path)) return null;
   const raw = readFileSync(path, "utf-8");
@@ -456,16 +536,13 @@ function readConfigFile(path: string): AppConfig | null {
  */
 export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig {
   const settings = readSettings(path, parsed as Record<string, unknown>);
-  const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
+  const servers = readServerList(path, parsed.servers);
   const logs = readLogSettings(path, parsed.logs);
   const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
   // The values of each server that need more than a type check, in their checked form.
   // `parsed` itself is never changed.
   const checked = servers.map((s) => {
-    if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
-      throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
-    }
     // Kept in the form Bun prints, so a message can show it as it is.
     const tlsFingerprint = s.tlsFingerprint === undefined ? undefined : parseFingerprint(s.tlsFingerprint);
     if (s.tlsFingerprint !== undefined) {
@@ -482,21 +559,23 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
       const argv: unknown = s[command];
       if (argv !== undefined) checkCommand(path, command, '["pass", "show", "libera"]', argv);
       if (s[key] !== undefined && s[command] !== undefined) {
-        throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
+        throw new ConfigError(`${path}: ${s.host} has both "${key}" and "${command}": keep one`);
       }
     }
     const via = s.proxy ?? settings.proxy;
     const parsedVia = typeof via === "string" ? parseProxyUrl(via) : undefined;
-    const onion = typeof parsedVia === "object" && typeof s.host === "string" ? onionProblem(parsedVia, s.host) : undefined;
+    const onion = typeof parsedVia === "object" ? onionProblem(parsedVia, s.host) : undefined;
     if (onion) throw new ConfigError(`${path}: ${onion}, such as ${JSON.stringify(String(via).replace(/^socks5:/i, "socks5h:"))}`);
     // Only tlsCert and tlsKey set it: a "clientCert" written in the file is dropped.
     const clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
     if (!clientCert && authMethod === "saslExternal") {
-      throw new ConfigError(`${path}: "authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for ${s.host ?? "this server"}`);
+      throw new ConfigError(`${path}: "authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for ${s.host}`);
     }
     return { tlsFingerprint, tlsServerName, authMethod, clientCert };
   });
+  const ids = servers.map((s, idx) => configEntryId(s) || `server-${idx + 1}`);
+  checkUniqueIds(path, ids);
   return {
     ...settings,
     logs,
@@ -507,7 +586,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     servers: servers.map((s, idx) => {
       const { tlsFingerprint, tlsServerName, authMethod, clientCert } = checked[idx]!;
       return {
-        id: configEntryId(s) || `server-${idx + 1}`,
+        id: ids[idx]!,
         name: s.name || s.id || s.host,
         via: s.via,
         host: s.host,
@@ -529,8 +608,8 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         logExclude: s.logExclude,
         highlights: readHighlights(path, s.highlights),
         ignore: readIgnore(path, s.ignore),
-        proxy: readProxy(path, s.proxy, s.host ?? "this server"),
-        images: readServerImages(path, s.images, s.host ?? "this server"),
+        proxy: readProxy(path, s.proxy, s.host),
+        images: readServerImages(path, s.images, s.host),
         onConnect: readOnConnect(path, s.onConnect),
         ...(tlsFingerprint !== undefined ? { tlsFingerprint } : {}),
         ...(tlsServerName !== undefined ? { tlsServerName } : {}),

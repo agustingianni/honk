@@ -27,7 +27,7 @@ function serverSchema(): Schema {
   return object(
     "One IRC server or bouncer.",
     {
-      id: text('A short name for the server, such as "libera". Its "name" when left out, else its host.'),
+      id: text('A short name for the server, such as "libera". Its "name" when left out, else its host. Each server needs its own id.'),
       name: text("The name the sidebar shows. The id when left out."),
       via: text('The bouncer this server goes through, such as "soju", shown next to its name.'),
       host: text('The server\'s host name or IP address, such as "irc.libera.chat".'),

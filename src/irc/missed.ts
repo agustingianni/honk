@@ -20,8 +20,7 @@ import { parseTimestampParam } from "./ircLine.ts";
 import { type Clock, systemClock } from "../clock.ts";
 import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
-import { isChannelName, sameNick } from "./names.ts";
-import type { Casemapping } from "./protocol/casemapping.ts";
+import { isChannelName } from "./names.ts";
 import { isReadableLine } from "./readMarker.ts";
 
 /** What honk knew when the connection was lost. */
@@ -83,7 +82,7 @@ export class MissedLines {
    * Set when a registered connection is lost, or at the start from the Log's Sync
    * marker (see MissedDms, which also widens it with the DMs it opens).
    */
-  window?: MissedWindow;
+  private window?: MissedWindow;
   /** Missed mentions found in History, waiting to be reported as one batch. */
   private mentions: MentionEvent[] = [];
   private timer: unknown = null;
@@ -93,9 +92,23 @@ export class MissedLines {
     private readonly clock: Clock = systemClock,
   ) {}
 
-  /** A registered connection was lost: honk last heard from the server at `since`. */
+  /**
+   * A registered connection was lost: honk last heard from the server at `since`. At the
+   * start, MissedDms opens the window from the Log's Sync marker the same way, with no
+   * Buffers.
+   */
   lost(since: number, nick: string, buffers: Iterable<string>): void {
     this.window = { since, nick, buffers: new Set(buffers) };
+  }
+
+  /** When the window began (the drop, or the Sync marker), and your nick then. Undefined with no window. */
+  began(): { since: number; nick: string } | undefined {
+    return this.window && { since: this.window.since, nick: this.window.nick };
+  }
+
+  /** Widens the window to these Buffers too: their History lines from after `since` are missed. */
+  add(buffers: Iterable<string>): void {
+    if (this.window) this.window = { ...this.window, buffers: new Set([...this.window.buffers, ...buffers]) };
   }
 
   /** True if `message`, going into `bufferName`, arrived while the connection was down. */
@@ -164,19 +177,23 @@ export function targetsOf(
  *
  * Channels are left out: honk loads their history when it rejoins them. So is your own
  * nick (`ownNicks`), which some servers list for notes to yourself. Nicks are compared
- * with the server's casemapping.
+ * by their key in the server's casemapping (`fold`).
  */
 export function dmTargets(
   lines: readonly TargetsLine[],
   ownNicks: readonly string[],
-  mapping: Casemapping,
+  fold: (name: string) => string,
   chantypes: string,
 ): string[] {
   const nicks: string[] = [];
+  // Your own nicks count as seen, so they are left out.
+  const seen = new Set(ownNicks.map(fold));
   for (const { name: target } of targetsOf(lines)) {
     if (isChannelName(target, chantypes)) continue;
-    if (ownNicks.some((n) => sameNick(n, target, mapping))) continue;
-    if (!nicks.some((n) => sameNick(n, target, mapping))) nicks.push(target);
+    const key = fold(target);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    nicks.push(target);
   }
   return nicks;
 }

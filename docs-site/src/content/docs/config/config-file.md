@@ -88,8 +88,10 @@ valid JSON.
 After you edit the servers in your config file, type `/reload` to use them
 without a restart. honk matches servers by `"id"`: a new entry connects, a
 removed one closes, and a server whose host, port, nick or login changed
-connects again. Give each entry an `"id"`: without one, honk names it by its
-place in the list, so moving entries changes them. Say you moved OverTheWire to your soju bouncer:
+connects again. Give each entry an `"id"`: without one, honk uses its
+`"name"`, else its `"host"`, so renaming the entry changes its id. Two
+entries can't share an id: two accounts on one network, both named
+`"Libera"`, need an `"id"` each, or honk refuses the config. Say you moved OverTheWire to your soju bouncer:
 
 ```json
 { "id": "otw", "name": "OverTheWire", "host": "bouncer.lan", "port": 6667, "tls": false,

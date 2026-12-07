@@ -56,11 +56,14 @@ afterEach(async () => {
   await irc.stop();
 });
 
-/** Joins #Mixed, a channel whose name the server keeps with a capital M. */
+/**
+ * Joins #Mixed, a channel whose name the server keeps with a capital M. Waits for the
+ * join's topic line too, so it can't land among the lines of a test's next command.
+ */
 async function inMixed(): Promise<void> {
   irc.setTopic("#Mixed", "mixed case", "alice");
   m.handleInput("/join #Mixed");
-  await until(() => inChannel("#Mixed") && Boolean(server().buffers["#Mixed"]));
+  await until(() => inChannel("#Mixed") && texts("#Mixed").includes("Topic: mixed case"));
 }
 
 test("/topic #mixed shows the topic of #Mixed and who set it", async () => {
@@ -143,9 +146,11 @@ test("a knock in the middle of a /banlist does not end it", async () => {
 test("an ask cut off by a lost connection is forgotten: the reply after the reconnect does not show", async () => {
   m.setActive("alpha", "#honk");
   m.handleInput("/mode #honk +b");
+  const before = texts("#honk").length;
   irc.drop();
   await until(() => server().status !== "connected");
-  await until(() => server().status === "connected" && inChannel("#honk"));
+  // honk's own rejoin line, so it can't land among the lines after the 368.
+  await until(() => server().status === "connected" && texts("#honk").slice(before).includes("You joined #honk"));
   const lines = await afterRaw("#honk", ":fake.server 368 $NICK #honk :End of channel ban list");
   expect(lines).toEqual([]);
 });
