@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { fakeClock } from "../fakeClock.ts";
+import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 import {
   dmTargets,
   isMissedLine,
   MISSED_MARGIN_MS,
   MISSED_TARGETS_PAGES,
+  MissedLines,
   type MissedWindow,
   nextTargetsFrom,
 } from "./missed.ts";
@@ -119,5 +122,36 @@ describe("nextTargetsFrom", () => {
   test("the page cap ends it", () => {
     expect(nextTargetsFrom(page(50), { from: SINCE, limit: 50, pages: MISSED_TARGETS_PAGES - 1 })).toBe(T);
     expect(nextTargetsFrom(page(50), { from: SINCE, limit: 50, pages: MISSED_TARGETS_PAGES })).toBeUndefined();
+  });
+});
+
+describe("MissedLines", () => {
+  const mention = (text: string): MentionEvent => ({ serverId: "alpha", bufferName: "#honk", bufferKind: "channel", kind: "message", from: "alice", text, seen: false });
+
+  test("waits 3 s after the last missed mention, so the History of every buffer goes in one report", () => {
+    const clock = fakeClock();
+    const reports: string[][] = [];
+    const missed = new MissedLines({ report: (events) => reports.push(events.map((e) => e.text)) }, clock);
+    missed.mention(mention("goose: one"));
+    clock.advance(2_999);
+    missed.mention(mention("goose: two"));
+    clock.advance(2_999);
+    expect(reports).toEqual([]);
+    clock.advance(1);
+    expect(reports).toEqual([["goose: one", "goose: two"]]);
+    // The next batch starts empty.
+    missed.mention(mention("goose: three"));
+    clock.advance(3_000);
+    expect(reports).toEqual([["goose: one", "goose: two"], ["goose: three"]]);
+  });
+
+  test("stop drops the batch that waits: a removed server reports nothing", () => {
+    const clock = fakeClock();
+    const reports: string[][] = [];
+    const missed = new MissedLines({ report: (events) => reports.push(events.map((e) => e.text)) }, clock);
+    missed.mention(mention("goose: one"));
+    missed.stop();
+    clock.advance(3_000);
+    expect(reports).toEqual([]);
   });
 });

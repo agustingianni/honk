@@ -10,9 +10,15 @@
  *
  * The nick matters because after a reconnect the server often gives you "goose_": the
  * dead connection still holds "goose". A line sent while you were away says "goose:".
+ *
+ * Each server has one MissedLines: the window, and the missed mentions it reports as one
+ * batch through its host. The rest of this file is the TARGETS paging that MissedDms uses
+ * to find the DMs you missed.
  */
 
 import { parseTimestampParam } from "./ircLine.ts";
+import { type Clock, systemClock } from "../clock.ts";
+import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 import { type Casemapping, isChannelName, sameNick } from "./names.ts";
 import { isReadableLine } from "./readMarker.ts";
@@ -47,6 +53,76 @@ export function isMissedLine(
     window.buffers.has(bufferName) &&
     message.timestamp >= window.since - MISSED_MARGIN_MS
   );
+}
+
+/**
+ * History for all channels arrives in separate batches after the rejoin. Wait this long
+ * after the last missed mention before reporting them, so they go out as one summary.
+ */
+const MISSED_REPORT_DELAY_MS = 3_000;
+
+/** What MissedLines needs from the server it belongs to. */
+export interface MissedHost {
+  /** Tells the listeners about the mentions you missed, as one batch. */
+  report(events: MentionEvent[]): void;
+}
+
+/**
+ * The lines one server's connection missed while it was down: the window, and the
+ * missed mentions found in the History after the reconnect. These are reported as one
+ * batch, MISSED_REPORT_DELAY_MS after the last one, since the History of each buffer
+ * comes in its own reply:
+ *
+ *   lost(since, "goose", ["#honk", "#rust"])
+ *   isMissed("#honk", line)     -> true for a History line from after `since`
+ *   mention(event) twice        -> one report(events) with both, 3 s later
+ */
+export class MissedLines {
+  /**
+   * Set when a registered connection is lost, or at the start from the Log's Sync
+   * marker (see MissedDms, which also widens it with the DMs it opens).
+   */
+  window?: MissedWindow;
+  /** Missed mentions found in History, waiting to be reported as one batch. */
+  private mentions: MentionEvent[] = [];
+  private timer: unknown = null;
+
+  constructor(
+    private readonly host: MissedHost,
+    private readonly clock: Clock = systemClock,
+  ) {}
+
+  /** A registered connection was lost: honk last heard from the server at `since`. */
+  lost(since: number, nick: string, buffers: Iterable<string>): void {
+    this.window = { since, nick, buffers: new Set(buffers) };
+  }
+
+  /** True if `message`, going into `bufferName`, arrived while the connection was down. */
+  isMissed(bufferName: string, message: ChatMessage): boolean {
+    return isMissedLine(this.window, bufferName, message);
+  }
+
+  /** Your nick when the connection was lost: a missed line that names it is for you. */
+  nick(): string | undefined {
+    return this.window?.nick;
+  }
+
+  /** A missed line that is a mention: it goes in the next batch. */
+  mention(event: MentionEvent): void {
+    this.mentions.push(event);
+    if (this.timer) this.clock.clearTimeout(this.timer);
+    this.timer = this.clock.setTimeout(() => {
+      this.timer = null;
+      const events = this.mentions;
+      this.mentions = [];
+      this.host.report(events);
+    }, MISSED_REPORT_DELAY_MS);
+  }
+
+  /** The server is gone: the batch waiting is never reported. */
+  stop(): void {
+    if (this.timer) this.clock.clearTimeout(this.timer);
+  }
 }
 
 /** The batch types a server uses for a CHATHISTORY TARGETS reply. */
