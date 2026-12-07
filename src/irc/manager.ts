@@ -2536,7 +2536,7 @@ export class IrcManager {
         const key = this.key(serverId, channel);
         const asked = ctrl.asked.answered("topic", key);
         if (asked && code === "332") ctrl.asked.expectNext("topic", key);
-        const joined = ctrl.joins.topicCame(channel);
+        const joined = ctrl.joins.endTopicWait(channel);
         const topic = code === "332" ? (args[1] ?? "") : "";
         if (this.membership.topicReply(serverId, channel, topic, { asked, joined })) return;
         // No buffer. A channel you closed: the topic that follows a JOIN sent just before.
@@ -2582,7 +2582,7 @@ export class IrcManager {
         // A server sends no 331 for a channel with no topic, so the JOIN's ask ends here.
         const channel = args[0] ?? "";
         const key = this.key(serverId, channel);
-        ctrl.joins.topicCame(channel);
+        ctrl.joins.endTopicWait(channel);
         // The NAMES of a JOIN only fills the user list. One you asked for (/names) also shows.
         const asked = ctrl.asked.answered("names", key);
         const reply = this.membership.endOfNames(conn.users, channel, asked);
@@ -2859,14 +2859,17 @@ export class IrcManager {
   private showNumericReply(serverId: string, name: string, subject: string[], text: string): void {
     // The bookkeeping runs even for an error that shows nothing.
     const joining = isErrorKind(name, "join") ? subject[0] : undefined;
-    const joins = this.getControl(serverId).joins;
-    const requested = joining ? joins.takeAsked(joining) : false;
-    // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
-    if (joining && joins.isCycling(joining)) {
-      this.conns.get(serverId)?.users.forget(joining);
-      this.onKicked(serverId, joining, joins.key(joining));
+    let requested = false;
+    if (joining) {
+      const joins = this.getControl(serverId).joins;
+      requested = joins.takeAsked(joining);
+      // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
+      if (joins.isCycling(joining)) {
+        this.conns.get(serverId)?.users.forget(joining);
+        this.onKicked(serverId, joining, joins.key(joining));
+      }
+      this.reopen.joinFailed(serverId, joining);
     }
-    if (joining) this.reopen.joinFailed(serverId, joining);
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
     if (isErrorKind(name, "message") && subject[0]) this.outbox.refused(serverId, subject[0]);

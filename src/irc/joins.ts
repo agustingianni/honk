@@ -79,7 +79,7 @@ export class Joins {
   /**
    * Your JOIN of `channel` came. "part" for a channel you closed that a Bouncer replays:
    * the manager leaves it now. "asked" for one you ran /join for, whose topic then
-   * shows (see topicCame). Else "joined".
+   * shows (see endTopicWait). Else "joined".
    */
   joined(channel: string, replayed: boolean): "part" | "asked" | "joined" {
     // A JOIN after a /join 0: the PARTs it sent came before.
@@ -99,11 +99,11 @@ export class Joins {
   }
 
   /**
-   * The topic of `channel` came (331, 332), or its NAMES ended (366): true if it is the
-   * topic of a /join, which shows. A server sends no 331 for a channel with no topic,
-   * so the 366 ends the wait.
+   * Ends the wait for the topic of a /join of `channel`: true if it was waiting, and the
+   * topic shows. Its topic came (331, 332), or its NAMES ended (366): a server sends no
+   * 331 for a channel with no topic, so the 366 ends the wait.
    */
-  topicCame(channel: string): boolean {
+  endTopicWait(channel: string): boolean {
     return this.topicOnJoin.delete(this.host.fold(channel));
   }
 
@@ -137,9 +137,8 @@ export class Joins {
 
   /** You /cycle `channel` with `key`: until its JOIN, a refused JOIN counts as a kick. */
   cycle(channel: string, key: string | undefined): void {
-    const channelKey = this.host.fold(channel);
-    this.cycling.add(channelKey);
-    if (key !== undefined) this.keys.set(channelKey, { name: channel, key });
+    this.cycling.add(this.host.fold(channel));
+    if (key !== undefined) this.useKey(channel, key);
   }
 
   /** True while the JOIN of your /cycle of `channel` has not come. */
@@ -149,10 +148,10 @@ export class Joins {
 
   /** You were kicked from `channel`: keep `key` for the /join back. Kept here, not in the Session: a new Session (a changed config) starts empty. */
   kicked(channel: string, key: string | undefined): void {
-    const channelKey = this.host.fold(channel);
-    this.cycling.delete(channelKey);
-    if (key !== undefined) this.keys.set(channelKey, { name: channel, key });
-    else this.keys.delete(channelKey);
+    const folded = this.host.fold(channel);
+    this.cycling.delete(folded);
+    if (key !== undefined) this.useKey(channel, key);
+    else this.keys.delete(folded);
   }
 
   /** Joins `channel` with `key` until honk is in it (#319). */
