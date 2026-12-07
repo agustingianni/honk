@@ -1,7 +1,8 @@
 /**
- * Bots (#378): a nick whose line carries the `bot` tag, or that 335 in /whois calls a
- * bot, gets a mark in the user list and on its Lines, until it quits. A NICK moves
- * the mark. With countBotUnread: false, a bot line adds nothing to the unread count.
+ * Bots (#378): a nick whose line carries the `bot` tag (a JOIN too, #671), or that
+ * 335 in /whois calls a bot, gets a mark in the user list and on its Lines, until it
+ * quits. A NICK moves the mark. With countBotUnread: false, a bot line adds nothing
+ * to the unread count.
  */
 import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
@@ -178,4 +179,32 @@ test("an old draft/multiline message with the bot tag is a bot line, but does no
   await until(() => Boolean(lineOf("old build\npassed")));
   expect(lineOf("old build\npassed")?.bot).toBe(true);
   expect(bots()).toEqual([]);
+});
+
+test("a JOIN with the bot tag marks the nick before it says anything (#671)", async () => {
+  await start();
+  irc.sendRaw("@bot :helpbot!h@host JOIN #honk");
+  await until(() => (honk().users ?? []).some((u) => u.nick === "helpbot"));
+  expect(bots()).toEqual(["helpbot"]);
+});
+
+test("a JOIN without the bot tag leaves the nick with the people", async () => {
+  await start();
+  irc.sendRaw(":helper!h@host JOIN #honk");
+  await until(() => (honk().users ?? []).some((u) => u.nick === "helper"));
+  expect(bots()).toEqual([]);
+});
+
+test("an old JOIN with the bot tag does not mark the nick", async () => {
+  await start();
+  irc.sendRaw("@bot;time=2020-01-01T00:00:00.000Z :helpbot!h@host JOIN #honk");
+  await until(() => (honk().users ?? []).some((u) => u.nick === "helpbot"));
+  expect(bots()).toEqual([]);
+});
+
+test("your own JOIN with the bot tag does not mark you", async () => {
+  await start();
+  irc.sendRaw("@bot :goose!g@host JOIN #other");
+  await until(() => Boolean(server().buffers["#other"]));
+  expect((server().buffers["#other"]!.users ?? []).filter((u) => u.bot)).toEqual([]);
 });

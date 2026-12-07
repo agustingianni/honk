@@ -53,9 +53,11 @@ honk when someone comes back, so it dims no one but you.
 
 ## Bots
 
-A nick is a bot when its message or notice carries the IRCv3 `bot` tag, when
-`/whois` says it is one, or when the WHO that honk sends after it joins a
-channel has the server's bot flag for it. honk then draws a gear before the nick on its
+A nick is a bot when its message, notice or join carries the IRCv3 `bot` tag,
+when `/whois` says it is one, or when the WHO that honk sends after it joins a
+channel has the server's bot flag for it. So a quiet bot that joins after you is
+marked as it joins, on servers that tag a bot's join, as UnrealIRCd, Ergo and
+Solanum (Libera) do. honk then draws a gear before the nick on its
 lines (`[b]` in ASCII mode):
 
 ```text

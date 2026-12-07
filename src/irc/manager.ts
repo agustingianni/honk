@@ -2104,7 +2104,7 @@ export class IrcManager {
     const fresh = !ev.replayed && isRecent(line, now);
     if (fresh && msg.command !== "JOIN") conn.users.seen(msg.source);
     // A PRIVMSG or NOTICE with the bot tag: its nick is a bot (#378). Not from an old
-    // line, whose nick may belong to someone else now.
+    // line, whose nick may belong to someone else now. A JOIN's tag counts in onView.
     const bot = msg.tags.has("bot");
     if (fresh && bot && v && (v.type === "privmsg" || v.type === "notice") && v.from) conn.users.markBot(v.from);
     switch (msg.command) {
@@ -2169,6 +2169,9 @@ export class IrcManager {
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
         if (fresh) conn.users.seen(msg.source);
+        // A bot's JOIN has the bot tag too (#671), so a quiet bot is marked. After the
+        // join: markBot keeps only a nick in one of your channels.
+        if (fresh && tags.bot && !this.same(serverId, v.nick, ev.ctx.nick)) conn.users.markBot(v.nick);
         return;
       case "part":
         this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
