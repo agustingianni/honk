@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
 import { fakeHttpProxy } from "./fakeHttpProxy.ts";
@@ -77,7 +77,12 @@ test("an abort after a write still delivers the line: the QUIT behind a backlog 
 test("a server that stops reading ends the link once 1 MB waits unsent, instead of holding more and more (#653)", async () => {
   // The server takes the connection and never reads, as one that floods PINGs and
   // never reads honk's PONGs.
-  const server = createServer((s) => s.pause());
+  const accepted: Socket[] = [];
+  const server = createServer((s) => {
+    s.on("error", () => {});
+    s.pause();
+    accepted.push(s);
+  });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   try {
     const link = await tcpTransport.open({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, tls: false }, new AbortController().signal);
@@ -93,6 +98,7 @@ test("a server that stops reading ends the link once 1 MB waits unsent, instead 
     })();
     expect(ended).toBe("the server stopped reading what honk sends");
   } finally {
+    for (const s of accepted) s.destroy();
     server.close();
   }
 });

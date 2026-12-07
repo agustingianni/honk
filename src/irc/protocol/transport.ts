@@ -70,7 +70,8 @@ const CLOSE_GRACE_MS = 1_000;
  * The most honk lets wait unsent on one link (#653). The send queue keeps a healthy link
  * far below it: the "user" and "background" lanes have at most 4 KB unconfirmed. So
  * more means the server stopped reading, while it may still send, such as PINGs whose
- * PONGs pile up here. Like an ircd's "Max SendQ exceeded", the link ends.
+ * PONGs pile up here. Like an ircd's "Max SendQ exceeded", the link ends. Bun counts a
+ * string's characters, not its bytes, so text in CJK can hold up to 3 MB.
  */
 const MAX_UNSENT = 1_000_000;
 
