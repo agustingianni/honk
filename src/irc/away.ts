@@ -9,14 +9,15 @@
  * Each server has its own Away, so nothing here takes a server id. Away gets what it
  * needs from the manager through AwayHost.
  */
-import type { ServerState } from "../types.ts";
 import type { NumericHandlers } from "./numericTable.ts";
 import type { Session } from "./protocol/index.ts";
 
 /** What Away needs from the manager, for its server. */
 export interface AwayHost {
-  /** The server's state. Its `away` is your away text, which the status bar shows. */
-  server(): ServerState;
+  /** Your away text, which the status bar shows: undefined when you are not away, "" for away with no text. */
+  awayText(): string | undefined;
+  /** Sets your away text, after the server took your AWAY, or clears it. */
+  setAwayText(text: string | undefined): void;
   /** The key of a nick or a Buffer name, in the server's casemapping (see nameKey). */
   fold(name: string): string;
   /** Where a reply about `nick` goes: their DM if it is open, else where you are (see replyWhere). */
@@ -88,15 +89,15 @@ export class Away {
    * draft/pre-away the text already went before CAP END (#381), so nothing is sent.
    */
   restore(session: Session): void {
-    const server = this.host.server();
-    if (server.away === undefined) return;
-    if (!server.away) {
-      server.away = undefined;
+    const text = this.host.awayText();
+    if (text === undefined) return;
+    if (!text) {
+      this.host.setAwayText(undefined);
       return;
     }
     if (session.awaySentEarly) return;
-    this.asked = server.away;
-    session.send("AWAY", [server.away]);
+    this.asked = text;
+    session.send("AWAY", [text]);
   }
 
   /** The connection is gone: the answer to an /away will not come. */
@@ -114,17 +115,17 @@ export class Away {
 
   /**
    * 305 or 306: the server took your AWAY. One short line says so, with the text you
-   * gave, and the status bar shows it (server.away):
+   * gave, and the status bar shows it (awayText):
    *
    *   /away lunch -> "You are away: lunch."
    *   /away       -> "You are back."
    */
   private ownAway(away: boolean): void {
-    const server = this.host.server();
     const asked = this.asked;
     this.asked = undefined;
-    server.away = away ? asked || server.away || "" : undefined;
-    const text = !away ? "You are back." : server.away ? `You are away: ${server.away}.` : "You are away.";
-    this.host.show(this.host.replyTarget(), text);
+    const awayText = away ? asked || this.host.awayText() || "" : undefined;
+    this.host.setAwayText(awayText);
+    const line = !away ? "You are back." : awayText ? `You are away: ${awayText}.` : "You are away.";
+    this.host.show(this.host.replyTarget(), line);
   }
 }
