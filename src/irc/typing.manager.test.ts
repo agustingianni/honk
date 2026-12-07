@@ -123,6 +123,14 @@ test("your own typing from another client, and the typing of someone you ignore,
   expect(typingIn("#honk")).toEqual(["carol"]);
 });
 
+test("a TAGMSG with no sender shows no typing", async () => {
+  await start();
+  irc.sendRaw("@+typing=active TAGMSG #honk");
+  irc.sendRaw("@+typing=active :alice!a@h TAGMSG #honk");
+  await until(() => typingIn("#honk").length > 0);
+  expect(typingIn("#honk")).toEqual(["alice"]);
+});
+
 test("a part, a quit or a nick change ends the typing", async () => {
   await start();
   irc.join("bob", "#honk");
