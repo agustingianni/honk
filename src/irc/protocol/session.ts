@@ -34,7 +34,7 @@ import { multilineLimits, type MultilineLimits } from "./multiline.ts";
 import { redact } from "./redact.ts";
 import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, READ_MARKER_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
-import { external, plain, scram, type AuthMethod, type Mechanism } from "./sasl.ts";
+import { deriveKey, external, plain, scram, type AuthMethod, type KeyRequest, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
 import {
   byteLength,
@@ -1216,7 +1216,8 @@ export class Session implements Disposable {
           // Only with a trace: redact() runs five regexes for each line.
           if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, reg.mechanism), encoding });
           const msg = parseMessage(text);
-          if (msg) this.onLine(a, msg, encoding);
+          const derive = msg && this.onLine(a, msg, encoding);
+          if (derive) await this.afterDerive(a, derive);
           if (signal.aborted) break;
           if (burst.due()) {
             await burst.pause();
@@ -1280,13 +1281,17 @@ export class Session implements Disposable {
    * of the attempt if the line ends it. So the manager sees ISUPPORT already applied
    * for a 005, and still gets a 465 or ERROR line before the state turns "stopped".
    */
-  private onLine(a: Attempt, m: Message, encoding: Encoding): void {
+  private onLine(a: Attempt, m: Message, encoding: Encoding): KeyRequest | undefined {
     let end: Ending | undefined;
+    let derive: KeyRequest | undefined;
     this.nickBefore = this.me.nick;
     const welcomed = a.reg.done; // the first 001 belongs to registration
     if (!a.reg.done) {
-      for (const out of a.reg.handle(m)) end ??= this.onReg(a, out);
-      if (!end) this.watchSasl(a, m);
+      for (const out of a.reg.handle(m)) {
+        if (out.kind === "derive") derive = out.request;
+        else end ??= this.onReg(a, out);
+      }
+      if (!end) this.watchSasl(a, m, derive !== undefined);
     } else if (m.command === "PING") {
       a.queue.push(pong(m), "immediate");
     }
@@ -1299,22 +1304,32 @@ export class Session implements Disposable {
         : { why: `server said: ${text}` };
     }
     if (!ours) this.stream.receive(m, encoding);
-    if (end) this.end(a.ac, end);
-    else this.checkReady(a);
+    if (end) {
+      this.end(a.ac, end);
+      return undefined;
+    }
+    this.checkReady(a);
+    return derive;
   }
 
   /**
    * The SASL timeout: no answer for `timeouts.sasl` while SASL is going on ends the
    * attempt with a reason, and the backoff retries. Each AUTHENTICATE from the server
-   * starts the wait over.
+   * starts the wait over. While honk makes its answer (`answering`, see afterDerive) the
+   * timer is off: that time is honk's, not the server's.
    */
-  private watchSasl(a: Attempt, m: Message): void {
-    if (!a.reg.saslWaiting) {
+  private watchSasl(a: Attempt, m: Message, answering = false): void {
+    if (!a.reg.saslWaiting || answering) {
       a.saslTimer?.abort();
       a.saslTimer = undefined;
       return;
     }
     if (a.saslTimer && m.command !== "AUTHENTICATE") return;
+    this.startSaslTimer(a);
+  }
+
+  /** Starts the SASL wait over: the server has `timeouts.sasl` to answer. */
+  private startSaslTimer(a: Attempt): void {
     a.saslTimer?.abort();
     const timer = new AbortController();
     a.saslTimer = timer;
@@ -1354,7 +1369,26 @@ export class Session implements Disposable {
         return { why: out.why };
       case "fatal":
         return { why: out.reason.code, fatal: out.reason };
+      case "derive":
+        // onLine takes it: only an answer to a server line needs a key.
+        throw new Error("a Registration derive outside a server line");
     }
+  }
+
+  /**
+   * A Registration "derive": SCRAM's PBKDF2, in the thread pool (#660). Only this
+   * connection's read loop waits; the next lines stay in the socket. An attempt that
+   * ended meanwhile drops the key. The SASL timer starts once the answer is out (see
+   * watchSasl).
+   */
+  private async afterDerive(a: Attempt, request: KeyRequest): Promise<void> {
+    const key = await deriveKey(request);
+    if (a.ac.signal.aborted) return;
+    let end: Ending | undefined;
+    for (const out of a.reg.keyReady(key)) end ??= this.onReg(a, out);
+    if (end) return this.end(a.ac, end);
+    if (a.reg.saslWaiting) this.startSaslTimer(a);
+    this.checkReady(a);
   }
 
   /**

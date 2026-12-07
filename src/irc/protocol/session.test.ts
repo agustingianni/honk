@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash, createHmac, pbkdf2Sync } from "node:crypto";
+import { until } from "../../../dev/fakeircd/testing.ts";
 import { fakeClock } from "../../fakeClock.ts";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import type { ProtocolEvent } from "./events.ts";
@@ -978,9 +979,12 @@ describe("Session: subscribe()", () => {
  * The server side of SCRAM for `password`, with SHA-256 or SHA-512 (`hash`): the answers
  * to the client's first and final messages. `proof` false sends a wrong server signature.
  */
-function scramServer(password: string, proof = true, hash: "sha256" | "sha512" = "sha256") {
+function scramServer(
+  password: string,
+  { proof = true, hash = "sha256", rounds = 4096 }: { proof?: boolean; hash?: "sha256" | "sha512"; rounds?: number } = {},
+) {
   const salt = Buffer.from("salty salt");
-  const salted = pbkdf2Sync(password, salt, 4096, hash === "sha512" ? 64 : 32, hash);
+  const salted = pbkdf2Sync(password, salt, rounds, hash === "sha512" ? 64 : 32, hash);
   const hmac = (k: Buffer, t: string) => createHmac(hash, k).update(t).digest();
   const b64 = (t: string) => Buffer.from(t).toString("base64");
   const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
@@ -988,7 +992,7 @@ function scramServer(password: string, proof = true, hash: "sha256" | "sha512" =
   return {
     first(clientLine: string): string {
       const bare = unb64(clientLine).slice("n,,".length);
-      const serverFirst = `r=${bare.split(",r=")[1]}server,s=${salt.toString("base64")},i=4096`;
+      const serverFirst = `r=${bare.split(",r=")[1]}server,s=${salt.toString("base64")},i=${rounds}`;
       auth = `${bare},${serverFirst}`;
       return `AUTHENTICATE ${b64(serverFirst)}`;
     },
@@ -1006,25 +1010,64 @@ function scramServer(password: string, proof = true, hash: "sha256" | "sha512" =
 }
 
 describe("Session: SCRAM (#376)", () => {
-  /** Runs the exchange up to the server's proof. */
-  async function exchange(
-    o: Partial<SessionOptions>,
-    { proof = true, list = "PLAIN,SCRAM-SHA-256", hash = "sha256" }: { proof?: boolean; list?: string; hash?: "sha256" | "sha512" } = {},
-  ) {
+  type ExchangeOptions = { proof?: boolean; list?: string; hash?: "sha256" | "sha512"; rounds?: number };
+
+  /** Runs the exchange up to the server's first message, which it returns unsent. */
+  async function toServerFirst(o: Partial<SessionOptions>, { list = "PLAIN,SCRAM-SHA-256", ...srv }: ExchangeOptions = {}) {
     const t = setup({ username: "user", password: "pencil", ...o });
-    const server = scramServer("pencil", proof, hash);
+    const server = scramServer("pencil", srv);
     await t.start();
     t.srv.send(`:s CAP * LS :sasl=${list}`);
     t.srv.send(":s CAP * ACK :sasl");
     await flush();
     t.srv.send("AUTHENTICATE +");
     await flush();
-    t.srv.send(server.first(t.srv.written.at(-1)!));
-    await flush();
+    return { t, server, first: server.first(t.srv.written.at(-1)!) };
+  }
+
+  /** Runs the exchange up to the server's proof. */
+  async function exchange(o: Partial<SessionOptions>, opts: ExchangeOptions = {}) {
+    const { t, server, first } = await toServerFirst(o, opts);
+    t.srv.send(first);
+    await proofSent(t.srv);
     t.srv.send(server.final(t.srv.written.at(-1)!));
     await flush();
     return t;
   }
+
+  /** The client proof needs PBKDF2 in the thread pool (#660): more than a flush. */
+  const proofSent = (srv: FakeServer) => until(() => isProof(srv.written.at(-1)));
+  const isProof = (line = "") => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString().startsWith("c=biws,");
+
+  test("lines after the server's first message wait for the proof: the PONG comes after it", async () => {
+    const { t, first } = await toServerFirst({});
+    t.srv.send(`${first}\r\nPING :x`);
+    await until(() => t.srv.written.at(-1) === "PONG x");
+    expect(isProof(t.srv.written.at(-2))).toBe(true);
+  });
+
+  test("the SASL wait starts after the proof: the time to make the key does not count", async () => {
+    // About 10 ms in the thread pool: the clock moves while the key is made.
+    const { t, first } = await toServerFirst({}, { rounds: 50_000 });
+    t.srv.send(first);
+    await flush();
+    expect(isProof(t.srv.written.at(-1))).toBe(false);
+    t.clock.advance(19_000);
+    await proofSent(t.srv);
+    await t.advance(2_000);
+    expect(t.s.state.kind).toBe("registering");
+  });
+
+  test("an attempt that ends while the key is made sends no proof", async () => {
+    // About 10 ms in the thread pool, so the stop comes first.
+    const { t, first } = await toServerFirst({}, { rounds: 50_000 });
+    t.srv.send(first);
+    await flush();
+    expect(isProof(t.srv.written.at(-1))).toBe(false);
+    t.s.stop();
+    await Bun.sleep(100);
+    expect(t.srv.written.some((l) => isProof(l))).toBe(false);
+  });
 
   test("a password and SCRAM offered: a full exchange, 903, registered", async () => {
     const trace: Trace[] = [];

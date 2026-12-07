@@ -1,18 +1,23 @@
 import { describe, expect, test } from "bun:test";
+import { pbkdf2Sync } from "node:crypto";
 import { parseMessage } from "./message.ts";
 import { Registration, stsOut, type Fatal, type RegConfig, type RegOut } from "./registration.ts";
 import { external, plain, scram } from "./sasl.ts";
 
 const WANT = ["server-time", "batch", "message-tags", "labeled-response", "draft/chathistory"];
 
-/** Plays a server conversation. Returns what the client sent, and the other outputs. */
+/**
+ * Plays a server conversation. Returns what the client sent, and the other outputs. A
+ * "derive" gets its key at once, as the session gives it after the thread pool made it.
+ */
 function talk(cfg: Partial<RegConfig>, server: string[]) {
   const r = new Registration({ nick: "goose", username: "goose", realname: "Goose", tls: true, wanted: WANT, ...cfg });
   const sent: string[] = [];
   const events: RegOut[] = [];
-  const take = (outs: RegOut[]) => {
+  const take = (outs: RegOut[]): void => {
     for (const o of outs) {
       if (o.kind === "send") sent.push(o.line);
+      else if (o.kind === "derive") take(r.keyReady(pbkdf2Sync(o.request.password, o.request.salt, o.request.rounds, o.request.bytes, o.request.hash)));
       else events.push(o);
     }
   };
@@ -225,6 +230,17 @@ describe("Registration", () => {
         "CAP END",
       ]);
       expect(r.mechanism?.name).toBe("SCRAM-SHA-256");
+    });
+
+    test("the server's first message gives a derive; the proof comes from keyReady (#660)", () => {
+      const r = new Registration({ nick: "goose", username: "goose", realname: "Goose", tls: true, wanted: WANT, ...both() });
+      r.start();
+      const outs = toFinal().flatMap((l) => r.handle(parseMessage(l)!));
+      const derive = outs.at(-1);
+      expect(derive).toMatchObject({ kind: "derive", request: { rounds: 4096, hash: "sha256", bytes: 32 } });
+      if (derive?.kind !== "derive") return;
+      const { password, salt, rounds, bytes, hash } = derive.request;
+      expect(r.keyReady(pbkdf2Sync(password, salt, rounds, bytes, hash))).toEqual([{ kind: "send", line: `AUTHENTICATE ${b64(FINAL)}` }]);
     });
 
     test("not in the list, or no list: PLAIN as before", () => {

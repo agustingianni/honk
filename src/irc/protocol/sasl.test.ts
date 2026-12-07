@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { SaslAbort, scram, type Mechanism } from "./sasl.ts";
+import { pbkdf2Sync } from "node:crypto";
+import { deriveKey, needsKey, SaslAbort, scram, type KeyRequest, type Mechanism } from "./sasl.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
-/** The client's answer to `challenge`, as text; undefined for no answer. */
+const keyOf = (r: KeyRequest) => pbkdf2Sync(r.password, r.salt, r.rounds, r.bytes, r.hash);
+/** The client's answer to `challenge`, as text; undefined for no answer. A KeyRequest is made here. */
 const say = (m: Mechanism, challenge: string) => {
-  const reply = m.respond(enc.encode(challenge));
+  const r = m.respond(enc.encode(challenge));
+  const reply = needsKey(r) ? m.withKey!(keyOf(r.needKey)) : r;
   return reply && dec.decode(reply);
 };
 
@@ -56,6 +59,29 @@ describe("SCRAM-SHA-256", () => {
     const m = atProof();
     expect(() => say(m, "v=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")).toThrow(/SCRAM proof is wrong/);
     expect(m.done?.()).toBe(false);
+  });
+
+  test("the server's first message asks for the key: password, salt, rounds and hash", () => {
+    const r = atFirst().respond(enc.encode(SERVER_FIRST));
+    expect(needsKey(r) && r.needKey).toEqual({
+      password: "pencil",
+      salt: Buffer.from("W22ZaJ0SNY7soEsUEjb6gQ==", "base64"),
+      rounds: 4096,
+      hash: "sha256",
+      bytes: 32,
+    });
+  });
+
+  // A million rounds take about 0.3 s. Made on the main thread, they froze every
+  // connection and the UI (#660). A timer must run before the key is ready: 100,000
+  // rounds (about 30 ms) are plenty to see that.
+  test("deriveKey makes the key off the main thread (#660)", async () => {
+    const request: KeyRequest = { password: "pencil", salt: Buffer.from("salt"), rounds: 100_000, hash: "sha512", bytes: 64 };
+    let ready = false;
+    const key = deriveKey(request).then((k) => ((ready = true), k));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ready).toBe(false);
+    expect(await key).toEqual(keyOf(request));
   });
 
   test("an e= from the server is a refusal: no answer, the server's 904 comes next", () => {

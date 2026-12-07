@@ -21,7 +21,7 @@
 import { DEFAULT_CASEMAPPING, nameKey } from "./casemapping.ts";
 import { formatMessage, type Message } from "./message.ts";
 import { Caps, parseCapList, parseKv, wholeNumber } from "./isupport.ts";
-import { authenticateLines, SaslAbort, type Mechanism } from "./sasl.ts";
+import { authenticateLines, needsKey, SaslAbort, type KeyRequest, type Mechanism, type Reply } from "./sasl.ts";
 import type { CertError } from "./certErrors.ts";
 
 export interface RegConfig {
@@ -134,6 +134,11 @@ export type RegOut =
     }
   /** End this attempt and try again after the backoff. */
   | { readonly kind: "retry"; readonly why: string }
+  /**
+   * Make this key (deriveKey, in the thread pool) and pass it to keyReady (#660). Give
+   * Registration no line until then.
+   */
+  | { readonly kind: "derive"; readonly request: KeyRequest }
   | { readonly kind: "fatal"; readonly reason: Fatal };
 
 /**
@@ -549,15 +554,33 @@ export class Registration {
     const challenge = new Uint8Array(Buffer.from(this.saslIn, "base64"));
     this.saslIn = "";
     try {
-      // No reply: a SCRAM e= refusal. Atheme sends its 904 right after it, and the 904
-      // picks PLAIN or sasl-failed. Without a 904, the session's SASL timer ends the attempt.
       const reply = this.mech.respond(challenge);
-      return reply ? authenticateLines(reply).map(send) : [];
+      return needsKey(reply) ? [{ kind: "derive", request: reply.needKey }] : this.answer(reply);
     } catch (e) {
-      if (!(e instanceof SaslAbort)) throw e;
-      this.phase = "aborted";
-      return [send("AUTHENTICATE *"), fatal({ code: "sasl-aborted", text: e.message })];
+      return this.saslAbort(e);
     }
+  }
+
+  /** The key of the last "derive": the mechanism's answer. */
+  keyReady(salted: Buffer): RegOut[] {
+    if (this.phase !== "sasl" || !this.mech?.withKey) return [];
+    return this.answer(this.mech.withKey(salted));
+  }
+
+  /**
+   * The AUTHENTICATE lines for a Reply. No reply: a SCRAM e= refusal. Atheme sends its
+   * 904 right after it, and the 904 picks PLAIN or sasl-failed. Without a 904, the
+   * session's SASL timer ends the attempt.
+   */
+  private answer(reply: Reply): RegOut[] {
+    return reply ? authenticateLines(reply).map(send) : [];
+  }
+
+  /** A SaslAbort from the mechanism: "AUTHENTICATE *" and a fatal. Other errors are bugs. */
+  private saslAbort(e: unknown): RegOut[] {
+    if (!(e instanceof SaslAbort)) throw e;
+    this.phase = "aborted";
+    return [send("AUTHENTICATE *"), fatal({ code: "sasl-aborted", text: e.message })];
   }
 
   /**
