@@ -8,7 +8,7 @@ import { isReloadCommand, isSettingsCommand, listCommand, previewCommand, search
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
-import { releaseNotesUrl, whatsNewLine } from "./updateCheck.ts";
+import { releaseNotesUrl, whatsNewLine } from "./version.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";

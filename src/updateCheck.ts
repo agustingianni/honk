@@ -12,10 +12,9 @@ import {
   hintSentence,
   latestRelease,
   readReceipt,
-  REPO,
   upgradeHint,
 } from "./upgrade.ts";
-import { compareVersions, VERSION } from "./version.ts";
+import { compareVersions, VERSION, whatsNewLine } from "./version.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -93,11 +92,6 @@ function writeCache(path: string, cache: UpdateCache): void {
   }
 }
 
-/** The GitHub page with the release notes of `tag`. */
-export function releaseNotesUrl(tag: string): string {
-  return `https://github.com/${REPO}/releases/tag/${encodeURIComponent(tag)}`;
-}
-
 /**
  * The lines for *status: what to do, and where to read what changed. The link
  * has its own line, so it does not wrap in the middle of the sentence.
@@ -112,11 +106,6 @@ export function noticeLines(
     `honk ${latest} is available (you have ${current}). ${howToUpgrade(upgradeable, hint)}`,
     whatsNewLine(latest),
   ];
-}
-
-/** "What's new in v0.3.0: <link to its release notes>". */
-export function whatsNewLine(tag: string): string {
-  return `What's new in ${tag}: ${releaseNotesUrl(tag)}`;
 }
 
 function howToUpgrade(upgradeable: boolean, hint: string | undefined): string {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { imageProtocolFor } from "./protocol.ts";
+import { imageProtocolFor } from "./imageProtocol.ts";
 
 const tmux = (termtype: string, passthrough: string) => () => ({ termtype, passthrough });
 const never = () => {

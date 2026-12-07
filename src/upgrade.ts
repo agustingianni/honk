@@ -23,9 +23,8 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { say, sayError } from "./safeText.ts";
-import { compareVersions, TARGET, VERSION, WEBSITE } from "./version.ts";
+import { compareVersions, REPO, TARGET, VERSION, WEBSITE } from "./version.ts";
 
-export const REPO = "agustingianni/honk";
 const INSTALL_COMMAND = `curl -fsSL ${WEBSITE}install.sh | sh`;
 /** A download that sends no data for this long fails. */
 const IDLE_TIMEOUT_MS = 30_000;

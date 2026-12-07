@@ -15,7 +15,7 @@ import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { startBell } from "./bell.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
-import { imageProtocolFor } from "./images/protocol.ts";
+import { imageProtocolFor } from "./ui/imageProtocol.ts";
 import { startProgramStatus } from "./programStatus.ts";
 import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";

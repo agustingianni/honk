@@ -18,6 +18,19 @@ export const TARGET: string | undefined =
 /** The honk website. The install script is at WEBSITE + "install.sh". */
 export const WEBSITE = "https://agustingianni.github.io/honk/";
 
+/** honk's GitHub repository, as "owner/name". */
+export const REPO = "agustingianni/honk";
+
+/** The GitHub page with the release notes of `tag`. */
+export function releaseNotesUrl(tag: string): string {
+  return `https://github.com/${REPO}/releases/tag/${encodeURIComponent(tag)}`;
+}
+
+/** "What's new in v0.3.0: <link to its release notes>". */
+export function whatsNewLine(tag: string): string {
+  return `What's new in ${tag}: ${releaseNotesUrl(tag)}`;
+}
+
 /** The line `honk --version` prints, such as "honk v0.2.0 (darwin-arm64)". */
 export function versionLine(): string {
   return TARGET ? `honk ${VERSION} (${TARGET})` : `honk ${VERSION}`;

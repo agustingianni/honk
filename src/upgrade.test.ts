@@ -18,11 +18,11 @@ import {
   checkLength,
   checksumFor,
   defaultReceiptPath,
-  REPO,
   upgrade,
   upgradeHint,
   type UpgradeOptions,
 } from "./upgrade.ts";
+import { REPO } from "./version.ts";
 import { tempDir } from "./testTempDir.ts";
 
 // A fake github.com with one release. Tests change `release` to shape it.
