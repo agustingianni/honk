@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
 import { fakeHttpProxy } from "./fakeHttpProxy.ts";
@@ -71,6 +71,31 @@ test("an abort after a write still delivers the line: the QUIT behind a backlog 
     expect(got.endsWith("QUIT :bye\r\n")).toBe(true);
   } finally {
     server.stop(true);
+  }
+});
+
+test("a server that stops reading ends the link once 1 MB waits unsent, instead of holding more and more (#653)", async () => {
+  // The server takes the connection and never reads, as one that floods PINGs and
+  // never reads honk's PONGs.
+  let peer: Socket | undefined;
+  const server = createServer({ pauseOnConnect: true }, (s) => {
+    peer = s;
+    s.on("error", () => {});
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const link = await tcpTransport.open({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, tls: false }, new AbortController().signal);
+    // 10 MB of PONGs: more than the kernel's buffers and the limit together.
+    const pong = "PONG :" + "x".repeat(500);
+    for (let i = 0; i < 20_000; i++) link.write(pong);
+    // A bounded wait, so a link that never ends fails the test and still runs `finally`.
+    const ended = (async () => {
+      for await (const _ of link.chunks());
+    })();
+    await expect(Promise.race([ended, Bun.sleep(3000)])).rejects.toThrow("the server stopped reading what honk sends");
+  } finally {
+    peer?.destroy();
+    server.close();
   }
 });
 
