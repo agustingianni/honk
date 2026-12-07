@@ -1319,6 +1319,11 @@ export class Session implements Disposable {
       return;
     }
     if (a.saslTimer && m.command !== "AUTHENTICATE") return;
+    this.startSaslTimer(a);
+  }
+
+  /** Starts the SASL wait over: the server has `timeouts.sasl` to answer. */
+  private startSaslTimer(a: Attempt): void {
     a.saslTimer?.abort();
     const timer = new AbortController();
     a.saslTimer = timer;
@@ -1367,7 +1372,9 @@ export class Session implements Disposable {
   /**
    * The outputs of a Registration "wait" (SCRAM's PBKDF2 in the thread pool, #660), once
    * they come. Only this connection's read loop waits; the next lines stay in the socket.
-   * An attempt that ended meanwhile drops them.
+   * An attempt that ended meanwhile drops them. The SASL wait starts over once the answer
+   * is out: the time to make the key, long when many logins make one at once, is not the
+   * server's.
    */
   private async regWait(a: Attempt): Promise<void> {
     const outs = await a.regWait!;
@@ -1375,8 +1382,9 @@ export class Session implements Disposable {
     if (a.ac.signal.aborted) return;
     let end: Ending | undefined;
     for (const out of outs) end ??= this.onReg(a, out);
-    if (end) this.end(a.ac, end);
-    else if (a.regWait) await this.regWait(a);
+    if (end) return this.end(a.ac, end);
+    if (a.reg.saslWaiting) this.startSaslTimer(a);
+    if (a.regWait) await this.regWait(a);
   }
 
   /**

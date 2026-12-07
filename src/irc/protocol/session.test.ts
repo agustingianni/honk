@@ -979,9 +979,9 @@ describe("Session: subscribe()", () => {
  * The server side of SCRAM for `password`, with SHA-256 or SHA-512 (`hash`): the answers
  * to the client's first and final messages. `proof` false sends a wrong server signature.
  */
-function scramServer(password: string, proof = true, hash: "sha256" | "sha512" = "sha256") {
+function scramServer(password: string, proof = true, hash: "sha256" | "sha512" = "sha256", rounds = 4096) {
   const salt = Buffer.from("salty salt");
-  const salted = pbkdf2Sync(password, salt, 4096, hash === "sha512" ? 64 : 32, hash);
+  const salted = pbkdf2Sync(password, salt, rounds, hash === "sha512" ? 64 : 32, hash);
   const hmac = (k: Buffer, t: string) => createHmac(hash, k).update(t).digest();
   const b64 = (t: string) => Buffer.from(t).toString("base64");
   const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
@@ -989,7 +989,7 @@ function scramServer(password: string, proof = true, hash: "sha256" | "sha512" =
   return {
     first(clientLine: string): string {
       const bare = unb64(clientLine).slice("n,,".length);
-      const serverFirst = `r=${bare.split(",r=")[1]}server,s=${salt.toString("base64")},i=4096`;
+      const serverFirst = `r=${bare.split(",r=")[1]}server,s=${salt.toString("base64")},i=${rounds}`;
       auth = `${bare},${serverFirst}`;
       return `AUTHENTICATE ${b64(serverFirst)}`;
     },
@@ -1043,6 +1043,25 @@ describe("Session: SCRAM (#376)", () => {
     t.srv.send(`${server.first(t.srv.written.at(-1)!)}\r\nPING :x`);
     await until(() => t.srv.written.at(-1) === "PONG x");
     expect(isProof(t.srv.written.at(-2))).toBe(true);
+  });
+
+  test("the SASL wait starts after the proof: the time to make the key does not count", async () => {
+    const t = setup({ username: "user", password: "pencil" });
+    // About 50 ms in the thread pool: the clock moves while the key is made.
+    const server = scramServer("pencil", true, "sha256", 200_000);
+    await t.start();
+    t.srv.send(":s CAP * LS :sasl=SCRAM-SHA-256");
+    t.srv.send(":s CAP * ACK :sasl");
+    await flush();
+    t.srv.send("AUTHENTICATE +");
+    await flush();
+    t.srv.send(server.first(t.srv.written.at(-1)!));
+    await flush();
+    expect(isProof(t.srv.written.at(-1))).toBe(false);
+    t.clock.advance(19_000);
+    await proofSent(t.srv);
+    await t.advance(2_000);
+    expect(t.s.state.kind).toBe("registering");
   });
 
   test("an attempt that ends while the key is made sends no proof", async () => {
