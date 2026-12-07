@@ -78,13 +78,11 @@ const ALLOWED: Record<Layer, Layer[]> = {
 // Breaks that exist today, sorted. Each fix removes its line here; the test
 // fails when a line is fixed but still listed, so this list only shrinks.
 const KNOWN: string[] = [
-  "src/config.ts (core) imports src/keyConfig.ts (tui)",
   "src/irc/commands.ts (core) imports src/keys.ts (tui)",
   "src/irc/slashCommands.ts (core) imports src/keys.ts (tui)",
   "src/settings.ts (core) imports src/notifyProtocol.ts (tui)",
   "src/settings.ts (core) imports src/themes/index.ts (tui)",
   "src/settings.ts (core) imports src/ui/timeFormat.ts (tui)",
-  "src/types.ts (core) imports src/keys.ts (tui)",
 ];
 
 // Tests and fakes may import anything: they are not part of a package.

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseKeypress } from "@opentui/core";
+import { startClientSettings } from "./clientSettings.ts";
 import { loadConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { IrcManager } from "./irc/manager.ts";
@@ -113,12 +114,15 @@ test("a user key is taken from another action's default keys", () => {
   expect(keyName("toggleUserList")).toBe("Alt+U");
 });
 
-test("the config file's keys reach loadConfig", () => {
+test("the config file's keys reach the client, which checks them", () => {
   const path = join(tempDir("keys"), "config.json");
   writeFileSync(path, JSON.stringify({ keys: { closeBuffer: "ctrl+g" } }));
-  expect(loadConfig(["--config", path]).keys).toEqual({ closeBuffer: ["ctrl+g"] });
+  expect(startClientSettings(loadConfig(["--config", path]), {}).keys).toEqual({ closeBuffer: ["ctrl+g"] });
+  // The Core passes them on as the file has them.
   writeFileSync(path, JSON.stringify({ keys: { closeBuffer: "ctrl+w" } }));
-  expect(() => loadConfig(["--config", path])).toThrow('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
+  const config = loadConfig(["--config", path]);
+  expect(config.keys).toEqual({ closeBuffer: "ctrl+w" });
+  expect(() => startClientSettings(config, {})).toThrow('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
 });
 
 test("/reload reads the keys again, and keeps them when the file is wrong", () => {

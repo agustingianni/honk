@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allDocs } from "./docsPages.ts";
 import { configSchema, configSchemaText, SCHEMA_URL } from "./configSchema.ts";
+import { startClientSettings } from "./clientSettings.ts";
 import { loadConfig, readConfig } from "./config.ts";
 import { SETTINGS } from "./settings.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -131,11 +132,13 @@ const OBJECTS: Record<string, { schema: ObjectSchema; base: object; wrap: (value
   serverImages: { schema: unwrap(serverSchema.properties.images!), base: {}, wrap: (v) => ({ servers: [{ host, images: v }] }) },
 };
 
-/** loadConfig on a config file that holds `config`. */
+/** A config file that holds `config`, read and checked as honk starts: the Client's "keys" too. */
 function load(config: unknown) {
   const path = join(tempDir("schema"), "config.json");
   writeFileSync(path, JSON.stringify(config));
-  return loadConfig(["--config", path]);
+  const loaded = loadConfig(["--config", path]);
+  startClientSettings(loaded, {});
+  return loaded;
 }
 
 /** `target` behind a Proxy that adds to `read` each key the code reads or tests with "in". */
