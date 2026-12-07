@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fakeClock } from "../fakeClock.ts";
 import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 import {
@@ -127,14 +128,30 @@ describe("nextTargetsFrom", () => {
 describe("MissedLines", () => {
   const mention = (text: string): MentionEvent => ({ serverId: "alpha", bufferName: "#honk", bufferKind: "channel", kind: "message", from: "alice", text, seen: false });
 
-  test("waits after the last missed mention, so the History of every buffer goes in one report", async () => {
+  test("waits 3 s after the last missed mention, so the History of every buffer goes in one report", () => {
+    const clock = fakeClock();
     const reports: string[][] = [];
-    const missed = new MissedLines({ report: (events) => reports.push(events.map((e) => e.text)) });
+    const missed = new MissedLines({ report: (events) => reports.push(events.map((e) => e.text)) }, clock);
     missed.mention(mention("goose: one"));
-    await Bun.sleep(50);
+    clock.advance(2_999);
     missed.mention(mention("goose: two"));
-    await Bun.sleep(50);
+    clock.advance(2_999);
     expect(reports).toEqual([]);
+    clock.advance(1);
+    expect(reports).toEqual([["goose: one", "goose: two"]]);
+    // The next batch starts empty.
+    missed.mention(mention("goose: three"));
+    clock.advance(3_000);
+    expect(reports).toEqual([["goose: one", "goose: two"], ["goose: three"]]);
+  });
+
+  test("stop drops the batch that waits: a removed server reports nothing", () => {
+    const clock = fakeClock();
+    const reports: string[][] = [];
+    const missed = new MissedLines({ report: (events) => reports.push(events.map((e) => e.text)) }, clock);
+    missed.mention(mention("goose: one"));
     missed.stop();
+    clock.advance(3_000);
+    expect(reports).toEqual([]);
   });
 });

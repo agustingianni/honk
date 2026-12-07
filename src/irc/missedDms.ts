@@ -12,8 +12,8 @@
  * The DMs open on screen ask too, since the list is only a hint. With no missed window
  * (the Log is off, or this is its first run), the open DMs ask for their latest History.
  *
- * The missed window itself (see missed.ts) stays in the manager's bookkeeping, because
- * missed mentions use it too. The manager starts it when a connection drops. MissedDms
+ * The missed window itself lives in the server's MissedLines (see missed.ts), because
+ * missed mentions use it too. It starts when a connection drops. MissedDms
  * starts it from the Log's Sync marker on the first connection, and adds the DMs it
  * loads to it. Each server has its own MissedDms, which gets what it needs from
  * the manager through MissedDmsHost.

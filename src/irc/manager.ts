@@ -3535,7 +3535,7 @@ export class IrcManager {
     const ctrl = this.controls.get(serverId);
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
-      Boolean(ctrl?.missed.isMissed(bufferName, message)) && !isMarkedRead(marker, message);
+      ctrl?.missed.isMissed(bufferName, message) === true && !isMarkedRead(marker, message);
     if (missed && this.isForYou(serverId, buf.kind, message)) {
       message = { ...message, isMention: true };
     }

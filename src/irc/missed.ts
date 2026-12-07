@@ -10,9 +10,14 @@
  *
  * The nick matters because after a reconnect the server often gives you "goose_": the
  * dead connection still holds "goose". A line sent while you were away says "goose:".
+ *
+ * Each server has one MissedLines: the window, and the missed mentions it reports as one
+ * batch through its host. The rest of this file is the TARGETS paging that MissedDms uses
+ * to find the DMs you missed.
  */
 
 import { parseTimestampParam } from "./ircLine.ts";
+import { type Clock, systemClock } from "../clock.ts";
 import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 import { type Casemapping, isChannelName, sameNick } from "./names.ts";
@@ -80,9 +85,12 @@ export class MissedLines {
   window?: MissedWindow;
   /** Missed mentions found in History, waiting to be reported as one batch. */
   private mentions: MentionEvent[] = [];
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timer: unknown = null;
 
-  constructor(private readonly host: MissedHost) {}
+  constructor(
+    private readonly host: MissedHost,
+    private readonly clock: Clock = systemClock,
+  ) {}
 
   /** A registered connection was lost: honk last heard from the server at `since`. */
   lost(since: number, nick: string, buffers: Iterable<string>): void {
@@ -102,8 +110,8 @@ export class MissedLines {
   /** A missed line that is a mention: it goes in the next batch. */
   mention(event: MentionEvent): void {
     this.mentions.push(event);
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
+    if (this.timer) this.clock.clearTimeout(this.timer);
+    this.timer = this.clock.setTimeout(() => {
       this.timer = null;
       const events = this.mentions;
       this.mentions = [];
@@ -113,7 +121,7 @@ export class MissedLines {
 
   /** The server is gone: the batch waiting is never reported. */
   stop(): void {
-    if (this.timer) clearTimeout(this.timer);
+    if (this.timer) this.clock.clearTimeout(this.timer);
   }
 }
 
