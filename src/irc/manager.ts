@@ -69,17 +69,10 @@ import { CtcpReplies, isCtcpToMe } from "./ctcpReplies.ts";
 import { Dcc } from "./dcc/dcc.ts";
 import type { DccTimeouts } from "./dcc/transfer.ts";
 import {
-  askBackfill,
-  askBackfillTargets,
-  askFill,
   History,
-  type HistoryEdge,
-  type HistoryRequest,
   historyFailTarget,
   labelOf,
   requestHistory,
-  takeFailedHistoryRequest,
-  takeHistoryRequest,
 } from "./history.ts";
 import { Membership, splitOf } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
@@ -334,10 +327,8 @@ interface ServerControl {
    * in the header only.
    */
   topicOnJoin: Set<string>;
-  /** The /history requests waiting for their batch (or FAIL), oldest first. */
-  historyRequests: HistoryRequest[];
-  /** Where the last History batch of each Buffer (by nameKey) reached back to. See askOlder. */
-  historyEdges: Map<string, HistoryEdge>;
+  /** The History requests of this server, and how far back each Buffer's History reached. See history.ts. */
+  history: History;
   /**
    * True once a FAIL MARKREAD was shown on this connection. honk sends MARKREAD on its
    * own about once a second, so a server that keeps refusing it would flood *status.
@@ -393,7 +384,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Away): ServerControl {
+function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Away, history: History): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -409,8 +400,6 @@ function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Awa
     whoRows: [],
     cycling: new Set(),
     topicOnJoin: new Set(),
-    historyRequests: [],
-    historyEdges: new Map(),
     markReadFailShown: false,
     leavingAll: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
@@ -420,6 +409,7 @@ function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Awa
     numerics: numericTable(whois.numerics, motd.numerics, away.numerics),
     motd,
     away,
+    history,
     left: new Map(),
     joinKeys: new Map(),
   };
@@ -788,18 +778,6 @@ export class IrcManager {
   /** DCC offers, and the files and chats you accept. Off by default. See dcc/dcc.ts. */
   private readonly dcc: Dcc;
 
-  /** History batches: their Lines go to the screen and the Log. See history.ts. */
-  private history = new History({
-    server: (serverId) => this.servers.get(serverId),
-    show: (serverId, buffer, message, replays, beforeLineId) =>
-      this.pushMessage(serverId, buffer, message, replays, beforeLineId),
-    redact: (serverId, line) => this.redactions.redact(serverId, line),
-    log: (serverId, target, request) => this.logRecorder?.history(serverId, target, request),
-    pending: (serverId) => this.getControl(serverId).historyRequests,
-    latestCame: (serverId, target, reply) => this.noteOfflineFill(serverId, target, reply),
-    edges: (serverId) => this.getControl(serverId).historyEdges,
-    ignored: (serverId, source, type) => this.ignores(serverId, source, type),
-  });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
     onChange: (online) => this.handleNetworkChange(online),
@@ -1044,7 +1022,7 @@ export class IrcManager {
 
   /**
    * Makes the handle of a new server: its bookkeeping, with the modules that keep its
-   * state (Whois, MissedDms, Motd, Away), which read the handle itself.
+   * state (Whois, MissedDms, Motd, Away, History), which read the handle itself.
    */
   private addHandle(server: ServerState): void {
     const serverId = server.id;
@@ -1077,7 +1055,15 @@ export class IrcManager {
       replyTarget: () => this.replyTarget(serverId),
       show,
     });
-    const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away));
+    const history = new History({
+      server: () => handle.state,
+      show: (buffer, message, replays, beforeLineId) => this.pushMessage(serverId, buffer, message, replays, beforeLineId),
+      redact: (line) => this.redactions.redact(serverId, line),
+      log: (target, request) => this.logRecorder?.history(serverId, target, request),
+      latestCame: (target, reply) => this.noteOfflineFill(serverId, target, reply),
+      ignored: (source, type) => this.ignores(serverId, source, type),
+    });
+    const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away, history));
     this.handles.set(serverId, handle);
   }
 
@@ -1213,7 +1199,7 @@ export class IrcManager {
    */
   private forgetRequestsByName(serverId: string): void {
     const ctrl = this.getControl(serverId);
-    ctrl.historyRequests = [];
+    ctrl.history.forgetRequests();
     ctrl.whois.clear();
     ctrl.asked.clear();
     ctrl.whoRows = [];
@@ -2560,10 +2546,9 @@ export class IrcManager {
         (name) =>
           name !== STATUS_BUFFER &&
           (this.hasBuffer(serverId, name) ||
-            ctrl.historyRequests.some((r) => r.target === this.key(serverId, name))),
+            ctrl.history.hasRequest(this.key(serverId, name))),
       );
-      const failed = takeFailedHistoryRequest(
-        ctrl.historyRequests,
+      const failed = ctrl.history.takeFailed(
         labelOf(line.msg.tags, line.batch),
         target === undefined ? undefined : this.key(serverId, target),
       );
@@ -2864,15 +2849,16 @@ export class IrcManager {
   /** A batch closed: a live draft/multiline message, the DMs you missed (TARGETS), or History. */
   private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
     if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
+    const ctrl = this.getControl(serverId);
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       const lines = [...linesOf(batch)].map((l) => l.msg);
       // Only the backfill's TARGETS has a label (see askBackfillTargets).
       const label = labelOf(batch.tags, batch.parent);
-      const request = label === undefined ? undefined : takeHistoryRequest(this.getControl(serverId).historyRequests, label, "");
+      const request = label === undefined ? undefined : ctrl.history.takeTargets(label);
       if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
-      return this.getControl(serverId).missedDms.targetsCame(conn.session, lines);
+      return ctrl.missedDms.targetsCame(conn.session, lines);
     }
-    this.history.batchEnd(serverId, conn.session, batch);
+    ctrl.history.batchEnd(conn.session, batch);
   }
 
   /**
@@ -3235,7 +3221,7 @@ export class IrcManager {
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
-    this.getControl(serverId).historyEdges.delete(this.key(serverId, from));
+    this.getControl(serverId).history.forgetEdge(this.key(serverId, from));
     this.conns.get(serverId)?.nickWatch.sync();
   }
 
@@ -3596,19 +3582,18 @@ export class IrcManager {
       requestFill: (serverId, target, fill) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        const pending = this.getControl(serverId).historyRequests;
-        askFill(session, pending, target, this.key(serverId, target), fill);
+        this.getControl(serverId).history.askFill(session, target, this.key(serverId, target), fill);
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
       requestBackfillTargets: (serverId, from, to) => {
         const session = this.liveSession(serverId);
-        if (session) askBackfillTargets(session, this.getControl(serverId).historyRequests, from, to);
+        if (session) this.getControl(serverId).history.askBackfillTargets(session, from, to);
       },
       requestBackfill: (serverId, page) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        askBackfill(session, this.getControl(serverId).historyRequests, this.key(serverId, page.target), page);
+        this.getControl(serverId).history.askBackfill(session, this.key(serverId, page.target), page);
       },
     }, { backfillAfterMs });
   }
@@ -4452,7 +4437,7 @@ export class IrcManager {
       const ctrl = this.getControl(serverId);
       ctrl.earlyBuffers = ctrl.earlyBuffers.filter((early) => !this.same(serverId, early, name));
       // A /history after /clear starts over from the latest Lines.
-      ctrl.historyEdges.delete(this.key(serverId, name));
+      ctrl.history.forgetEdge(this.key(serverId, name));
     },
     server: (serverId) => this.servers.get(serverId),
     servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
@@ -4495,8 +4480,8 @@ export class IrcManager {
     },
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
-    pending: (serverId) => this.getControl(serverId).historyRequests,
-    historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
+    askOlder: (serverId, session, target, targetKey, messages, limit) =>
+      this.getControl(serverId).history.askOlder(session, target, targetKey, messages, limit),
     // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
     connect: (serverId) => {
       this.getControl(serverId).linkOnly = undefined;

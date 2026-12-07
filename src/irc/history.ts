@@ -314,34 +314,27 @@ export function takeFailedHistoryRequest(
   return undefined;
 }
 
-/** What History needs from the manager. */
+/** What History needs from the manager, for its server. */
 export interface HistoryHost {
-  server(serverId: string): ServerState | undefined;
+  server(): ServerState;
   /**
    * Shows a Line in a Buffer, and opens the Buffer if it has to. `replays` counts the
    * Replays of this batch in that Buffer (see replay.ts). The Line goes before the Line
    * with id `beforeLineId`, if the Buffer still has it. Returns true only if the Buffer
    * got a new Line: false for a Replay, or when there is no Buffer to show it in.
    */
-  show(serverId: string, buffer: string, message: ChatMessage, replays?: HistoryBatch, beforeLineId?: string): boolean;
+  show(buffer: string, message: ChatMessage, replays?: HistoryBatch, beforeLineId?: string): boolean;
   /** REDACT <target> <msgid>: deletes that Line on screen and in the Log, now or when it comes. */
-  redact(serverId: string, line: Line): void;
+  redact(line: Line): void;
   /** The Log's side of a batch for `target`, when honk keeps a Log. See LogRecorder.history. */
-  log(serverId: string, target: string, request: HistoryRequest | undefined): LogHistory | undefined;
-  /** The History requests of this server that wait for their batch or FAIL, oldest first. */
-  pending(serverId: string): HistoryRequest[];
+  log(target: string, request: HistoryRequest | undefined): LogHistory | undefined;
   /**
    * The latest History of `target` came: the reply to the request on a JOIN or for a DM,
    * not to a /history or a fill. It may fill an Offline time. See offlineTimes.ts.
    */
-  latestCame(serverId: string, target: string, reply: LatestReply): void;
-  /**
-   * Where the History of each Buffer (by nameKey) reached back to, oldest so far: the
-   * next /history asks from there (see askOlder). History updates it.
-   */
-  edges(serverId: string): Map<string, HistoryEdge>;
+  latestCame(target: string, reply: LatestReply): void;
   /** True if you ignore the sender `source` of a line of this type (see ignore.ts). The Log still keeps it. */
-  ignored(serverId: string, source: string | undefined, type: IgnoreType | undefined): boolean;
+  ignored(source: string | undefined, type: IgnoreType | undefined): boolean;
 }
 
 /**
@@ -369,8 +362,68 @@ function newestOf(messages: readonly LineTime[]): number | undefined {
   return newest;
 }
 
+/**
+ * The History of one server: its requests that wait for their reply, and where the
+ * History of each Buffer reached back to. Each server has its own, so nothing here
+ * takes a server id.
+ */
 export class History {
-  constructor(private readonly host: HistoryHost) {}
+  /**
+   * @param pending The History requests that wait for their batch or FAIL, oldest first.
+   * @param edges Where the History of each Buffer (by nameKey) reached back to, oldest so
+   *   far: the next /history asks from there (see askOlder). Both start empty; a test
+   *   may give its own.
+   */
+  constructor(
+    private readonly host: HistoryHost,
+    private readonly pending: HistoryRequest[] = [],
+    private readonly edges = new Map<string, HistoryEdge>(),
+  ) {}
+
+  /** A /history: asks for Lines older than those of `target` on screen. See askOlder. */
+  askOlder(session: Session, target: string, targetKey: string, messages: readonly ChatMessage[], limit: number): void {
+    askOlder(session, this.pending, target, targetKey, messages, limit, this.edges.get(targetKey));
+  }
+
+  /** A fill of the Log. See askFill. */
+  askFill(session: Session, target: string, targetKey: string, fill: Fill): void {
+    askFill(session, this.pending, target, targetKey, fill);
+  }
+
+  /** A page of the backfill. See askBackfill. */
+  askBackfill(session: Session, targetKey: string, page: BackfillPage): void {
+    askBackfill(session, this.pending, targetKey, page);
+  }
+
+  /** The backfill's CHATHISTORY TARGETS. See askBackfillTargets. */
+  askBackfillTargets(session: Session, from: number, to: number): void {
+    askBackfillTargets(session, this.pending, from, to);
+  }
+
+  /** True if a request for `targetKey` waits for its reply. */
+  hasRequest(targetKey: string): boolean {
+    return this.pending.some((r) => r.target === targetKey);
+  }
+
+  /** Takes the request a FAIL CHATHISTORY answers. See takeFailedHistoryRequest. */
+  takeFailed(label: string | undefined, targetKey: string | undefined): HistoryRequest | undefined {
+    return takeFailedHistoryRequest(this.pending, label, targetKey);
+  }
+
+  /** Takes the request a TARGETS batch with this label answers: the backfill's, if any. */
+  takeTargets(label: string): HistoryRequest | undefined {
+    return takeHistoryRequest(this.pending, label, "");
+  }
+
+  /** The next /history of `targetKey` asks from its own Lines, as in a new Buffer. */
+  forgetEdge(targetKey: string): void {
+    this.edges.delete(targetKey);
+  }
+
+  /** Forgets the requests: the connection that would answer them is gone, or their keys no longer match. */
+  forgetRequests(): void {
+    this.pending.length = 0;
+  }
 
   /**
    * A batch closed. If it is History (chathistory, or ZNC's znc.in/playback), its chat
@@ -378,12 +431,11 @@ export class History {
    * Log is found by label (on the batch, or on a labeled-response batch around
    * it), or by target.
    */
-  batchEnd(serverId: string, session: Session, batch: Batch): void {
+  batchEnd(session: Session, batch: Batch): void {
     if (!HISTORY_TYPES.includes(batch.type)) return;
     // An inner History batch is part of the outer one, which comes whole later.
     for (let b = batch.parent; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return;
-    const server = this.host.server(serverId);
-    if (!server) return;
+    const server = this.host.server();
     const casemapping = casemappingOf(server);
 
     // The batch's messages. A draft/multiline message is one, with its lines joined.
@@ -391,7 +443,7 @@ export class History {
     const batchTarget = batch.params[0];
     const request = batchTarget
       ? takeHistoryRequest(
-          this.host.pending(serverId),
+          this.pending,
           labelOf(batch.tags, batch.parent),
           nameKey(batchTarget, casemapping),
           newestOf(messages),
@@ -401,7 +453,7 @@ export class History {
     // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
     // A backfill page goes to the Log only: nothing shows, no Buffer opens. See backfill.ts.
     const logOnly = request?.backfill !== undefined;
-    const logHistory = this.host.log(serverId, batchTarget ?? "", request);
+    const logHistory = this.host.log(batchTarget ?? "", request);
     // Whether the screen got a Line it did not have. A /history asks from the time of
     // the oldest Line on screen, so it may bring only Replays.
     let anyNew = false;
@@ -414,7 +466,7 @@ export class History {
     // comes, so it never counts as unread or as a Mention (see redaction.ts).
     for (const { lines } of messages) {
       const line = lines[0];
-      if (line?.msg.command === "REDACT") this.host.redact(serverId, line);
+      if (line?.msg.command === "REDACT") this.host.redact(line);
     }
     for (const message of messages) {
       const msg = message.lines[0]?.msg;
@@ -456,8 +508,8 @@ export class History {
         ...(tags.bot && !isSelf && !event && { bot: true }),
       });
       // A line of someone you ignore goes to the Log only (#361).
-      const hidden = this.host.ignored(serverId, msg.source, ignoreTypeOf(cmd.toLowerCase(), ctcp));
-      const isNew = !logOnly && !hidden && this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
+      const hidden = this.host.ignored(msg.source, ignoreTypeOf(cmd.toLowerCase(), ctcp));
+      const isNew = !logOnly && !hidden && this.host.show(target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
       if (!request) {
         const time = shown.timestamp;
@@ -476,7 +528,7 @@ export class History {
     const asked = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
     logHistory?.end({ lines: wireLines, asked, incomplete: batch.incomplete });
     if (!request && batchTarget) {
-      this.host.latestCame(serverId, batchTarget, {
+      this.host.latestCame(batchTarget, {
         newTimes,
         oldest,
         full: wireLines >= asked,
@@ -488,10 +540,9 @@ export class History {
     // Never forward: the latest History after a reconnect must not undo /history pages.
     const edge = !request || request.history ? edgeOf(messages) : undefined;
     if (edge && batchTarget) {
-      const edges = this.host.edges(serverId);
       const key = nameKey(batchTarget, casemapping);
-      const known = edges.get(key);
-      if (!known || edge.time < known.time) edges.set(key, edge);
+      const known = this.edges.get(key);
+      if (!known || edge.time < known.time) this.edges.set(key, edge);
     }
     // It also says nothing about what is older.
     if (batch.incomplete) return;
@@ -503,7 +554,6 @@ export class History {
     const { before } = history;
     if (!messages.some((m) => before === undefined || (m.timeFromServer && m.time < before))) {
       this.host.show(
-        serverId,
         batchTarget,
         makeMessage("system", `The server has no older messages in ${batchTarget}.`),
       );
