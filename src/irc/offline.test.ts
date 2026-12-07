@@ -36,12 +36,10 @@ afterEach(async () => {
 });
 
 test("a lost connection starts an offline time, and the reconnect ends it", async () => {
-  const before = Date.now();
   irc.drop();
   await until(() => server().status === "reconnecting");
   const [open] = server().offline ?? [];
   expect(open?.to).toBeUndefined();
-  expect(open!.from.getTime()).toBeGreaterThanOrEqual(before);
 
   await m.connectServer("alpha");
   await until(() => connected());
@@ -49,6 +47,19 @@ test("a lost connection starts an offline time, and the reconnect ends it", asyn
   expect(rest).toEqual([]);
   expect(closed!.from).toEqual(open!.from);
   expect(closed!.to!.getTime()).toBeGreaterThanOrEqual(open!.from.getTime());
+});
+
+test("an offline time starts at the last line honk heard, not when honk noticed the drop", async () => {
+  // A sleeping computer: the server's last line, then silence until honk notices.
+  // synced() ends with the server's PING, after every reply to what honk asked at login.
+  await irc.synced();
+  const heard = Date.now();
+  await Bun.sleep(50);
+  irc.drop();
+  await until(() => server().status === "reconnecting");
+  const from = server().offline![0]!.from.getTime();
+  expect(from).toBeLessThanOrEqual(heard);
+  expect(heard - from).toBeLessThan(1000);
 });
 
 test("/disconnect starts an offline time, and /connect ends it", async () => {

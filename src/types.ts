@@ -417,8 +417,8 @@ export interface ReconnectInfo {
 }
 
 /**
- * An offline time: from the moment honk lost a registered connection to the next
- * registration. `to` is unset while honk is still offline.
+ * An offline time: from the last line honk heard on a registered connection it then
+ * lost, to the next registration. `to` is unset while honk is still offline.
  */
 export interface OfflineTime {
   from: Date;
