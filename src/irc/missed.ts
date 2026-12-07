@@ -92,14 +92,18 @@ export class MissedLines {
     private readonly clock: Clock = systemClock,
   ) {}
 
-  /** A registered connection was lost: honk last heard from the server at `since`. */
+  /**
+   * A registered connection was lost: honk last heard from the server at `since`. At the
+   * start, MissedDms opens the window from the Log's Sync marker the same way, with no
+   * Buffers.
+   */
   lost(since: number, nick: string, buffers: Iterable<string>): void {
     this.window = { since, nick, buffers: new Set(buffers) };
   }
 
-  /** When the window began: when the connection was lost, or the Sync marker. Undefined with no window. */
-  since(): number | undefined {
-    return this.window?.since;
+  /** When the window began (the drop, or the Sync marker), and your nick then. Undefined with no window. */
+  began(): { since: number; nick: string } | undefined {
+    return this.window && { since: this.window.since, nick: this.window.nick };
   }
 
   /** Widens the window to these Buffers too: their History lines from after `since` are missed. */
@@ -182,11 +186,14 @@ export function dmTargets(
   chantypes: string,
 ): string[] {
   const nicks: string[] = [];
+  // Your own nicks count as seen, so they are left out.
+  const seen = new Set(ownNicks.map(fold));
   for (const { name: target } of targetsOf(lines)) {
     if (isChannelName(target, chantypes)) continue;
     const key = fold(target);
-    if (ownNicks.some((n) => fold(n) === key)) continue;
-    if (!nicks.some((n) => fold(n) === key)) nicks.push(target);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    nicks.push(target);
   }
   return nicks;
 }

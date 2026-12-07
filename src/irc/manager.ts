@@ -979,20 +979,20 @@ export class IrcManager {
         for (const listener of this.missedListeners) listener(events);
       },
     });
-    const missedDms = new MissedDms(
-      {
-        nick: () => handle.state.nick,
-        fold,
-        chantypes: () => this.chantypes(serverId),
-        openDms: () => dmNames(handle.state),
-        bufferName: (nick) => this.bufferKey(serverId, nick),
-        syncMarker: () => this.logRecorder?.syncMarker(serverId),
-        askedTargets: () => this.logRecorder?.askedTargets(serverId),
-        answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
-        askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
-      },
-      missed,
-    );
+    const missedDms = new MissedDms({
+      nick: () => handle.state.nick,
+      fold,
+      chantypes: () => this.chantypes(serverId),
+      openDms: () => dmNames(handle.state),
+      bufferName: (nick) => this.bufferKey(serverId, nick),
+      missed: () => missed.began(),
+      startMissed: (since, nick) => missed.lost(since, nick, []),
+      addMissed: (buffers) => missed.add(buffers),
+      syncMarker: () => this.logRecorder?.syncMarker(serverId),
+      askedTargets: () => this.logRecorder?.askedTargets(serverId),
+      answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
+      askedLatest: (nick) => this.logRecorder?.askedLatest(serverId, nick),
+    });
     const show = (buffer: string, text: string) => this.pushMessage(serverId, buffer, makeMessage("system", text));
     const motd = new Motd({
       lastHash: () => this.motds?.get(serverId),

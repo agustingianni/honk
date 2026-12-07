@@ -26,7 +26,6 @@ import {
   dmTargets,
   MISSED_MARGIN_MS,
   MISSED_TARGETS,
-  type MissedLines,
   type MissedTargetsPaging,
   nextTargetsFrom,
   targetsOf,
@@ -47,6 +46,12 @@ export interface MissedDmsHost {
   openDms(): string[];
   /** The name of the open Buffer for `nick`, such as "BOB" for "Bob", or `nick` itself (see bufferKey). */
   bufferName(nick: string): string;
+  /** When the missed window began, and your nick then. Undefined with no window. See missed.ts. */
+  missed(): { since: number; nick: string } | undefined;
+  /** Opens the missed window at `since`, with no Buffers in it yet. */
+  startMissed(since: number, nick: string): void;
+  /** Widens the missed window to these Buffers. */
+  addMissed(buffers: readonly string[]): void;
   /** The Log's Sync marker for this server: when honk last had everything. */
   syncMarker(): number | undefined;
   /** The Log waits for the reply to TARGETS. */
@@ -77,14 +82,7 @@ export class MissedDms {
   /** The TARGETS pages for the DMs you missed, while their reply is coming. */
   private paging?: MissedTargetsPaging;
 
-  /**
-   * @param missed The server's missed window. MissedDms starts it from the Sync marker,
-   *   and widens it with the DMs it loads.
-   */
-  constructor(
-    private readonly host: MissedDmsHost,
-    private readonly missed: MissedLines,
-  ) {}
+  constructor(private readonly host: MissedDmsHost) {}
 
   /** A new login (001): this connection has asked nothing yet. */
   startLogin(): void {
@@ -104,11 +102,11 @@ export class MissedDms {
     const marker = this.host.syncMarker();
     // The first connection of this run: what you missed is what the Log misses. No
     // channel counts as missed, the same as on any start.
-    if (this.missed.since() === undefined && marker !== undefined) this.missed.lost(marker, this.host.nick(), []);
-    const since = this.missed.since();
-    if (since === undefined) return this.loadOpenDms(session);
+    if (!this.host.missed() && marker !== undefined) this.host.startMissed(marker, this.host.nick());
+    const missed = this.host.missed();
+    if (!missed) return this.loadOpenDms(session);
     // From the earlier of the two, so a DM the Log misses is found too.
-    const from = Math.min(since, marker ?? Infinity) - MISSED_MARGIN_MS;
+    const from = Math.min(missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
     const limit = clampLimit(MISSED_TARGETS, session.chathistoryLimit);
     this.paging = { from, to: Date.now(), limit, pages: 1, lines: [] };
     requestTargets(session, from, this.paging.to, limit);
@@ -149,19 +147,18 @@ export class MissedDms {
    */
   private loadMissedDms(session: Session, lines: readonly TargetsLine[]): void {
     this.paging = undefined;
-    const since = this.missed.since();
-    const nickThen = this.missed.nick();
-    if (since === undefined || nickThen === undefined) return;
+    const missed = this.host.missed();
+    if (!missed) return;
     const fold = (name: string) => this.host.fold(name);
-    const nicks = dmTargets(lines, [nickThen, this.host.nick()], fold, this.host.chantypes());
+    const nicks = dmTargets(lines, [missed.nick, this.host.nick()], fold, this.host.chantypes());
     // The list is a hint, not complete (ircv3-specifications#604), so the DMs open on
     // screen ask too.
     const named = new Set(nicks.map(fold));
     for (const name of this.host.openDms()) {
       if (!named.has(fold(name))) nicks.push(name);
     }
-    this.missed.add(nicks.map((nick) => this.host.bufferName(nick)));
-    askDmHistory(session, nicks, timestampParam(since - MISSED_MARGIN_MS));
+    this.host.addMissed(nicks.map((nick) => this.host.bufferName(nick)));
+    askDmHistory(session, nicks, timestampParam(missed.since - MISSED_MARGIN_MS));
     this.host.answeredTargets(nicks);
   }
 

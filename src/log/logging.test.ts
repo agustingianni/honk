@@ -853,13 +853,11 @@ test("a DM sent while honk was closed enters the Log once after the next start, 
 });
 
 test("a DM open as BOB when honk quit, that Bob wrote to while honk was closed, opens with a badge", async () => {
-  const { fake, manager, server, start } = await connect();
-  manager.openDm("net", "BOB");
-  const openDms = manager.openDms();
+  const { fake, server, start } = await connect();
   quitSynced();
   // The server names him Bob: the DM open as BOB is the same one.
   fake.say("Bob", "goose", "you there?");
-  await start(openDms.net);
+  await start(["BOB"]);
   const dm = () => server().buffers["BOB"];
   await until(() => dm()?.messages.some((x) => x.text === "you there?") === true, HISTORY_WAIT_MS);
   expect(dm()!.hasMention).toBe(true);
