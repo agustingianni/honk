@@ -17,7 +17,7 @@
  * batch types.
  */
 
-import { bufferKey, makeMessage } from "./buffers.ts";
+import { makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { type IgnoreType, ignoreTypeOf } from "./ignore.ts";
 import { lineTags } from "./ircLine.ts";
@@ -25,8 +25,7 @@ import { timestampParam } from "./protocol/message.ts";
 import type { LineTime } from "../clock.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import type { LogHistory } from "./logRecorder.ts";
-import { casemappingOf, chantypesOf, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
-import { nameKey } from "./protocol/casemapping.ts";
+import { routeLine, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
@@ -42,7 +41,7 @@ import {
   type Line,
   type Session,
 } from "./protocol/index.ts";
-import type { ChatMessage, ServerState } from "../types.ts";
+import type { ChatMessage } from "../types.ts";
 
 /** A History request waiting for its reply: a /history, or a fill or a backfill page for the Log. */
 export interface HistoryRequest {
@@ -318,7 +317,14 @@ export function takeFailedHistoryRequest(
 
 /** What History needs from the manager, for its server. */
 export interface HistoryHost {
-  server(): ServerState;
+  /** Your nick now: a History line from it is yours. */
+  nick(): string;
+  /** The key of a nick or a Buffer name, in the server's casemapping (see nameKey). */
+  fold(name: string): string;
+  /** The server's channel prefixes, such as "#&" (see chantypesOf). */
+  chantypes(): string;
+  /** The name of the open Buffer for `name`, such as "#rust" for "#Rust", or `name` itself (see bufferKey). */
+  bufferName(name: string): string;
   /**
    * Shows a Line in a Buffer, and opens the Buffer if it has to. `replays` counts the
    * Replays of this batch in that Buffer (see replay.ts). The Line goes before the Line
@@ -383,18 +389,19 @@ export class History {
   ) {}
 
   /** A /history: asks for Lines older than those of `target` on screen. See askOlder. */
-  askOlder(session: Session, target: string, targetKey: string, messages: readonly ChatMessage[], limit: number): void {
+  askOlder(session: Session, target: string, messages: readonly ChatMessage[], limit: number): void {
+    const targetKey = this.host.fold(target);
     askOlder(session, this.pending, target, targetKey, messages, limit, this.edges.get(targetKey));
   }
 
   /** A fill of the Log. See askFill. */
-  askFill(session: Session, target: string, targetKey: string, fill: Fill): void {
-    askFill(session, this.pending, target, targetKey, fill);
+  askFill(session: Session, target: string, fill: Fill): void {
+    askFill(session, this.pending, target, this.host.fold(target), fill);
   }
 
   /** A page of the backfill. See askBackfill. */
-  askBackfill(session: Session, targetKey: string, page: BackfillPage): void {
-    askBackfill(session, this.pending, targetKey, page);
+  askBackfill(session: Session, page: BackfillPage): void {
+    askBackfill(session, this.pending, this.host.fold(page.target), page);
   }
 
   /** The backfill's CHATHISTORY TARGETS. See askBackfillTargets. */
@@ -402,14 +409,15 @@ export class History {
     askBackfillTargets(session, this.pending, from, to);
   }
 
-  /** True if a request for `targetKey` waits for its reply. */
-  hasRequest(targetKey: string): boolean {
+  /** True if a request for `target` waits for its reply. */
+  hasRequest(target: string): boolean {
+    const targetKey = this.host.fold(target);
     return this.pending.some((r) => r.target === targetKey);
   }
 
   /** Takes the request a FAIL CHATHISTORY answers. See takeFailedHistoryRequest. */
-  takeFailed(label: string | undefined, targetKey: string | undefined): HistoryRequest | undefined {
-    return takeFailedHistoryRequest(this.pending, label, targetKey);
+  takeFailed(label: string | undefined, target: string | undefined): HistoryRequest | undefined {
+    return takeFailedHistoryRequest(this.pending, label, target === undefined ? undefined : this.host.fold(target));
   }
 
   /** Takes the request a TARGETS batch with this label answers: the backfill's, if any. */
@@ -417,9 +425,9 @@ export class History {
     return takeHistoryRequest(this.pending, label, "");
   }
 
-  /** The next /history of `targetKey` asks from its own Lines, as in a new Buffer. */
-  forgetEdge(targetKey: string): void {
-    this.edges.delete(targetKey);
+  /** The next /history of `target` asks from its own Lines, as in a new Buffer. */
+  forgetEdge(target: string): void {
+    this.edges.delete(this.host.fold(target));
   }
 
   /** Forgets the requests: the connection that would answer them is gone, or their keys no longer match. */
@@ -437,8 +445,6 @@ export class History {
     if (!HISTORY_TYPES.includes(batch.type)) return;
     // An inner History batch is part of the outer one, which comes whole later.
     for (let b = batch.parent; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return;
-    const server = this.host.server();
-    const casemapping = casemappingOf(server);
 
     // The batch's messages. A draft/multiline message is one, with its lines joined.
     const messages = historyMessages(batch);
@@ -447,7 +453,7 @@ export class History {
       ? takeHistoryRequest(
           this.pending,
           labelOf(batch.tags, batch.parent),
-          nameKey(batchTarget, casemapping),
+          this.host.fold(batchTarget),
           newestOf(messages),
         )
       : undefined;
@@ -486,13 +492,13 @@ export class History {
       const rawText = v?.type === "privmsg" || v?.type === "notice" ? v.text : (msg.params[1] ?? "");
       const ctcp = parseCtcp(rawText);
       if (!isShown(cmd === "NOTICE" ? "notice" : "privmsg", ctcp)) continue;
-      const isSelf = sameNick(from, server.nick, casemapping);
+      const isSelf = this.host.fold(from) === this.host.fold(this.host.nick());
       // A line to "@#rust" (its ops only) goes to #rust, marked "[@]", as it does live.
-      const routed = routeLine(msg.params[0] ?? STATUS_BUFFER, ctcp ? ctcp.text : rawText, from, isSelf, session.isupport.statusmsg, chantypesOf(server));
+      const routed = routeLine(msg.params[0] ?? STATUS_BUFFER, ctcp ? ctcp.text : rawText, from, isSelf, session.isupport.statusmsg, this.host.chantypes());
       const target = batchTarget || routed.target;
       const { text } = routed;
       const msgKind = cmd === "NOTICE" ? "notice" : ctcp ? "action" : "message";
-      const key = bufferKey(server, target);
+      const key = this.host.bufferName(target);
       let replays = batchReplays.get(key);
       if (!replays) batchReplays.set(key, (replays = new HistoryBatch()));
       // An Ergo HistServ line is an Event played back as a PRIVMSG, for a client without
@@ -542,7 +548,7 @@ export class History {
     // Never forward: the latest History after a reconnect must not undo /history pages.
     const edge = !request || request.history ? edgeOf(messages) : undefined;
     if (edge && batchTarget) {
-      const key = nameKey(batchTarget, casemapping);
+      const key = this.host.fold(batchTarget);
       const known = this.edges.get(key);
       if (!known || edge.time < known.time) this.edges.set(key, edge);
     }

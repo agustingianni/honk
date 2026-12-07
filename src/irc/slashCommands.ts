@@ -207,7 +207,7 @@ export interface CommandHost {
     parts: readonly string[],
   ): boolean;
   /** A /history: asks the server's History for Lines older than those of `target` on screen. See askOlder in history.ts. */
-  askOlder(serverId: string, session: Session, target: string, targetKey: string, messages: readonly ChatMessage[], limit: number): void;
+  askOlder(serverId: string, session: Session, target: string, messages: readonly ChatMessage[], limit: number): void;
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -1052,8 +1052,7 @@ export class Commands {
             `Fetching only ${limit} lines: scrollback holds at most ${MAX_MESSAGES_WITH_HISTORY}.`,
           );
         }
-        const key = nameKey(activeBuffer, casemappingOf(server));
-        this.host.askOlder(server.id, session, activeBuffer, key, buf?.messages ?? [], limit);
+        this.host.askOlder(server.id, session, activeBuffer, buf?.messages ?? [], limit);
         return;
       }
 
