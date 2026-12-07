@@ -454,19 +454,22 @@ const SERVER_BOOLEANS = ["tls", "autoConnect", "allowPlaintextPassword"] as cons
 
 /**
  * Throws a ConfigError when two server entries get the same id (see configEntryId). The
- * manager would merge them into one server, and one account would be gone with no
+ * IrcManager would merge them into one Server, and one account would be gone with no
  * message (#659). honk does not rename one: an id that changes when you reorder the
  * entries would move its Lines in the Log (docs/adr/0002).
  *
  *   checkUniqueIds("honk.json", [{"name": "Libera", ...}, {"name": "Libera", ...}])
  *     -> throws: honk.json: servers 1 and 2 both get the id "Libera": give each one its own "id", such as "id": "Libera-2"
  */
-function checkUniqueIds(path: string, servers: readonly { id?: unknown; name?: unknown; host?: unknown }[]): void {
+function checkUniqueIds(path: string, servers: readonly ServerConfig[]): void {
   const firstAt = new Map<string, number>();
   servers.forEach((s, idx) => {
     const id = configEntryId(s);
     const first = firstAt.get(id);
-    if (first === undefined) return void firstAt.set(id, idx);
+    if (first === undefined) {
+      firstAt.set(id, idx);
+      return;
+    }
     throw new ConfigError(
       `${path}: servers ${first + 1} and ${idx + 1} both get the id ${JSON.stringify(id)}: give each one its own "id", such as "id": ${JSON.stringify(`${id}-2`)}`,
     );
