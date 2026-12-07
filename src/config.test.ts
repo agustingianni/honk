@@ -45,6 +45,61 @@ describe("loadConfig with a broken file", () => {
   });
 });
 
+describe("a wrong server entry", () => {
+  /** The message of the ConfigError that loading `config` throws. */
+  function configError(config: unknown): string {
+    const err = loadError(JSON.stringify(config));
+    expect(err).toBeInstanceOf(ConfigError);
+    return (err as Error).message;
+  }
+
+  test("\"servers\" that is not a list is a ConfigError, and null is no servers", () => {
+    expect(configError({ servers: { host: "irc.libera.chat" } })).toEndWith(
+      'honk.json: "servers" must be a list of servers, such as [{"host": "irc.libera.chat"}]',
+    );
+    expect(load(JSON.stringify({ servers: null })).servers).toEqual([]);
+  });
+
+  test("an entry that is not an object is a ConfigError that names it", () => {
+    expect(configError({ servers: [{ host: "irc.libera.chat" }, null] })).toEndWith(
+      'honk.json: server 2 must be an object, such as {"host": "irc.libera.chat"}, not null',
+    );
+  });
+
+  test("a value of the wrong type is a ConfigError that names the key and the server", () => {
+    const host = "irc.libera.chat";
+    expect(configError({ servers: [{ host, channels: "#honk" }] })).toEndWith(
+      'honk.json: "channels" of irc.libera.chat must be a list of channels, such as ["#honk"], not "#honk"',
+    );
+    expect(configError({ servers: [{ host, nick: 5 }] })).toEndWith('honk.json: "nick" of irc.libera.chat must be a string, not 5');
+    expect(configError({ servers: [{ host, port: "6697" }] })).toEndWith(
+      'honk.json: "port" of irc.libera.chat must be a whole number from 1 to 65535, not "6697"',
+    );
+    expect(configError({ servers: [{ host, port: 0 }] })).toContain('"port" of irc.libera.chat must be');
+    expect(configError({ servers: [{ host, tls: "yes" }] })).toEndWith('honk.json: "tls" of irc.libera.chat must be true or false, not "yes"');
+    expect(configError({ servers: [{ host, autoConnect: 1 }] })).toContain('"autoConnect" of irc.libera.chat must be true or false');
+  });
+
+  test("a password of the wrong type is not shown in the error", () => {
+    const message = configError({ servers: [{ host: "irc.libera.chat", password: 123456, serverPassword: "x" }] });
+    expect(message).toEndWith('honk.json: "password" of irc.libera.chat must be a string');
+    expect(configError({ servers: [{ host: "irc.libera.chat", serverPassword: ["hunter2"] }] })).not.toContain("hunter2");
+  });
+
+  test("an entry with no host names its place in the list", () => {
+    expect(configError({ servers: [{ host: "irc.libera.chat" }, { nick: "goose" }] })).toEndWith(
+      'honk.json: server 2 needs a "host", such as "irc.libera.chat"',
+    );
+    expect(configError({ servers: [{ host: 123 }] })).toEndWith('honk.json: "host" of server 1 must be a string, not 123');
+  });
+
+  test("null is the same as leaving the key out", () => {
+    const [server] = load(JSON.stringify({ servers: [{ host: "irc.libera.chat", nick: null, port: null, tls: null, channels: null }] })).servers;
+    expect(server).toMatchObject({ host: "irc.libera.chat", port: 6697, tls: true, channels: [] });
+    expect(server!.nick).toBeString();
+  });
+});
+
 describe("the mouse setting", () => {
   test("is on when the key is missing, and with no config file", () => {
     expect(load('{ "servers": [] }').mouse).toBe(true);

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allDocs } from "./docsPages.ts";
 import { configSchema, configSchemaText, SCHEMA_URL } from "./configSchema.ts";
+import { ConfigError } from "./configValues.ts";
 import { startClientSettings } from "./clientSettings.ts";
 import { loadConfig, readConfig } from "./config.ts";
 import { SETTINGS } from "./settings.ts";
@@ -295,6 +296,27 @@ describe("configSchema", () => {
       }
     });
     expect(refused.map((c) => JSON.stringify(c))).toEqual([]);
+  });
+
+  // The other way round: a server value of the wrong type that the schema refuses must be
+  // a ConfigError, not a stack trace or a failure at connect (#665).
+  test("a server key of the wrong type is a ConfigError when the schema refuses it", () => {
+    const wrong: Record<string, unknown> = { string: 5, boolean: "yes", integer: "6697" };
+    const configs = Object.entries(serverSchema.properties).flatMap(([key, s]) => {
+      const type = unwrap(s).type as string;
+      return type in wrong ? [{ servers: [{ host, [key]: wrong[type] }] }] : [];
+    });
+    expect(configs.length).toBeGreaterThan(15);
+    const notRefused = configs.filter((config) => {
+      expect(check(config)).not.toEqual([]);
+      try {
+        load(config);
+        return true;
+      } catch (err) {
+        return !(err instanceof ConfigError);
+      }
+    });
+    expect(notRefused.map((c) => JSON.stringify(c))).toEqual([]);
   });
 
   test("the patterns take what honk takes", () => {
