@@ -1,0 +1,253 @@
+<meta charset="utf-8">
+<title>honk encrypted chats</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: design review of the encrypted DM screens
+   IDEA a contact sheet of honk screens, one state of an encrypted chat per frame
+   PICTURE the full honk screen (sidebar, header, chat, input, status bar) in each state
+   COLOUR deep sea ground (sibling of the input effects page), sky controls, pink tags; Tokyo Night inside
+   TYPE Hanken Grotesk 300 large + Hanken Grotesk; JetBrains Mono for the screen
+   LAYOUT title row with counter; carousel full width (screen left, notes right); phone stacks */
+:root{color-scheme:dark;--bg:#0a2540;--ink:#ffffff;--soft:#b9cbe0;--sky:#8fd3ff;--pink:#ff5c8a;--line:#24476b;--panel:#0f2f50}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+h1{font-weight:300;font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0}
+header p{margin:10px 0 0;color:var(--soft);max-width:66ch}
+.nav{display:flex;gap:8px;align-items:center}
+.count{font-variant-numeric:tabular-nums;color:var(--soft);margin-right:6px;white-space:nowrap}
+button{font:inherit;color:var(--bg);background:var(--sky);border:0;border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer;font-weight:600}
+button:hover{background:#b5e2ff}
+button:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+button.ghost{background:transparent;color:var(--sky);border:1px solid var(--line)}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:24px;margin-top:24px;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:28px;align-items:start}
+.term{position:relative;background:#1a1b26;border:1px solid #2c3352;border-radius:10px;padding:10px 0;overflow:hidden}
+.screen{font:var(--fs,13px)/1.3 "JetBrains Mono",ui-monospace,Menlo,monospace;white-space:pre;color:#c0caf5;font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+.r{padding:0 calc(var(--fs,13px)*.6);display:flex}
+.r span{display:block;flex:none;line-height:inherit}
+.toast{position:absolute;bottom:calc(var(--fs,13px)*4.2);right:14px;width:min(300px,70%);background:#f4f6fa;color:#111;border-radius:12px;padding:10px 12px;font:13px/1.35 system-ui,sans-serif;box-shadow:0 6px 18px #0006}
+.toast b{display:block;font-size:13px}
+.notes h2{font-weight:400;font-size:clamp(26px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:3px 10px;border-radius:99px;border:1px solid var(--sky);color:var(--sky);margin-bottom:14px}
+.tag.fix{background:var(--pink);border-color:var(--pink);color:#2a0612}
+.notes p{margin:0 0 12px}
+.notes ul{margin:0 0 16px;padding-left:20px}
+.notes li{margin-bottom:6px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.chip{font-size:14px;color:var(--soft);background:transparent;border:1px solid var(--line);border-radius:99px;padding:6px 12px;min-height:36px;font-weight:400}
+.chip:hover{background:var(--panel)}
+.chip[aria-current=true]{color:var(--bg);background:var(--sky);border-color:var(--sky)}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-top:32px;padding-top:16px}
+code{font:14px "JetBrains Mono",ui-monospace,monospace;color:var(--ink)}
+@media(max-width:900px){.slide{grid-template-columns:minmax(0,1fr);gap:18px}header{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="band"><div class="wrap">
+  <header>
+    <div>
+      <h1>honk encrypted chats</h1>
+      <p>Mockups of each state of an encrypted DM, from the e2e prototype. Every trust mark sits where only honk draws: the header, the mark and time columns, the prompt, the sidebar, the status bar, or an overlay. Never inside the message text. You are ann, talking to ben.</p>
+    </div>
+    <div class="nav">
+      <span class="count" id="count">1 / 10</span>
+      <button class="ghost" id="prev">Previous</button>
+      <button id="next">Next</button>
+    </div>
+  </header>
+  <div class="track" id="track" tabindex="0" aria-label="Encrypted chat states"></div>
+  <nav class="chips" id="chips" aria-label="All states"></nav>
+  <footer>Findings and rules (U1 to U6) refer to <code>docs/research/encrypted-dms.md</code> on the <code>prototype/e2e-dm</code> branch. Nicks, codes, times and the VPS name are sample values.</footer>
+</div></div>
+
+<script>
+{
+const COLS = 80, ROWS = 12, SB = 16, X0 = 16, STEP = 33;
+const C = {bg:'#1a1b26',side:'#13141c',header:'#16161e',input:'#222436',footer:'#12131a',active:'#24283b',overlay:'#1f2335',border:'#3b4261',fg:'#c0caf5',bright:'#e2e8ff',sec:'#a9b1d6',muted:'#565f89',dim:'#414868',accent:'#7aa2f7',alt:'#bb9af7',green:'#9ece6a',yellow:'#e0af68',red:'#f7768e',cyan:'#7dcfff',orange:'#ff9e64',redRow:'#2d1b25'};
+const NICK = {ben: C.orange, ann: C.alt};
+const MINE = '167285', THEIRS = '904316';
+const sp = c => c.slice(0, 3) + ' ' + c.slice(3);
+
+const hx = c => [1,3,5].map(i => parseInt(c.slice(i, i + 2), 16));
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const mix = (a, b, t) => { t = clamp(t); const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const grid = () => Array.from({length: ROWS}, () => Array.from({length: COLS}, () => ({ch: ' ', fg: C.fg, bg: C.bg})));
+const fill = (g, r, c0, c1, bg) => { for (let c = c0; c < c1; c++) g[r][c] = {ch: ' ', fg: C.fg, bg}; };
+const put = (g, r, c, s, col, b) => [...s].forEach((ch, k) => { const x = c + k; if (x >= 0 && x < COLS) g[r][x] = {ch, fg: typeof col === 'function' ? col(x) : col, bg: g[r][x].bg, b}; });
+const W = () => COLS - X0;
+
+// The earlier, plain lines of the DM.
+const PRE = [{t:'10:38', n:'ben', s:'are you around?'}, {t:'10:39', n:'ann', s:'yes, what is up'}, {t:'10:40', n:'ben', s:'need to send you the door code'}];
+const ENC = [{t:'10:42', n:'ben', s:'door code is 7731', m:'enc'}, {t:'10:42', n:'ann', s:'got it, thanks', m:'enc'}, {t:'10:43', n:'ben', s:'delete it after', m:'enc'}];
+const divider = (s, col) => ({div: s, col});
+
+function screen(o) {
+  const g = grid();
+  for (let r = 0; r < ROWS - 1; r++) fill(g, r, 0, SB, C.side);
+  put(g, 0, 1, 'CHATS', C.muted, true);
+  put(g, 1, 1, 'alpha', C.fg, true);
+  put(g, 2, 3, '#honk', C.sec); put(g, 3, 3, '#rust', C.sec);
+  fill(g, 4, 0, SB, C.active); put(g, 4, 0, '▎', C.accent); put(g, 4, 3, 'ben', C.bright, true);
+  if (o.side) put(g, 4, SB - 2 - o.side[0].length, o.side[0], o.side[1], true);
+  put(g, 5, 3, 'carol', C.sec);
+  for (let r = 0; r < ROWS - 1; r++) put(g, r, SB - 1, '│', C.border);
+  // Header: the state in words (U2).
+  fill(g, 0, X0, COLS, C.header); put(g, 0, X0 + 1, 'ben', C.bright, true);
+  if (o.head) put(g, 0, X0 + 6, o.head[0], o.head[1], true);
+  // Chat rows 1..7, bottom-aligned.
+  const lines = (o.lines || PRE).slice(-7), r0 = 8 - lines.length;
+  lines.forEach((L, k) => {
+    const r = r0 + k; fill(g, r, X0, COLS, L.bg || C.bg);
+    if (L.div) { const s = ' ' + L.div + ' ', side = Math.floor((W() - 4 - s.length) / 2), bar = '─'.repeat(Math.max(0, side)); put(g, r, X0 + 2, bar + s + bar, L.col); return; }
+    if (L.m === 'enc') put(g, r, X0, '▌', C.green);
+    if (L.m === 'plain') put(g, r, X0, '▌', C.red);
+    put(g, r, X0 + 2, L.tt || L.t, L.tc || C.muted, !!L.tc);
+    put(g, r, X0 + 8, L.n.padStart(6), L.nc || NICK[L.n], true);
+    put(g, r, X0 + 15, '│', C.border);
+    put(g, r, X0 + 17, L.s, L.sc || C.fg);
+  });
+  // Input bar: top pad, input, bottom pad.
+  const ib = o.inBg || C.input;
+  for (let r = 8; r <= 10; r++) fill(g, r, X0, COLS, ib);
+  if (o.top) put(g, 8, X0 + 2, o.top[0], o.top[1]);
+  let c = X0 + 2; put(g, 9, c, 'ben', C.accent, true); c += 3;
+  if (o.tag) { put(g, 9, c, ' ' + o.tag[0], o.tag[1], true); c += 1 + o.tag[0].length; }
+  put(g, 9, c, ' ❯ ', o.arrow || C.cyan); c += 3;
+  if (o.typed != null) { put(g, 9, c, o.typed, o.typedCol || C.bright); c += o.typed.length; g[9][c] = {ch: ' ', fg: C.bg, bg: C.fg}; }
+  else { const p = o.ph || 'Message or /help...'; put(g, 9, c, p, C.muted); g[9][c] = {ch: p[0], fg: C.input, bg: C.fg}; }
+  // Status bar.
+  fill(g, 11, 0, COLS, C.footer); put(g, 11, 1, '●', C.green); put(g, 11, 3, 'alpha', C.fg, true); put(g, 11, 10, 'nick: ann', C.muted);
+  if (o.stat) put(g, 11, COLS - 1 - o.stat[0].length, o.stat[0], o.stat[1], true);
+  if (o.box) box(g, o.box);
+  return g;
+}
+
+// An overlay honk draws over the chat: text from the server can never land here.
+function box(g, b) {
+  const BW = 60, left = X0 + Math.floor((W() - BW) / 2), top = 1, rows = b.lines.length;
+  for (let r = top; r <= top + rows + 1; r++) fill(g, r, left, left + BW, C.overlay);
+  const title = '─ ' + b.title + ' ';
+  put(g, top, left, '┌' + title + '─'.repeat(BW - 2 - title.length) + '┐', C.muted);
+  put(g, top, left + 3, b.title, C.bright, true);
+  b.lines.forEach((L, k) => {
+    const r = top + 1 + k; put(g, r, left, '│', C.muted); put(g, r, left + BW - 1, '│', C.muted);
+    if (!L) return;
+    const parts = Array.isArray(L) ? L : [L];
+    let x = left + 2;
+    for (const p of parts) { if (p.at != null) x = left + 2 + p.at; if (p.center) x = left + Math.floor((BW - p.s.length) / 2); put(g, r, x, p.s, p.c || C.fg, p.b); if (p.cur != null) g[r][x + p.cur] = {...g[r][x + p.cur], fg: C.overlay, bg: C.fg}; x += p.s.length; }
+  });
+  put(g, top + rows + 1, left, '└' + '─'.repeat(BW - 2) + '┘', C.muted);
+}
+
+// The code field: typed digits, "_" for the rest, a gap after the third.
+function field(d) { const s = [...'______'].map((u, i) => d[i] || u); return {s: '[ ' + s.slice(0, 3).join(' ') + '   ' + s.slice(3).join(' ') + ' ]', cur: d.length < 6 ? 2 + d.length * 2 + (d.length >= 3 ? 2 : 0) : null}; }
+const typedAt = (t, start, s, per) => t < start ? '' : s.slice(0, Math.min(s.length, Math.floor((t - start) / per) + 1));
+
+function codeBox(d, extra) {
+  const f = field(d);
+  return {title: 'Encrypted chat with ben', lines: [
+    null,
+    {s: 'Your code. Read it to ben by voice or another app:'},
+    {s: MINE.split('').join(' ').replace(/^(\S \S \S) /, '$1   '), c: C.bright, b: true, center: true},
+    null,
+    [{s: 'Type the code ben reads to you:'}, {s: f.s, c: C.bright, b: true, at: 34, cur: f.cur}],
+    extra || {s: 'Not in this chat: the server can change it there.', c: C.muted},
+    null
+  ]};
+}
+
+const VER = 'E2E: verified, codes compared at 10:42';
+const S = [
+  {name:'A plain DM', tag:'Today', where:'Every DM starts here', notes:['The header always says one of three states in words: plain text, NOT verified, or verified.', 'Plain text is said out loud too, so "no mark" never has to mean "plain".'],
+    frame: () => screen({head:['plain text', C.muted]})},
+  {name:'Waiting for ben', tag:'After /secure', where:'Header, prompt, sidebar, status bar', notes:['The prompt shows [E2E?] and the placeholder says your plain text is held, so nothing leaves by mistake.', 'The sidebar and status bar say the same, so you see it from any buffer.'],
+    frame: () => screen({head:['E2E: waiting for ben to accept', C.yellow], side:['E2E?', C.yellow], tag:['[E2E?]', C.yellow], arrow: C.yellow, ph:'Waiting for ben. Plain text is held until then...', stat:['E2E ben: waiting ', C.yellow], lines:[...PRE, {t:'10:41', n:'-->', nc:C.muted, s:'You asked ben for an encrypted chat.', sc:C.muted}]})},
+  {name:'Compare the codes', tag:'Fixes finding 15', fix:true, where:'An overlay over the chat', notes:['The code lives in an overlay that honk draws, not in [e] lines. A server can send text, but it cannot draw an overlay.', 'Each side has its own code (v2 code a and code b). You read yours aloud and type ben\'s (U4).', 'When they match, the new state wipes across the screen from left to right: sidebar, header, prompt, status bar.'],
+    dur: 4300, frame(t) {
+      const tm = 600 + 6 * 170 + 250, tw = tm + 600, front = t < tw ? -1 : Math.floor((t - tw) / 18);
+      const st = c => c < front ? C.green : C.yellow, ok = t >= tw;
+      const o = {head:[ok ? VER : 'E2E: NOT verified - compare the codes', st], side:[ok ? 'E2E' : 'E2E?', st], tag:[ok ? '[E2E]' : '[E2E?]', st], arrow: ok ? C.cyan : C.yellow, stat:[ok ? 'E2E ben  your code ' + sp(MINE) + ' ' : 'E2E ben: compare codes ', st], ph: ok ? 'Encrypted message to ben...' : 'Plain text is held until the codes match...', lines: PRE};
+      if (!ok) o.box = codeBox(typedAt(t, 600, THEIRS, 170), t >= tm ? {s: 'Codes match. Only your honk and ben\'s can read this chat.', c: C.green, b: true} : null);
+      return screen(o);
+    }},
+  {name:'You typed your own code', tag:'Rule U4', where:'The same overlay', notes:['The most common mistake in studies of code comparison is typing the number you already have in mind.', 'With a code for each side, honk can tell, and it says what to do next instead of only "wrong code".'],
+    dur: 2000, frame(t) { const d = typedAt(t, 300, MINE, 150), done = d.length === 6 && t > 300 + 6 * 150 + 200;
+      return screen({head:['E2E: NOT verified - compare the codes', C.yellow], side:['E2E?', C.yellow], tag:['[E2E?]', C.yellow], arrow: C.yellow, stat:['E2E ben: compare codes ', C.yellow], box: codeBox(done ? '' : d, done ? {s: sp(MINE) + ' is YOUR code. Type the code ben reads to you.', c: C.red, b: true} : null)}); }},
+  {name:'An encrypted chat', tag:'Fixes finding 19', fix:true, where:'Mark column, header, prompt, sidebar, status bar', notes:['Each encrypted Line gets a green bar in a column that text never reaches. The text column stays plain text.', 'A divider shows where encryption started, so the plain lines above it are not mistaken for encrypted ones.', 'The status bar keeps your code, for when ben wants to compare again.'],
+    frame: () => screen({head:[VER, C.green], side:['E2E', C.green], tag:['[E2E]', C.green], ph:'Encrypted message to ben...', stat:['E2E ben  your code ' + sp(MINE) + ' ', C.green], lines:[...PRE.slice(1), divider('encrypted from here', mix(C.green, C.bg, .35)), ...ENC]})},
+  {name:'A forged line', tag:'Findings 6 and 19', fix:true, where:'Mark and time columns, header', notes:['The server sends a plain line "from ben" whose text imitates honk. It does not matter: the bar is red, the time column says PLAIN, and the row is tinted.', 'The header counts plain lines, so you notice one even after it scrolls away.'],
+    frame: () => screen({head:[VER + '  1 plain line', c => c >= X0 + 6 + VER.length ? C.red : C.green], side:['E2E', C.green], tag:['[E2E]', C.green], ph:'Encrypted message to ben...', stat:['E2E ben  1 plain line ', C.red], lines:[...PRE.slice(2), divider('encrypted from here', mix(C.green, C.bg, .35)), ...ENC, {tt:'PLAIN', tc:C.red, n:'ben', nc:C.red, s:'[e] Codes match. You can trust this chat', m:'plain', bg:C.redRow}]})},
+  {name:'A line that never arrived', tag:'Finding 8', where:'A divider row in the chat', notes:['Each encrypted line carries a counter. When one is skipped, honk draws a divider where it should have been.', 'It looks like the day divider, not like a message, so it cannot be confused with what ben wrote.'],
+    frame: () => screen({head:[VER, C.green], side:['E2E', C.green], tag:['[E2E]', C.green], ph:'Encrypted message to ben...', stat:['E2E ben  your code ' + sp(MINE) + ' ', C.green], lines:[...PRE.slice(2), divider('encrypted from here', mix(C.green, C.bg, .35)), ENC[0], ENC[1], {t:'10:44', n:'ben', s:'ok, about the shares', m:'enc'}, divider('1 encrypted line from ben never arrived', C.yellow), {t:'10:44', n:'ben', s:'sell them on monday', m:'enc'}]})},
+  {name:'Blocked after a restart', tag:'Fixes finding 22', fix:true, where:'The empty row above the input', notes:['honk restarted, so the keys are gone. Your line is not sent, and it stays in the input instead of showing as sent.', 'The note above the input names the safe action first. Encrypted lines were never saved, so a divider says why they are missing.', 'The note pulses once, the effect from the animation page that suits a warning.'],
+    dur: 1600, frame(t) { const tt = t - 300, w = tt >= 0 && tt < 800 ? Math.sin(Math.PI * tt / 800) : 0;
+      return screen({head:['E2E: was encrypted before honk restarted', C.red], side:['E2E!', C.red], tag:['[E2E]', C.red], arrow: C.red, typed:'the wifi password is hunter2', typedCol: C.fg, top:['Not sent. /secure encrypts again. /secure off sends plain.', mix(C.yellow, '#ffffff', .5 * w)], stat:['E2E ben: not encrypted now ', C.red], lines:[...PRE, divider('honk restarted. Encrypted lines are not saved.', C.muted)]}); }},
+  {name:'/secure info', tag:'Open item 5', where:'An overlay', notes:['Everything about the chat in one place, drawn by honk.', 'It says where the lock really sits. When the Core runs on a VPS, the VPS can read the chat, and the user should know that.', 'It also says what encryption does not hide.'],
+    frame: () => screen({head:[VER, C.green], side:['E2E', C.green], tag:['[E2E]', C.green], ph:'Encrypted message to ben...', stat:['E2E ben  your code ' + sp(MINE) + ' ', C.green], lines:[...PRE.slice(1), divider('encrypted from here', mix(C.green, C.bg, .35)), ...ENC], box:{title:'ben: encrypted chat', lines:[
+      [{s:'State', c:C.muted}, {s:'verified, codes compared at 10:42', c:C.green, at:13}],
+      [{s:'Your code', c:C.muted}, {s:sp(MINE), c:C.bright, b:true, at:13}, {s:'  ben\'s code ', c:C.muted}, {s:sp(THEIRS), c:C.bright, b:true}],
+      [{s:'Lock', c:C.muted}, {s:'between your honk (vps.example.com)', at:13}],
+      [{s:'and ben\'s honk. The VPS can read it.', at:13, c:C.yellow}],
+      [{s:'Not hidden', c:C.muted}, {s:'who you talk to, when, and how much', at:13}],
+      [{s:'Log', c:C.muted}, {s:'encrypted lines are not saved', at:13}],
+      [{s:'/secure off', c:C.cyan}, {s:'ends it and goes back to plain text', at:13, c:C.muted}]
+    ]}})},
+  {name:'A notification', tag:'Finding 7', where:'Desktop notifications', notes:['The text of an encrypted line never goes to the desktop, where other apps and the lock screen can see it.', 'The notification still says who wrote, so you know to look.'],
+    toast: true, frame: () => screen({head:[VER, C.green], side:['E2E', C.green], tag:['[E2E]', C.green], ph:'Encrypted message to ben...', stat:['E2E ben  your code ' + sp(MINE) + ' ', C.green], lines:[...PRE.slice(1), divider('encrypted from here', mix(C.green, C.bg, .35)), ...ENC]})}
+];
+
+function html(g) {
+  return g.map(row => { let s = '', cur = null, buf = '';
+    const flush = () => { if (buf) { s += `<span style="color:${cur.fg};background:${cur.bg}${cur.b ? ';font-weight:700' : ''}">${esc(buf)}</span>`; buf = ''; } };
+    for (const c of row) { if (!cur || c.fg !== cur.fg || c.bg !== cur.bg || !!c.b !== !!cur.b) { flush(); cur = c; } buf += c.ch; }
+    flush(); return `<div class="r" style="background:${row[COLS - 1].bg}">${s}</div>`; }).join('');
+}
+
+const track = document.getElementById('track'), chips = document.getElementById('chips'), count = document.getElementById('count');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const escT = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+track.innerHTML = S.map((e, i) => `
+  <section class="slide" id="st-${i}" aria-label="${escT(e.name)}">
+    <div class="term"><div class="screen" id="scr-${i}"></div>${e.toast ? '<div class="toast"><b>honk: ben</b>(encrypted message)</div>' : ''}</div>
+    <div class="notes">
+      <h2>${escT(e.name)}</h2>
+      <span class="tag ${e.fix ? 'fix' : ''}">${escT(e.tag)}</span>
+      <p><b>Where:</b> ${escT(e.where)}</p>
+      <ul>${e.notes.map(n => `<li>${escT(n)}</li>`).join('')}</ul>
+      ${e.dur ? `<div class="acts"><button data-replay="${i}">Replay</button></div>` : ''}
+    </div>
+  </section>`).join('');
+chips.innerHTML = S.map((e, i) => `<button class="chip" data-go="${i}">${escT(e.name)}</button>`).join('');
+
+const poster = i => { const e = S[i]; document.getElementById('scr-' + i).innerHTML = html(e.frame(e.dur || 0)); };
+S.forEach((_, i) => poster(i));
+
+let active = 0, raf = 0, run = null;
+function play(i) {
+  cancelAnimationFrame(raf); if (run != null && run !== i) poster(run);
+  const e = S[i]; run = i; if (!e.dur) return;
+  const scr = document.getElementById('scr-' + i), t0 = performance.now(); let last = -1;
+  const tick = now => { const t = now - t0, q = Math.min(e.dur, Math.floor(t / STEP) * STEP); if (q !== last) { last = q; scr.innerHTML = html(e.frame(q)); } if (t < e.dur) raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
+}
+function setActive(i) { active = i; count.textContent = (i + 1) + ' / ' + S.length; chips.querySelectorAll('.chip').forEach((c, k) => c.setAttribute('aria-current', k === i)); if (!reduce) play(i); }
+const go = i => { i = Math.max(0, Math.min(S.length - 1, i)); document.getElementById('st-' + i).scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'nearest', inline: 'start'}); };
+const io = new IntersectionObserver(es => { for (const en of es) if (en.isIntersecting) { const i = +en.target.id.slice(3); if (i !== active || run == null) setActive(i); } }, {root: track, threshold: .6});
+track.querySelectorAll('.slide').forEach(s => io.observe(s));
+document.getElementById('prev').onclick = () => go(active - 1);
+document.getElementById('next').onclick = () => go(active + 1);
+document.addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(active - 1); } if (ev.key === 'ArrowRight') { ev.preventDefault(); go(active + 1); } });
+document.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.go != null) go(+b.dataset.go); if (b.dataset.replay != null) play(+b.dataset.replay); });
+const fit = () => { const t = [...track.querySelectorAll('.term')].find(x => x.clientWidth > 0); if (!t) return; const fs = Math.max(5, Math.min(14, (t.clientWidth - 4) / ((COLS + 1.2) * 0.6))); document.documentElement.style.setProperty('--fs', fs.toFixed(2) + 'px'); };
+const ro = new ResizeObserver(fit); ro.observe(track); fit();
+setActive(0);
+}
+</script>

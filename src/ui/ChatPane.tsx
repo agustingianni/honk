@@ -1,4 +1,4 @@
-import type { BoxRenderable, Renderable, ScrollBoxRenderable } from "@opentui/core";
+import { StyledText, fg as fgChunk, type BoxRenderable, type Renderable, type ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
 import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
@@ -38,6 +38,7 @@ import { glyphs } from "./glyphs.ts";
 import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
 import { PasteDialog } from "./PasteDialog.tsx";
 import type { Frames } from "./smoothScroll.ts";
+import { shimmerColor, useShimmer } from "./shimmer.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { hasText } from "./useSelectionCopy.ts";
 import { modeSegments } from "./modeLine.ts";
@@ -1039,6 +1040,26 @@ export function ChatPane({
       : "Message or /help...";
   const placeholderShown = inputValue !== "" || !typingShown || typingFits(cellWidth(placeholder));
 
+  // PROTOTYPE 2: a line that starts with "/" is a command. The arrow turns yellow, and
+  // a band of light sweeps once over the prompt as the line becomes a command.
+  const commandMode = inputValue.startsWith("/");
+  const promptText = promptLabel + promptArrow;
+  const promptCenter = useShimmer(commandMode ? `cmd:${promptLabel}` : null, promptText.length, 35);
+  // PROTOTYPE 3: when you open a buffer whose Enter does something else (kicked, or
+  // Enter joins), the hint in the input shimmers once.
+  const specialPlaceholder = Boolean(buffer?.kicked || buffer?.joinOnEnter);
+  const placeholderCenter = useShimmer(
+    specialPlaceholder ? `${buffer?.name}:${placeholder}` : null,
+    placeholder.length,
+    25,
+  );
+  const placeholderStyled: StyledText | string =
+    placeholderCenter === null
+      ? placeholder
+      : new StyledText(
+          [...placeholder].map((ch, i) => fgChunk(shimmerColor(i, placeholderCenter, theme.fgMuted, theme.fgBright))(ch)),
+        );
+
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
@@ -1131,10 +1152,23 @@ export function ChatPane({
         alignItems="flex-start"
       >
         <text>
-          <span fg={theme.accent}>
-            <strong>{promptLabel}</strong>
-          </span>
-          <span fg={theme.cyan}>{promptArrow}</span>
+          {promptCenter === null ? (
+            <>
+              <span fg={theme.accent}>
+                <strong>{promptLabel}</strong>
+              </span>
+              <span fg={commandMode ? theme.yellow : theme.cyan}>{promptArrow}</span>
+            </>
+          ) : (
+            [...promptText].map((ch, i) => (
+              <span
+                key={i}
+                fg={shimmerColor(i, promptCenter, i < promptLabel.length ? theme.accent : theme.yellow, theme.fgBright)}
+              >
+                {i < promptLabel.length ? <strong>{ch}</strong> : ch}
+              </span>
+            ))
+          )}
         </text>
         {inputFocused ? (
           <InputHint
@@ -1153,7 +1187,9 @@ export function ChatPane({
           focused={inputFocused && !pendingPaste}
           maxLength={INPUT_MAX_LENGTH}
           value={inputValue}
-          placeholder={placeholderShown ? placeholder : ""}
+          // PROTOTYPE: Input types its placeholder as a string, but the Textarea under it
+          // draws StyledText too.
+          placeholder={(placeholderShown ? placeholderStyled : "") as string}
           {...inputColors()}
           onInput={handleInput}
           onSubmit={handleSubmit}

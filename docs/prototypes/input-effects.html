@@ -1,0 +1,259 @@
+<meta charset="utf-8">
+<title>honk input effects</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a review sheet for a design choice
+   IDEA a contact sheet of terminal recordings, one effect per frame
+   PICTURE the honk input bar itself, drawn cell by cell, playing each effect
+   COLOUR deep sea ground, sky for controls, signal pink for my picks, Tokyo Night inside the terminal
+   TYPE Hanken Grotesk 300 large + Hanken Grotesk; JetBrains Mono for the terminal
+   LAYOUT title row with counter; the carousel full width (terminal left, notes right); phone stacks */
+:root{color-scheme:dark;--bg:#0a2540;--ink:#ffffff;--soft:#b9cbe0;--sky:#8fd3ff;--pink:#ff5c8a;--line:#24476b;--panel:#0f2f50}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+h1{font-weight:300;font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0}
+header p{margin:10px 0 0;color:var(--soft);max-width:62ch}
+.nav{display:flex;gap:8px;align-items:center}
+.count{font-variant-numeric:tabular-nums;color:var(--soft);margin-right:6px;white-space:nowrap}
+button{font:inherit;color:var(--bg);background:var(--sky);border:0;border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer;font-weight:600}
+button:hover{background:#b5e2ff}
+button:focus-visible,.chip:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+button.ghost{background:transparent;color:var(--sky);border:1px solid var(--line)}
+button.ghost[aria-pressed=true]{background:var(--panel);border-color:var(--sky)}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:24px;margin-top:24px;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start}
+.term{background:#1a1b26;border:1px solid #2c3352;border-radius:10px;padding:14px 0;overflow:hidden;box-shadow:0 1px 0 #ffffff10 inset}
+.screen{font:var(--fs,14px)/1.25 "JetBrains Mono",ui-monospace,Menlo,monospace;white-space:pre;color:#c0caf5;font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+.r{padding:0 calc(var(--fs,14px)*.6)}
+.meta{display:flex;justify-content:space-between;gap:12px;color:#565f89;font:13px "JetBrains Mono",ui-monospace,monospace;padding:12px 14px 0;flex-wrap:wrap}
+.notes h2{font-weight:400;font-size:clamp(26px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--soft);margin-bottom:14px}
+.tag.pick{background:var(--pink);border-color:var(--pink);color:#2a0612}
+.tag.built{border-color:var(--sky);color:var(--sky)}
+.notes p{margin:0 0 14px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0 0 18px;font-size:15px}
+dt{color:var(--soft)}
+dd{margin:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.chip{font-size:14px;color:var(--soft);background:transparent;border:1px solid var(--line);border-radius:99px;padding:6px 12px;min-height:36px;font-weight:400}
+.chip:hover{background:var(--panel)}
+.chip[aria-current=true]{color:var(--bg);background:var(--sky);border-color:var(--sky)}
+.chip .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pink);margin-right:7px;vertical-align:1px}
+.chip[aria-current=true] .dot{background:#2a0612}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-top:32px;padding-top:16px}
+footer a{color:var(--sky)}
+footer ul{margin:6px 0 0;padding-left:18px}
+@media(max-width:820px){.slide{grid-template-columns:minmax(0,1fr);gap:18px}header{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="band"><div class="wrap">
+  <header>
+    <div>
+      <h1>honk input effects</h1>
+      <p>Thirteen animations for the input bar and the welcome screen, drawn the way a terminal draws them: whole cells, about 30 frames a second. Each one plays when you reach it. Dots mark my picks.</p>
+    </div>
+    <div class="nav">
+      <span class="count" id="count">1 / 13</span>
+      <button class="ghost" id="prev" aria-label="Previous effect">Previous</button>
+      <button id="next" aria-label="Next effect">Next</button>
+    </div>
+  </header>
+  <div class="track" id="track" tabindex="0" aria-label="Effects"></div>
+  <nav class="chips" id="chips" aria-label="All effects"></nav>
+  <footer>
+    Ideas from:
+    <ul>
+      <li><a href="https://www.github.com/ChrisBuilds/terminaltexteffects">TerminalTextEffects</a> (<a href="https://chrisbuilds.github.io/terminaltexteffects/effects/decrypt">decrypt</a>, print, middle-out)</li>
+      <li><a href="https://github.com/charmbracelet/harmonica">Harmonica</a>, Charm's spring animation library</li>
+      <li><a href="https://elements.ai-sdk.dev/components/shimmer">AI SDK Shimmer</a> and <a href="https://ui.elevenlabs.io/docs/components/shimmering-text">ElevenLabs shimmering text</a>, the "Thinking" label style</li>
+      <li><a href="https://docs.rs/crate/tui-spinner/0.2.3/source/README.md">tui-spinner</a>, the bouncing-dot spinner</li>
+    </ul>
+  </footer>
+</div></div>
+
+<script>
+{
+const COLS = 62, STEP = 33;
+const C = {bg:'#1a1b26',input:'#222436',footer:'#12131a',fg:'#c0caf5',bright:'#e2e8ff',muted:'#565f89',dim:'#414868',accent:'#7aa2f7',alt:'#bb9af7',green:'#9ece6a',yellow:'#e0af68',red:'#f7768e',cyan:'#7dcfff',gutter:'#3b4261',mention:'#2b2135'};
+const KICK = 'You are not in #honk. Type /join to rejoin...';
+const HINT = 'Message or /help...';
+const LABEL = 'alpha/#honk', ARROW = ' ❯ ';
+const W = COLS - 2;
+
+const hx = c => [1,3,5].map(i => parseInt(c.slice(i, i + 2), 16));
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const mix = (a, b, t) => { t = clamp(t); const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const rnd = (i, k) => (((i + 1) * 73856093 ^ (k + 7) * 19349663) >>> 0) % 1000 / 1000;
+const sh = (i, c, band = 3) => { const d = Math.abs(i - c); return d > band ? 0 : Math.cos(d / (band + 1) * Math.PI / 2); };
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const txt = (s, fg, b) => [...s].map(ch => ({ch, fg, b}));
+const R = (bg, cells) => { cells = cells.slice(0, COLS); while (cells.length < COLS) cells.push({ch:' '}); return {bg, cells}; };
+const chat = (time, nick, nc, text, bg = C.bg, tc = C.fg) => R(bg, [...txt(' ' + time, C.muted), ...txt(nick.padStart(7), nc, true), ...txt(' │ ', C.gutter), ...txt(text, tc)]);
+const prompt = (col = (i, lab) => lab ? C.accent : C.cyan) => [...LABEL + ARROW].map((ch, i) => ({ch, fg: col(i, i < LABEL.length), b: i < LABEL.length}));
+const ph = (s, col = () => C.muted) => { const cells = [...s].map((ch, i) => ({ch, fg: col(i)})); if (cells.length) cells[0] = {ch: s[0], fg: C.input, bg: C.fg}; else cells.push({ch:' ', bg: C.fg}); return cells; };
+const typed = v => [...txt(v, C.bright), {ch:' ', bg: C.fg}];
+const status = (left, right = '^K omnibox  ^F search  ^C quit') => { const l = left || [...txt(' ●', C.green), ...txt(' alpha', C.fg, true), ...txt('  nick: goose', C.muted)]; const r = typeof right === 'string' ? txt(right + ' ', C.muted) : right; const gap = Math.max(1, COLS - l.length - r.length); return [...l, ...txt(' '.repeat(gap)), ...r]; };
+const line = (len, from, col, ch = '━') => { const cells = txt(' '.repeat(W + 1)); for (let k = 0; k < len; k++) if (from + k >= 0 && from + k < W) cells[1 + from + k] = {ch, fg: col}; return cells; };
+
+function scene(o = {}) {
+  const ib = o.inBg || C.input;
+  return [
+    chat('10:38', 'alice', '#ff9e64', 'did anyone try the new build?'),
+    chat('10:39', 'bob', '#9ece6a', 'works fine here'),
+    o.line3 || (o.kicked ? chat('10:40', '<--', C.red, 'alice kicked you from #honk (demo)', C.bg, C.muted) : chat('10:40', 'carol', C.alt, 'nice, thanks')),
+    R(ib, o.top || []),
+    R(ib, [{ch:' '}, ...(o.prompt || prompt()), ...(o.content || ph(o.kicked ? KICK : HINT))]),
+    R(ib, []),
+    R(C.footer, o.status || status())
+  ];
+}
+
+// Typing "/join #rust", then deleting it.
+function script(start, text, per, delAt, delPer) {
+  const ev = [];
+  for (let k = 1; k <= text.length; k++) ev.push([start + (k - 1) * per, text.slice(0, k)]);
+  if (delAt != null) for (let k = text.length - 1; k >= 0; k--) ev.push([delAt + (text.length - 1 - k) * delPer, text.slice(0, k)]);
+  const at = t => { let v = ''; for (const [a, s] of ev) if (a <= t) v = s; return v; };
+  return {at, end: delAt != null ? delAt + (text.length - 1) * delPer : start + (text.length - 1) * per};
+}
+const CMD = '/join #rust';
+const cmdContent = v => v ? typed(v) : ph(HINT);
+const P = (LABEL + ARROW).length;
+const LC = mix(C.yellow, C.input, .35);
+
+function lineEffect(fromMiddle) {
+  const s = script(400, CMD, 90, 2400, 40), tc = 400, tf = s.end;
+  return {
+    dur: tf + 200 + 600,
+    frame(t) {
+      const v = s.at(t), cmd = v.startsWith('/');
+      let len = 0;
+      if (t >= tc && t < tf) len = Math.round(W * (1 - (1 - clamp((t - tc) / 260)) ** 3));
+      else if (t >= tf) len = Math.round(W * (1 - clamp((t - tf) / 200) ** 2));
+      const from = fromMiddle ? Math.floor((W - len) / 2) : 0;
+      return scene({top: line(len, from, LC), prompt: prompt((i, lab) => lab ? C.accent : cmd ? C.yellow : C.cyan), content: cmdContent(v)});
+    }
+  };
+}
+
+const E = [
+  {name:'Shimmer on the hint', tag:['built','In the Ghostty prototype'], where:'The hint in a kicked or "Enter joins" buffer', when:'You open the buffer', from:'ChatGPT\'s "Thinking" label', note:'A bright band moves once across the hint. It catches the eye, but it is a lot of movement for a warning.',
+    ...(() => { const dur = 300 + (KICK.length + 7) * 25 + 400; return {dur, frame(t) { const c = t < 300 ? -99 : -3 + Math.floor((t - 300) / 25); return scene({kicked:true, content: ph(KICK, i => mix(C.muted, C.bright, sh(i, c)))}); }}; })()},
+  {name:'Shimmer on the prompt', tag:['built','In the Ghostty prototype'], where:'The prompt, when the line starts with "/"', when:'You type "/"', from:'ChatGPT\'s "Thinking" label', note:'The arrow turns yellow and a band moves once across the prompt. After the band is gone, only the arrow color says you are in command mode.',
+    ...(() => { const s = script(400, CMD, 90); return {dur: s.end + 600, frame(t) { const v = s.at(t), cmd = v.startsWith('/'), c = t < 400 ? -99 : -3 + Math.floor((t - 400) / 35); return scene({prompt: prompt((i, lab) => mix(lab ? C.accent : cmd ? C.yellow : C.cyan, C.bright, sh(i, c))), content: cmdContent(v)}); }}; })()},
+  {name:'Pulse', tag:['pick','My pick for the hint'], where:'The hint in a kicked or "Enter joins" buffer', when:'You open the buffer', from:'A notification badge that glows once', note:'The whole hint gets brighter at once, then fades back. Nothing moves, so it says "look here" without the motion of the shimmer.',
+    dur: 1500, frame(t) { const tt = t - 300, w = tt >= 0 && tt < 800 ? Math.sin(Math.PI * tt / 800) : 0; return scene({kicked:true, content: ph(KICK, () => mix(C.muted, C.bright, w))}); }},
+  {name:'Color wipe', tag:['pick','My pick for command mode'], where:'The prompt, when the line starts with "/"', when:'You type "/", and again when you delete it', from:'TerminalTextEffects "wipe"', note:'Yellow flows in from the left and stays while the line is a command. Delete the "/" and the old colors flow back. The end state is different from the start, so the mode stays visible.',
+    ...(() => { const s = script(400, CMD, 90, 2300, 40), tc = 400, tf = s.end; const norm = (i, lab) => lab ? C.accent : C.cyan;
+      return {dur: tf + P * 30 + 500, frame(t) { const v = s.at(t); let col = norm;
+        if (t >= tc && t < tf) { const f = Math.floor((t - tc) / 30) + 1; col = (i, lab) => i < f ? C.yellow : norm(i, lab); }
+        else if (t >= tf) { const f = Math.floor((t - tf) / 30) + 1; col = (i, lab) => i < f ? norm(i, lab) : C.yellow; }
+        return scene({prompt: prompt(col), content: cmdContent(v)}); }}; })()},
+  {name:'Typewriter', tag:['','Too slow to read'], where:'The hint in a kicked or "Enter joins" buffer', when:'You open the buffer', from:'TerminalTextEffects "print"', note:'The hint appears one letter at a time. You notice it, but you wait for the text each time you open the buffer.',
+    dur: 300 + KICK.length * 22 + 500, frame(t) { const n = t < 300 ? 0 : Math.min(KICK.length, Math.floor((t - 300) / 22) + 1); return scene({kicked:true, content: ph(KICK.slice(0, n))}); }},
+  {name:'Decrypt', tag:['','Better on the welcome logo'], where:'The hint in a kicked or "Enter joins" buffer', when:'You open the buffer', from:'TerminalTextEffects "decrypt"', note:'Each letter starts as a random character and settles into the real one. Fun, but you cannot read it while it runs, which is wrong for a warning.',
+    ...(() => { const G = '!#$%&*+<>?@[]{}~0123456789abcdef', set = i => 300 + i * 14 + rnd(i, 1) * 400;
+      return {dur: 300 + KICK.length * 14 + 400 + 120 + 400, frame(t) { const k = Math.floor(t / 66);
+        const cells = [...KICK].map((ch, i) => { const s = set(i); if (t < s) return {ch: G[Math.floor(rnd(i, k) * G.length)], fg: rnd(i, k + 9) < .5 ? C.dim : mix(C.alt, C.input, .35)}; return {ch, fg: t < s + 120 ? C.bright : C.muted}; });
+        cells[0] = {...cells[0], fg: C.input, bg: C.fg};
+        return scene({kicked:true, content: cells}); }}; })()},
+  {name:'Growing line', tag:['pick','My pick, with the wipe'], where:'The empty row above the input (comfortable density)', when:'You type "/", and again when you delete it', from:'A progress bar', note:'A thin line grows across the empty row and stays while the line is a command. You see the mode from the corner of your eye. The compact density has no empty row, so the line is left out there.',
+    ...lineEffect(false)},
+  {name:'Line from the middle', tag:['','Option'], where:'The empty row above the input (comfortable density)', when:'You type "/", and again when you delete it', from:'TerminalTextEffects "middleout"', note:'The same line, but it opens from the center. It reads less like progress and more like "a mode is on".',
+    ...lineEffect(true)},
+  {name:'Background flash', tag:['','Keep it for mentions'], where:'The whole input bar', when:'Someone says your nick', from:'A visual bell', note:'The input bar gets a lighter background for a moment, then fades back. It is the strongest effect here, so it should only mean "someone needs you".',
+    dur: 1600, frame(t) { const tt = t - 300, w = tt < 0 ? 0 : tt < 90 ? tt / 90 : 1 - (1 - clamp(1 - (tt - 90) / 700)) ** 1; return scene({line3: tt >= 0 ? R(C.mention, [...txt(' 10:41', C.muted), ...txt('  alice', '#ff9e64', true), ...txt(' │ ', C.gutter), ...txt('goose', C.bright, true), ...txt(': are you around?', C.fg)]) : null, inBg: mix(C.input, C.accent, .28 * w * w)}); }},
+  {name:'Spring label', tag:['','Rough in whole cells'], where:'The right end of the input row', when:'You type "/", and again when you delete it', from:'Harmonica springs', note:'A "command" label slides in and bounces once before it settles. A terminal can only move it by whole cells, so the bounce looks jumpy next to the smooth effects.',
+    ...(() => { const s = script(400, CMD, 90, 2600, 40), tc = 400, tf = s.end, B = ' command ', tgt = COLS - 1 - B.length, w0 = 16, z = .4, wd = w0 * Math.sqrt(1 - z * z);
+      return {dur: tf + (COLS - tgt) * 18 + 500, frame(t) { const v = s.at(t), rows = scene({prompt: prompt((i, lab) => lab ? C.accent : v.startsWith('/') ? C.yellow : C.cyan), content: cmdContent(v)});
+        let x = null; if (t >= tc && t < tf) { const d = (t - tc) / 1000; x = Math.round(tgt + 18 * Math.exp(-z * w0 * d) * Math.cos(wd * d)); } else if (t >= tf) x = tgt + Math.round((t - tf) / 18);
+        if (x != null) [...B].forEach((ch, k) => { if (x + k >= 0 && x + k < COLS) rows[4].cells[x + k] = {ch, fg: C.bg, bg: C.yellow, b: true}; });
+        return rows; }}; })()},
+  {name:'Scanner', tag:['','Loops, costs CPU'], where:'The empty row above the input', when:'While honk connects or reconnects', from:'tui-spinner\'s bouncing dot', note:'A bright dot with a tail runs back and forth for as long as honk connects. It is the only effect here that keeps a timer running, so it costs CPU the whole time.',
+    loop: true, dur: 0, frame(t) { const per = 2 * (W - 1), p = Math.floor(t / 18) % per, pos = p < W ? p : per - p, dir = p < W ? 1 : -1, top = txt(' '.repeat(W + 1));
+      for (let k = 7; k >= 0; k--) { const x = pos - dir * k; if (x >= 0 && x < W) top[1 + x] = {ch: '━', fg: mix(C.cyan, C.input, k / 8)}; }
+      return scene({top, status: status([...txt(' ◌', C.yellow), ...txt(' alpha', C.fg, true), ...txt('  connecting...', C.yellow)])}); }},
+  {name:'Ctrl+C countdown', tag:['pick','My pick'], where:'The empty row above the input', when:'After the first Ctrl+C', from:'honk\'s own 5-second wait (QUIT_PRESS_MS)', note:'The line shrinks over the 5 seconds honk waits for the second press. It shows real information: how much time you have left.',
+    dur: 5800, frame(t) { const tt = t - 300, on = tt >= 0 && tt < 5000, len = on ? Math.ceil(W * (1 - tt / 5000)) : 0; return scene({top: line(len, 0, mix(C.yellow, C.input, .3 * clamp(tt / 5000))), status: on ? status(null, txt('press Ctrl+C again to quit ', C.yellow)) : status()}); }},
+  {name:'Logo sweep', tag:['pick','My pick for the welcome screen'], where:'The "honk" logo on the welcome screen', when:'Once, when honk starts', from:'The light on a shiny label', note:'A band of light crosses the logo once at startup. Nothing else is on screen, so it cannot slow the chat, and every --demo visitor sees it first.',
+    ...(() => { const L = {h:['X...','X...','XXX.','X..X','X..X','X..X'], o:['....','....','.XX.','X..X','X..X','.XX.'], n:['....','....','XXX.','X..X','X..X','X..X'], k:['X...','X..X','X.X.','XX..','X.X.','X..X']}, S = '██▓▓▒░';
+      const logo = [...S].map((sh, r) => [...'honk'].map(l => [...L[l][r]].map(p => (p === 'X' ? sh : ' ').repeat(2)).join('')).join('  '));
+      const off = Math.floor((COLS - logo[0].length) / 2);
+      return {dur: (logo[0].length + 30) * 12 + 500, frame(t) { const c = -10 + Math.floor(t / 12);
+        const rows = logo.map((ln, r) => { const base = mix(C.accent, C.alt, r / 5); return R(C.bg, [...txt(' '.repeat(off)), ...[...ln].map((ch, x) => ({ch, fg: mix(base, '#ffffff', .85 * sh(x - (5 - r) * 2, c, 5))}))]); });
+        return [R(C.bg, []), ...rows]; }}; })()}
+];
+
+const track = document.getElementById('track'), chips = document.getElementById('chips'), count = document.getElementById('count');
+const slow = () => document.body.dataset.slow === '1';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function html(rows) {
+  return rows.map(r => { let s = '', cur = null, buf = '';
+    const flush = () => { if (buf) { s += `<span style="color:${cur.fg}${cur.bg ? ';background:' + cur.bg : ''}${cur.b ? ';font-weight:700' : ''}">${esc(buf)}</span>`; buf = ''; } };
+    for (const c of r.cells) { const k = {fg: c.fg || C.fg, bg: c.bg || '', b: !!c.b}; if (!cur || k.fg !== cur.fg || k.bg !== cur.bg || k.b !== cur.b) { flush(); cur = k; } buf += c.ch; }
+    flush(); return `<div class="r" style="background:${r.bg}">${s || ' '}</div>`; }).join('');
+}
+const secs = e => e.loop ? 'loops' : 'runs once, ' + (e.dur / 1000).toFixed(1) + ' s';
+
+track.innerHTML = E.map((e, i) => `
+  <section class="slide" id="fx-${i}" aria-label="${e.name}">
+    <div class="term"><div class="screen" id="scr-${i}"></div><div class="meta"><span id="frm-${i}">frame 0</span><span>${secs(e)}</span></div></div>
+    <div class="notes">
+      <h2>${e.name}</h2>
+      <span class="tag ${e.tag[0]}">${e.tag[1]}</span>
+      <p>${e.note}</p>
+      <dl><dt>Where</dt><dd>${e.where}</dd><dt>Plays</dt><dd>${e.when}</dd><dt>Idea from</dt><dd>${e.from}</dd></dl>
+      <div class="acts"><button data-replay="${i}">Replay</button><button class="ghost" data-slow aria-pressed="false">Slow motion</button></div>
+    </div>
+  </section>`).join('');
+chips.innerHTML = E.map((e, i) => `<button class="chip" data-go="${i}">${e.tag[0] === 'pick' ? '<span class="dot"></span>' : ''}${e.name}</button>`).join('');
+
+const poster = i => { const e = E[i]; document.getElementById('scr-' + i).innerHTML = html(e.frame(e.loop ? 0 : e.dur)); };
+E.forEach((_, i) => poster(i));
+
+let active = 0, raf = 0, run = null;
+function play(i) {
+  cancelAnimationFrame(raf); if (run != null && run !== i) poster(run);
+  run = i; const e = E[i], scr = document.getElementById('scr-' + i), frm = document.getElementById('frm-' + i);
+  const t0 = performance.now(); let last = -1;
+  const tick = now => {
+    const t = (now - t0) / (slow() ? 4 : 1), q = Math.floor(t / STEP) * STEP;
+    if (q !== last) { last = q; scr.innerHTML = html(e.frame(e.loop ? q : Math.min(q, e.dur))); frm.textContent = 'frame ' + Math.floor(Math.min(q, e.loop ? q : e.dur) / STEP); }
+    if (e.loop || t < e.dur) raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}
+function setActive(i) {
+  active = i; count.textContent = (i + 1) + ' / ' + E.length;
+  chips.querySelectorAll('.chip').forEach((c, k) => c.setAttribute('aria-current', k === i));
+  if (!reduce) play(i);
+}
+const go = i => { i = Math.max(0, Math.min(E.length - 1, i)); document.getElementById('fx-' + i).scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'nearest', inline: 'start'}); };
+
+const io = new IntersectionObserver(es => { for (const en of es) if (en.isIntersecting) { const i = +en.target.id.slice(3); if (i !== active || run == null) setActive(i); } }, {root: track, threshold: .6});
+track.querySelectorAll('.slide').forEach(s => io.observe(s));
+
+document.getElementById('prev').onclick = () => go(active - 1);
+document.getElementById('next').onclick = () => go(active + 1);
+document.addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(active - 1); } if (ev.key === 'ArrowRight') { ev.preventDefault(); go(active + 1); } });
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.go != null) go(+b.dataset.go);
+  if (b.dataset.replay != null) play(+b.dataset.replay);
+  if (b.hasAttribute('data-slow')) { const on = !slow(); document.body.dataset.slow = on ? '1' : ''; document.querySelectorAll('[data-slow]').forEach(x => x.setAttribute('aria-pressed', on)); play(active); }
+});
+
+const fit = () => { const t = track.querySelector('.term'); if (!t) return; const fs = Math.min(15, (t.clientWidth - 4) / ((COLS + 1.2) * 0.6)); document.documentElement.style.setProperty('--fs', fs.toFixed(2) + 'px'); };
+const ro = new ResizeObserver(fit); ro.observe(track); fit();
+setActive(0);
+}
+</script>
