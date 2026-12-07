@@ -4897,7 +4897,7 @@ export class IrcManager {
     if (!trimmed) return this.joinOnEnter();
 
     // PROTOTYPE e2e: /secure and /trust in a DM.
-    if (this.active && /^\/(secure|trust|untrust)(\s|$)/i.test(trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
+    if (this.active && this.isSecureLine(this.active.serverId, this.active.buffer, trimmed)) return this.secureCommand(this.active.serverId, this.active.buffer, trimmed);
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
@@ -5103,6 +5103,17 @@ export class IrcManager {
     return undefined;
   }
 
+  /**
+   * PROTOTYPE e2e: whether `line` is for SecureDms. /trust also pins certificates, so only
+   * "/trust list" and "/trust <GitHub name>" in a DM are taken; a fingerprint is never a name.
+   */
+  private isSecureLine(serverId: string, buffer: string, line: string): boolean {
+    if (/^\/(secure|untrust)(\s|$)/i.test(line) || /^\/trust\s+list\s*$/i.test(line)) return true;
+    const name = /^\/trust\s+(\S+)\s*$/i.exec(line)?.[1];
+    if (!name || name.includes(":") || /^[0-9a-f]{40,}$/i.test(name)) return false;
+    return this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dm";
+  }
+
   /** PROTOTYPE e2e: "/secure", "/secure 045433" or "/secure off", typed in `buffer`. */
   private secureCommand(serverId: string, buffer: string, line: string): "refused" | void {
     const arg = /^\/(trust|untrust)(\s|$)/i.test(line) ? line.slice(1).trim().toLowerCase() : line.replace(/^\/secure\s*/i, "").trim().toLowerCase();
@@ -5233,7 +5244,7 @@ export class IrcManager {
    */
   runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
-    if (/^\/(secure|trust|untrust)(\s|$)/i.test(line)) return this.secureCommand(serverId, buffer, line);
+    if (this.isSecureLine(serverId, buffer, line)) return this.secureCommand(serverId, buffer, line);
     return this.commands.run(line.slice(1), { serverId, buffer });
   }
 
