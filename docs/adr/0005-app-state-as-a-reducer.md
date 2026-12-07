@@ -48,3 +48,43 @@ copy of the `messages` array (`placeLine`), and a changed Line is a new
 object. The Core finds what changed for its Clients by comparing two
 snapshots by object identity, so code that changes a Buffer or a Line in
 place would send nothing. A test of the differ guards this rule.
+
+## A module reaches the manager through its host
+
+Added 2026-12-07 for #622. A module split out of `manager.ts` is a plain class
+that defines its own `<Module>Host`: the interface of what it needs from the
+manager. The manager fills it in with closures when it makes the module.
+`WhoisHost`, `MotdHost`, `AwayHost` and `HistoryHost` are examples.
+
+```ts
+// motd.ts: what Motd needs, in its own words
+export interface MotdHost {
+  show(buffer: string, text: string): void;
+  replyTarget(): string;
+}
+
+// manager.ts: the manager fills it in for one server
+const motd = new Motd({
+  show: (buffer, text) => this.pushMessage(serverId, buffer, makeMessage("system", text)),
+  replyTarget: () => this.replyTarget(serverId),
+});
+```
+
+A host is the module's only way out, so it shows at a glance what the module
+touches, and a test can pass a fake one. Write it so:
+
+- **Small.** Each callback is one thing the module needs.
+- **In the module's words.** `show(buffer, text)` and `fold(name)`, which say
+  what the module wants, not how the manager does it (`pushMessage`,
+  `key(serverId, name)`).
+- **Narrow.** Ask for the values the module uses, such as `fold(name)` and
+  `nick()`, so the host lists them. `server(): ServerState` hands over the
+  whole server and hides what is read.
+- **Per server, with no server id.** A module whose state is per server gets
+  one instance per server, in the server's bookkeeping, and its host and
+  methods take no server id.
+- **The module does its own work.** It takes plain names and folds them
+  itself, so a caller passes `target`, not `target` and `targetKey`.
+
+Away, MissedDms and History still take `server()`, and History still takes
+keys from its callers. Bring a module in line when you change it.
