@@ -1,3 +1,6 @@
+// Which honk this is (its version and release asset), and where honk lives: its
+// website, its GitHub repository, and the release notes of each version.
+
 // The release build (scripts/release.ts) replaces these two names with string
 // literals through `bun build --define`. When honk runs from source, nothing
 // replaces them, and `typeof` reads an undeclared name without throwing.
