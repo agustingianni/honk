@@ -14,7 +14,8 @@ import {
   takeHistoryRequest,
 } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
-import { casemappingOf, chantypesOf, nameKey } from "./names.ts";
+import { casemappingOf, chantypesOf } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import { Isupport } from "./protocol/isupport.ts";
 import { parseMessage } from "./protocol/message.ts";
