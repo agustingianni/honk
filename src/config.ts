@@ -452,6 +452,28 @@ function readServerList(path: string, value: unknown): ServerConfig[] {
 const SERVER_STRINGS = ["id", "name", "via", "host", "nick", "username", "realname", "password", "serverPassword"] as const;
 const SERVER_BOOLEANS = ["tls", "autoConnect", "allowPlaintextPassword"] as const;
 
+/**
+ * Throws a ConfigError when two server entries get the same id, given as `ids` in the
+ * order of the entries (see configEntryId). The IrcManager would merge them into one
+ * Server, and one account would be gone with no message (#659). honk does not rename one: an id that changes when you reorder the
+ * entries would move its Lines in the Log (docs/adr/0002).
+ *
+ *   checkUniqueIds("honk.json", ["Libera", "Libera"])
+ *     -> throws: honk.json: servers 1 and 2 both get the id "Libera": give each one its own "id", such as "id": "Libera-2"
+ */
+function checkUniqueIds(path: string, ids: readonly string[]): void {
+  const firstAt = new Map<string, number>();
+  for (const [idx, id] of ids.entries()) {
+    const first = firstAt.get(id);
+    if (first !== undefined) {
+      throw new ConfigError(
+        `${path}: servers ${first + 1} and ${idx + 1} both get the id ${JSON.stringify(id)}: give each one its own "id", such as "id": ${JSON.stringify(`${id}-2`)}`,
+      );
+    }
+    firstAt.set(id, idx);
+  }
+}
+
 /** Keys whose value never goes into an error message. */
 const SERVER_SECRETS: readonly string[] = ["password", "serverPassword"];
 
@@ -552,6 +574,8 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     }
     return { tlsFingerprint, tlsServerName, authMethod, clientCert };
   });
+  const ids = servers.map((s, idx) => configEntryId(s) || `server-${idx + 1}`);
+  checkUniqueIds(path, ids);
   return {
     ...settings,
     logs,
@@ -562,7 +586,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     servers: servers.map((s, idx) => {
       const { tlsFingerprint, tlsServerName, authMethod, clientCert } = checked[idx]!;
       return {
-        id: configEntryId(s) || `server-${idx + 1}`,
+        id: ids[idx]!,
         name: s.name || s.id || s.host,
         via: s.via,
         host: s.host,

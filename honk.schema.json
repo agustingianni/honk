@@ -19,7 +19,7 @@
             "properties": {
               "id": {
                 "type": "string",
-                "description": "A short name for the server, such as \"libera\". Its \"name\" when left out, else its host."
+                "description": "A short name for the server, such as \"libera\". Its \"name\" when left out, else its host. Each server needs its own id."
               },
               "name": {
                 "type": "string",
