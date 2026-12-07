@@ -203,9 +203,8 @@ function reload(io: SettingsIo): Line[] {
     if (!isFileProblem(err)) throw err;
     return [{ text: nothingChanged(err), kind: "error" }];
   }
-  const { next, report, warnings } = read;
-  const done = io.core.reloadConfig(report);
-  if (done.ok) io.use(next, warnings);
+  const done = io.core.reloadConfig(read.report);
+  if (done.ok) io.use(read.next, read.warnings);
   return done.lines;
 }
 

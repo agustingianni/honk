@@ -450,7 +450,8 @@ function readConfigFile(path: string): AppConfig | null {
 
 /**
  * The config in `parsed`, the JSON object of the file at `path`, checked. Throws a
- * ConfigError that says what is wrong. It never changes `parsed`. configSchema.test.ts
+ * ConfigError that says what is wrong. It never changes `parsed`. "keys" is passed on
+ * unchecked: those are the Client's (startClientSettings checks them). configSchema.test.ts
  * records the keys it reads, to check that honk.schema.json has the same keys.
  */
 export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig {
