@@ -84,7 +84,7 @@ import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
-import { isMissedLine, type MissedWindow, targetsOf, TARGETS_BATCH_TYPES } from "./missed.ts";
+import { MissedLines, targetsOf, TARGETS_BATCH_TYPES } from "./missed.ts";
 import { MissedDms } from "./missedDms.ts";
 import { NetworkWatcher } from "./netwatch.ts";
 import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS, sameLine } from "./replay.ts";
@@ -296,16 +296,10 @@ interface ServerControl {
   lastHeardAt?: number;
   /** The server time of the newest live line on this connection, in ms. See logSync.ts. */
   newestServerTime?: number;
-  /**
-   * Set when a registered connection is lost, or at the start from the Log's Sync
-   * marker. See missed.ts.
-   */
-  missed?: MissedWindow;
+  /** The lines missed while the connection was down, and the missed mentions to report. See missed.ts. */
+  missed: MissedLines;
   /** The DMs you missed: TARGETS and their History. See missedDms.ts. */
   missedDms: MissedDms;
-  /** Missed mentions found in history, waiting to be reported as one batch. */
-  missedMentions: MentionEvent[];
-  missedTimer: ReturnType<typeof setTimeout> | null;
   /** The /delay of the onConnect list (#363), until the lines after it run. */
   onConnectTimer?: ReturnType<typeof setTimeout>;
   /** The replies you asked for (/topic, /who, /raw MODE #honk...), and the rows of a WHO reply. See askedReplies.ts. */
@@ -351,7 +345,7 @@ interface ClosedServer {
   stayOff: boolean;
 }
 
-function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Away, history: History, joins: Joins, asked: AskedReplies): ServerControl {
+function createControl(whois: Whois, missed: MissedLines, missedDms: MissedDms, motd: Motd, away: Away, history: History, joins: Joins, asked: AskedReplies): ServerControl {
   return {
     manualDisconnect: false,
     saslHinted: false,
@@ -360,8 +354,7 @@ function createControl(whois: Whois, missedDms: MissedDms, motd: Motd, away: Awa
     registered: false,
     ready: false,
     linkUp: false,
-    missedMentions: [],
-    missedTimer: null,
+    missed,
     missedDms,
     asked,
     markReadFailShown: false,
@@ -425,12 +418,6 @@ function lineText(msg: Message): string {
   const params = msg.params.map((p, i) => (i === msg.params.length - 1 ? `:${p}` : p));
   return `${tags}${source}${[msg.command, ...params].join(" ")}`;
 }
-
-/**
- * History for all channels arrives in separate batches after the rejoin. Wait this long
- * after the last missed mention before reporting them, so they go out as one summary.
- */
-const MISSED_REPORT_DELAY_MS = 3_000;
 
 /**
  * Where a Buffer's oldest Line stands among the Log's Lines, for "older than the Buffer".
@@ -982,10 +969,15 @@ export class IrcManager {
       showReply: (lines) => this.showReply(serverId, lines),
       markBot: (nick) => handle.conn?.users.markBot(nick),
     });
+    const missed = new MissedLines({
+      report: (events) => {
+        for (const listener of this.missedListeners) listener(events);
+      },
+    });
     const missedDms = new MissedDms({
       server: () => handle.state,
-      missed: () => handle.control.missed,
-      setMissed: (window) => (handle.control.missed = window),
+      missed: () => missed.window,
+      setMissed: (window) => (missed.window = window),
       syncMarker: () => this.logRecorder?.syncMarker(serverId),
       askedTargets: () => this.logRecorder?.askedTargets(serverId),
       answeredTargets: (nicks) => this.logRecorder?.answeredTargets(serverId, nicks),
@@ -1016,7 +1008,7 @@ export class IrcManager {
     });
     const joins = new Joins({ fold });
     const asked = new AskedReplies({ fold });
-    const handle = new ServerHandle(server, createControl(whois, missedDms, motd, away, history, joins, asked));
+    const handle = new ServerHandle(server, createControl(whois, missed, missedDms, motd, away, history, joins, asked));
     this.handles.set(serverId, handle);
   }
 
@@ -3543,7 +3535,7 @@ export class IrcManager {
     const ctrl = this.controls.get(serverId);
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
-      isMissedLine(ctrl?.missed, bufferName, message) && !isMarkedRead(marker, message);
+      Boolean(ctrl?.missed.isMissed(bufferName, message)) && !isMarkedRead(marker, message);
     if (missed && this.isForYou(serverId, buf.kind, message)) {
       message = { ...message, isMention: true };
     }
@@ -3607,7 +3599,7 @@ export class IrcManager {
     if (!message.isHistory && !message.isSelf) {
       for (const listener of this.mentionListeners) listener(event);
     } else if (missed) {
-      this.queueMissedMention(serverId, event);
+      this.getControl(serverId).missed.mention(event);
     }
     return true;
   }
@@ -3651,7 +3643,7 @@ export class IrcManager {
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || isPersonal(kind)) return true;
-    const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed?.nick];
+    const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed.nick()];
     const mapping = this.casemapping(serverId);
     return (
       nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping)) ||
@@ -3696,23 +3688,7 @@ export class IrcManager {
     const since = ctrl.lastHeardAt;
     startOffline(server, new Date(since ?? Date.now()));
     if (since === undefined) return;
-    ctrl.missed = {
-      since,
-      nick: server.nick,
-      buffers: new Set(server.bufferOrder),
-    };
-  }
-
-  private queueMissedMention(serverId: string, event: MentionEvent): void {
-    const ctrl = this.getControl(serverId);
-    ctrl.missedMentions.push(event);
-    if (ctrl.missedTimer) clearTimeout(ctrl.missedTimer);
-    ctrl.missedTimer = setTimeout(() => {
-      ctrl.missedTimer = null;
-      const events = ctrl.missedMentions;
-      ctrl.missedMentions = [];
-      for (const listener of this.missedListeners) listener(events);
-    }, MISSED_REPORT_DELAY_MS);
+    ctrl.missed.lost(since, server.nick, server.bufferOrder);
   }
 
   /**
@@ -4421,7 +4397,7 @@ export class IrcManager {
   private removeServer(serverId: string): void {
     this.reopen.serverRemoved(serverId);
     const ctrl = this.controls.get(serverId);
-    if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
+    ctrl?.missed.stop();
     if (ctrl) stopOnConnect(ctrl);
     this.handles.delete(serverId);
     this.readMarkerTracker.forget(serverId);
