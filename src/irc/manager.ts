@@ -1641,9 +1641,9 @@ export class IrcManager {
     try {
       switch (ev.kind) {
         case "message":
-          return this.onMessage(serverId, conn, ev);
+          return this.onMessage(h, conn, ev);
         case "batch-end":
-          return this.onBatchEnd(serverId, conn, ev.batch);
+          return this.onBatchEnd(h, conn, ev.batch);
         case "state":
           return this.onState(h, conn, ev.state);
         case "registered":
@@ -2074,8 +2074,9 @@ export class IrcManager {
   }
 
   /** One line from the server, in wire order. */
-  private onMessage(serverId: string, conn: Connection, ev: Extract<ProtocolEvent, { kind: "message" }>): void {
-    const ctrl = this.getControl(serverId);
+  private onMessage(h: ServerHandle, conn: Connection, ev: Extract<ProtocolEvent, { kind: "message" }>): void {
+    const serverId = h.state.id;
+    const ctrl = h.control;
     const { line, view: v } = ev;
     const msg = line.msg;
     // Anything from the server shows the connection worked until now. See missed.ts.
@@ -2103,7 +2104,6 @@ export class IrcManager {
     // A draft/multiline message comes whole at the end of its batch (onMultiline). A
     // line after honk cut its batch short shows on its own.
     if (batchOf(line, MULTILINE_BATCH)?.closed === false) return;
-    if (!this.servers.has(serverId)) return;
     // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
     // An old line, such as ZNC's playback, may carry a host the nick no longer has.
     const fresh = !ev.replayed && isRecent(line, now);
@@ -2116,30 +2116,31 @@ export class IrcManager {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
       case "INVITE":
-        return this.onInvite(serverId, msg, fresh);
+        return this.onInvite(h, msg, fresh);
       case "REGISTER":
       case "VERIFY":
         return this.accountRegistrations.reply(serverId, msg.command, msg.params);
       case "SETNAME":
-        return this.onSetname(serverId, msg, ev.replayed);
+        return this.onSetname(h, msg, ev.replayed);
     }
     if (!v) return;
     const tags = lineTags(line, msg.tags.get("msgid"), bot);
     // A line of someone you ignore goes to the Log, not to the screen (#361).
     const ctcp = v.type === "privmsg" || v.type === "notice" ? v.ctcp : undefined;
     const hidden = this.ignores(serverId, msg.source, ignoreTypeOf(v.type, ctcp));
-    this.hiding(hidden, () => this.onView(serverId, conn, ev, v, tags, fresh));
+    this.hiding(hidden, () => this.onView(h, conn, ev, v, tags, fresh));
   }
 
   /** A line onMessage read, by its type. hidingLine is set for a line of someone you ignore. */
   private onView(
-    serverId: string,
+    h: ServerHandle,
     conn: Connection,
     ev: Extract<ProtocolEvent, { kind: "message" }>,
     v: Known,
     tags: LineTags,
     fresh: boolean,
   ): void {
+    const serverId = h.state.id;
     const { line } = ev;
     const msg = line.msg;
     switch (v.type) {
@@ -2154,7 +2155,7 @@ export class IrcManager {
           return;
         }
         this.chat.privmsg(serverId, v, tags);
-        return this.typingEnds(serverId, v.from, v.target);
+        return this.typingEnds(h, v.from, v.target);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
@@ -2167,9 +2168,9 @@ export class IrcManager {
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
         this.chat.notice(serverId, v, tags);
-        return this.typingEnds(serverId, v.from, v.target);
+        return this.typingEnds(h, v.from, v.target);
       case "tagmsg":
-        return this.onTagmsg(serverId, v, msg.tags, fresh);
+        return this.onTagmsg(h, v, msg.tags, fresh);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
@@ -2212,11 +2213,11 @@ export class IrcManager {
         return;
       }
       case "standard-reply":
-        return this.onStandardReply(serverId, v, line);
+        return this.onStandardReply(h, v, line);
       case "numeric":
         // "Not in it" or "no such channel" for a channel you closed: you are out, as you wanted.
         if (ev.answersPart) return;
-        return this.onNumericLine(serverId, conn, v.code, v.args);
+        return this.onNumericLine(h, conn, v.code, v.args);
       case "chghost":
         return conn.users.setHost(v.nick, v.host);
       case "away":
@@ -2249,18 +2250,20 @@ export class IrcManager {
    * Only for a Buffer that is open: a tag opens no DM. Each tag decides which lines
    * count: typing, only a live one from someone else that you don't ignore.
    */
-  private onTagmsg(serverId: string, v: ViewOf<"tagmsg">, tags: ReadonlyMap<string, string>, fresh: boolean): void {
-    const buffer = this.senderBuffer(serverId, v.from, v.target);
+  private onTagmsg(h: ServerHandle, v: ViewOf<"tagmsg">, tags: ReadonlyMap<string, string>, fresh: boolean): void {
+    const serverId = h.state.id;
+    const buffer = this.senderBuffer(h, v.from, v.target);
     if (buffer === undefined) return;
-    const self = this.same(serverId, v.from, this.servers.get(serverId)?.nick);
+    const self = this.same(serverId, v.from, h.state.nick);
     const typing = tags.get("+typing");
     if (isTypingState(typing) && fresh && !self && !this.hidingLine) this.typing.received(serverId, buffer, v.from, typing);
   }
 
   /** A message from `from` to `target` ends their typing there (typing.md). */
-  private typingEnds(serverId: string, from: string, target: string): void {
+  private typingEnds(h: ServerHandle, from: string, target: string): void {
+    const serverId = h.state.id;
     if (!this.typing.someoneTypes(serverId)) return;
-    const buffer = this.senderBuffer(serverId, from, target);
+    const buffer = this.senderBuffer(h, from, target);
     if (buffer !== undefined) this.typing.stopped(serverId, buffer, from);
   }
 
@@ -2268,9 +2271,10 @@ export class IrcManager {
    * The key of the open Buffer a line from `from` to `target` belongs to: the channel,
    * also for "@#honk", or the DM with `from`. Undefined when that Buffer is not open.
    */
-  private senderBuffer(serverId: string, from: string, target: string): string | undefined {
-    const server = this.servers.get(serverId);
-    if (!server || !from) return undefined;
+  private senderBuffer(h: ServerHandle, from: string, target: string): string | undefined {
+    const serverId = h.state.id;
+    const server = h.state;
+    if (!from) return undefined;
     const name = routeLine(target, "", from, false, this.statusmsgOf(serverId), server.chantypes).target;
     const key = this.bufferKey(serverId, name);
     return server.buffers[key] ? key : undefined;
@@ -2381,11 +2385,12 @@ export class IrcManager {
    * row, when it is `fresh`: not an old line such as a Bouncer's playback. honk never
    * joins on its own.
    */
-  private onInvite(serverId: string, msg: Message, fresh: boolean): void {
+  private onInvite(h: ServerHandle, msg: Message, fresh: boolean): void {
+    const serverId = h.state.id;
     if (this.ignores(serverId, msg.source, "invites")) return;
     const by = nickOf(msg) || "Someone";
     const [target, channel = ""] = msg.params;
-    if (target !== undefined && !this.same(serverId, target, this.servers.get(serverId)?.nick)) {
+    if (target !== undefined && !this.same(serverId, target, h.state.nick)) {
       const inChannel = bufferKindFor(channel, this.chantypes(serverId)) === "channel" && this.hasBuffer(serverId, channel);
       this.pushMessage(
         serverId,
@@ -2394,9 +2399,9 @@ export class IrcManager {
       );
       return;
     }
-    const server = this.servers.get(serverId);
+    const server = h.state;
     // Not for a channel you are in: a later /part must not offer to join it again.
-    if (fresh && server && channel && !this.conns.get(serverId)?.session.isIn(channel)) {
+    if (fresh && channel && !h.conn?.session.isIn(channel)) {
       this.endInvite(server, channel);
       server.invites = [{ channel, by }, ...(server.invites ?? [])].slice(0, MAX_INVITES);
     }
@@ -2422,10 +2427,11 @@ export class IrcManager {
    * every login, to tell the client its real name: honk keeps that name and shows
    * nothing. After the burst, another SETNAME shows when it changes the name.
    */
-  private onSetname(serverId: string, msg: Message, replayed: boolean): void {
+  private onSetname(h: ServerHandle, msg: Message, replayed: boolean): void {
+    const serverId = h.state.id;
     const realname = msg.params.at(-1);
-    if (replayed || realname === undefined || !this.same(serverId, nickOf(msg), this.servers.get(serverId)?.nick)) return;
-    const ctrl = this.getControl(serverId);
+    if (replayed || realname === undefined || !this.same(serverId, nickOf(msg), h.state.nick)) return;
+    const ctrl = h.control;
     const asked = ctrl.asked.answered("realname", realname);
     const changed = ctrl.ready && realname !== ctrl.realname;
     ctrl.realname = realname;
@@ -2447,10 +2453,11 @@ export class IrcManager {
    *   FAIL <command> <code> [<context>...] :<description>
    */
   private onStandardReply(
-    serverId: string,
+    h: ServerHandle,
     v: Extract<Known, { type: "standard-reply" }>,
     line: Line,
   ): void {
+    const serverId = h.state.id;
     if (v.level !== "FAIL") {
       this.pushMessage(
         serverId,
@@ -2465,7 +2472,7 @@ export class IrcManager {
     if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
     // A draft/multiline batch of yours was refused: that Line is "not sent".
     if (command.toUpperCase() === "BATCH") this.outbox.batchRefused(serverId);
-    const ctrl = this.getControl(serverId);
+    const ctrl = h.control;
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {
       if (ctrl.markReadFailShown) return;
@@ -2484,7 +2491,7 @@ export class IrcManager {
       }
       if (params[2]?.toUpperCase() === "TARGETS") {
         const session = this.liveSession(serverId);
-        if (session) this.getControl(serverId).missedDms.targetsFailed(session);
+        if (session) ctrl.missedDms.targetsFailed(session);
       } else if (buffer !== undefined && (!failed || failed.fill)) {
         // Not a /history you typed: the Log stops waiting for this History.
         this.logRecorder?.historyFailed(serverId, buffer);
@@ -2497,25 +2504,26 @@ export class IrcManager {
   }
 
   /** A numeric reply. `args` are its params after your nick. */
-  private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
+  private onNumericLine(h: ServerHandle, conn: Connection, code: string, args: readonly string[]): void {
+    const serverId = h.state.id;
     // MONITOR, and the refusal of honk's NICK to take your nick back. The server sends
     // these at any time, so they come before an asked reply's follow-up check.
     if (conn.firstNumerics.get(code)?.(args)) return;
-    const ctrl = this.getControl(serverId);
+    const ctrl = h.control;
     const session = conn.session;
     ctrl.asked.numeric();
     const list = modeListReply(code);
-    if (list) return this.onModeListReply(serverId, session, list.kind, list.end, args);
+    if (list) return this.onModeListReply(h, session, list.kind, list.end, args);
     // In a WHOWAS reply: the server they were on (312), the account they used (330). A
     // WHOIS reply has them too, so this comes before the modules.
-    if ((code === "312" || code === "330") && this.inWhowas(serverId, args[0]))
+    if ((code === "312" || code === "330") && this.inWhowas(h, args[0]))
       return ctrl.asked.collect("whowas", args[0] ?? "", [code, ...args]);
     // A module of this server may handle it. If none does, or the one that could says it
     // is not its reply, the switch goes on as before.
     if (ctrl.numerics.get(code)?.(args)) return;
     switch (code) {
       case "005":
-        return this.onIsupport(serverId, session, args);
+        return this.onIsupport(h, session, args);
       // The answer to LIST goes to the Channel list, never to a Buffer.
       case "321":
         return this.channelLists.start(serverId);
@@ -2589,7 +2597,7 @@ export class IrcManager {
       // A WHO reply: a 352 per person, then 315. Only one you asked for shows.
       case "352": {
         const row = whoRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
-        this.onWhoRow(serverId, conn, row);
+        this.onWhoRow(h, conn, row);
         ctrl.asked.whoRow(row);
         return;
       }
@@ -2598,7 +2606,7 @@ export class IrcManager {
         const row = whoxRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
         // Another token: someone's /raw WHO. It shows as any other reply.
         if (!row) break;
-        this.onWhoRow(serverId, conn, row);
+        this.onWhoRow(h, conn, row);
         // As a 352: the 315 after it may answer a /who of yours for the same channel.
         ctrl.asked.whoRow(row);
         return;
@@ -2622,8 +2630,7 @@ export class IrcManager {
       }
       case "221": {
         // "+iwx": your user modes. A login or a Bouncer may send it unasked: that one goes to *status.
-        const server = this.servers.get(serverId);
-        if (!server) return;
+        const server = h.state;
         server.userModes = userModesOf(args[0] ?? "");
         const asked = ctrl.asked.answered("modes", server.nick);
         const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
@@ -2655,14 +2662,14 @@ export class IrcManager {
       // "403 #gone :No such channel" answers a /topic too.
       // Not a success such as 711 (a knock went out): it fails no request.
       if (args[0] && replyKind(name) === "error") ctrl.asked.failed(args[0]);
-      return this.onNumeric(serverId, name, subject, text);
+      return this.onNumeric(h, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
     // One more WHOIS line, such as 330 or 671: see Whois.detail.
     if (ctrl.whois.detail(code, args)) return;
     // Any other reply inside a WHOWAS reply, such as 338 (the real host): honk words only
     // the 312 and the 330, and a line on its own would split the block.
-    if (this.inWhowas(serverId, args[0])) return;
+    if (this.inWhowas(h, args[0])) return;
     // Any other reply, such as "391 irc.lab :Tuesday December 1 2026" to a /raw TIME.
     const described = describeErrorReply(code, subject, text);
     if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));
@@ -2673,8 +2680,9 @@ export class IrcManager {
    * list you asked for, or its end, which shows the whole list. A list you did not ask
    * for shows nothing.
    */
-  private onModeListReply(serverId: string, session: Session, kind: ModeListKind, end: boolean, args: readonly string[]): void {
-    const asked = this.getControl(serverId).asked;
+  private onModeListReply(h: ServerHandle, session: Session, kind: ModeListKind, end: boolean, args: readonly string[]): void {
+    const serverId = h.state.id;
+    const asked = h.control.asked;
     const channel = args[0] ?? "";
     if (!end) return asked.collect(kind, channel, args);
     const kept = asked.take(kind, channel);
@@ -2690,8 +2698,8 @@ export class IrcManager {
    * away-notify, which keeps it up to date: without it, nothing would say when they
    * come back. Your own away state is server.away, which 305 clears: your row is not kept.
    */
-  private onWhoRow(serverId: string, conn: Connection, row: WhoRow): void {
-    const mine = this.same(serverId, row.nick, this.servers.get(serverId)?.nick);
+  private onWhoRow(h: ServerHandle, conn: Connection, row: WhoRow): void {
+    const mine = this.same(h.state.id, row.nick, h.state.nick);
     if (conn.session.caps.has("away-notify") && !mine) conn.users.setAway(row.nick, row.away);
     if (row.bot) conn.users.markBot(row.nick);
     this.emit();
@@ -2706,17 +2714,17 @@ export class IrcManager {
    * True while a WHOWAS reply you asked for arrives for `nick`: after its first 314.
    * Then a 312 or a 330 is part of it, not of a WHOIS reply.
    */
-  private inWhowas(serverId: string, nick: string | undefined): boolean {
-    return Boolean(this.getControl(serverId).asked.kept("whowas", nick ?? "")?.length);
+  private inWhowas(h: ServerHandle, nick: string | undefined): boolean {
+    return Boolean(h.control.asked.kept("whowas", nick ?? "")?.length);
   }
 
   /**
    * 005. The Session has applied it already, values unescaped (#188). Only the tokens on
    * this line count, as each one says something new.
    */
-  private onIsupport(serverId: string, session: Session, args: readonly string[]): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
+  private onIsupport(h: ServerHandle, session: Session, args: readonly string[]): void {
+    const serverId = h.state.id;
+    const server = h.state;
     let modesChanged = false;
     for (const token of args.slice(0, -1)) {
       // "-PREFIX" takes PREFIX away: the Session is back at the default, and so is honk.
@@ -2726,7 +2734,7 @@ export class IrcManager {
         if (!net) continue;
         server.networkName = net;
         server.name = net;
-        const conn = this.conns.get(serverId);
+        const conn = h.conn;
         if (conn && !conn.networkSaid) {
           conn.networkSaid = true;
           const at = this.endpoint(serverId);
@@ -2765,9 +2773,10 @@ export class IrcManager {
   }
 
   /** A batch closed: a live draft/multiline message, the DMs you missed (TARGETS), or History. */
-  private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
-    if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
-    const ctrl = this.getControl(serverId);
+  private onBatchEnd(h: ServerHandle, conn: Connection, batch: Batch): void {
+    const serverId = h.state.id;
+    if (batch.type === MULTILINE_BATCH) return this.onMultiline(h, batch);
+    const ctrl = h.control;
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       const lines = [...linesOf(batch)].map((l) => l.msg);
       // Only the backfill's TARGETS has a label (see askBackfillTargets).
@@ -2784,9 +2793,10 @@ export class IrcManager {
    * One that honk cut short (a limit, a disconnect) shows what came, without its msgid:
    * the whole message from History later must not look like a Replay of the part.
    */
-  private onMultiline(serverId: string, batch: Batch): void {
+  private onMultiline(h: ServerHandle, batch: Batch): void {
+    const serverId = h.state.id;
     // One in History is part of its History batch, which comes whole later.
-    if (historyOf({ kind: "batch", batch }) || !this.servers.has(serverId)) return;
+    if (historyOf({ kind: "batch", batch })) return;
     const message = multilineMessage(batch);
     if (!message) return;
     // The bot tag, on the BATCH line or on its lines (#378).
@@ -2794,7 +2804,7 @@ export class IrcManager {
     const tags = lineTags(message, batch.incomplete ? undefined : message.msgid, bot);
     const v = message.view;
     if (v?.type !== "privmsg" && v?.type !== "notice") return;
-    if (bot && v.from && isRecent(tags, Date.now())) this.conns.get(serverId)?.users.markBot(v.from);
+    if (bot && v.from && isRecent(tags, Date.now())) h.conn?.users.markBot(v.from);
     this.hiding(this.ignores(serverId, message.lines[0]?.msg.source, ignoreTypeOf(v.type, v.ctcp)), () => {
       if (v.type === "privmsg") this.chat.privmsg(serverId, v, tags);
       else this.chat.notice(serverId, v, tags);
@@ -2849,16 +2859,17 @@ export class IrcManager {
    * about (the channel or DM it names) when that is open, else where you are. A JOIN you
    * asked for on another server (from the omnibox) also shows where you are.
    */
-  private showNumericReply(serverId: string, name: string, subject: string[], text: string): void {
+  private showNumericReply(h: ServerHandle, name: string, subject: string[], text: string): void {
+    const serverId = h.state.id;
     // The bookkeeping runs even for an error that shows nothing.
     const joining = isErrorKind(name, "join") ? subject[0] : undefined;
     let requested = false;
     if (joining) {
-      const joins = this.getControl(serverId).joins;
+      const joins = h.control.joins;
       requested = joins.takeAsked(joining);
       // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
       if (joins.isCycling(joining)) {
-        this.conns.get(serverId)?.users.forget(joining);
+        h.conn?.users.forget(joining);
         this.onKicked(serverId, joining, joins.key(joining));
       }
       this.reopen.joinFailed(serverId, joining);
@@ -2890,12 +2901,13 @@ export class IrcManager {
    * A numeric reply by name (see ERROR_NUMERICS), or by number for an error with no
    * name. `subject` is the words between your nick and the text.
    */
-  private onNumeric(serverId: string, name: string, subject: string[], text: string): void {
+  private onNumeric(h: ServerHandle, name: string, subject: string[], text: string): void {
+    const serverId = h.state.id;
     if (name === "err_linkchannel") {
       // "#old is forwarded to #new": the JOIN for #new follows. If you asked for #old,
       // treat it as a request for #new, so the view moves there.
       const [from = "", to = ""] = subject;
-      if (to && this.getControl(serverId).joins.takeAsked(from)) {
+      if (to && h.control.joins.takeAsked(from)) {
         this.noteRequestedJoin(serverId, to);
       }
       // The channel to reopen moved too.
@@ -2907,7 +2919,7 @@ export class IrcManager {
       );
       return;
     }
-    this.showNumericReply(serverId, name, subject, text);
+    this.showNumericReply(h, name, subject, text);
   }
 
   /** Where replies to a command (errors, WHOIS) go: the active buffer if it is on this server. */
