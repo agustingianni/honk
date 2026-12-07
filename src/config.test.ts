@@ -93,6 +93,26 @@ describe("a wrong server entry", () => {
     expect(configError({ servers: [{ host: 123 }] })).toEndWith('honk.json: "host" of server 1 must be a string, not 123');
   });
 
+  test("two entries with the same name are a ConfigError that names both (#659)", () => {
+    const servers = [
+      { name: "Libera", host: "irc.libera.chat", nick: "alice" },
+      { name: "Libera", host: "irc.libera.chat", nick: "alice-bot" },
+    ];
+    expect(configError({ servers })).toEndWith(
+      'honk.json: servers 1 and 2 both get the id "Libera": give each one its own "id", such as "id": "Libera-2"',
+    );
+  });
+
+  test("a name equal to another entry's host is the same id, and an \"id\" on each fixes it", () => {
+    const servers = [
+      { host: "irc.example.org", nick: "a" },
+      { name: "irc.example.org", host: "bnc.example.org", nick: "b" },
+    ];
+    expect(configError({ servers })).toContain('honk.json: servers 1 and 2 both get the id "irc.example.org"');
+    const fixed = servers.map((s, idx) => ({ ...s, id: `example-${idx + 1}` }));
+    expect(load(JSON.stringify({ servers: fixed })).servers.map((s) => s.id)).toEqual(["example-1", "example-2"]);
+  });
+
   test("null is the same as leaving the key out", () => {
     const [server] = load(JSON.stringify({ servers: [{ host: "irc.libera.chat", nick: null, port: null, tls: null, channels: null }] })).servers;
     expect(server).toMatchObject({ host: "irc.libera.chat", port: 6697, tls: true, channels: [] });

@@ -452,6 +452,27 @@ function readServerList(path: string, value: unknown): ServerConfig[] {
 const SERVER_STRINGS = ["id", "name", "via", "host", "nick", "username", "realname", "password", "serverPassword"] as const;
 const SERVER_BOOLEANS = ["tls", "autoConnect", "allowPlaintextPassword"] as const;
 
+/**
+ * Throws a ConfigError when two server entries get the same id (see configEntryId). The
+ * manager would merge them into one server, and one account would be gone with no
+ * message (#659). honk does not rename one: an id that changes when you reorder the
+ * entries would move its Lines in the Log (docs/adr/0002).
+ *
+ *   checkUniqueIds("honk.json", [{"name": "Libera", ...}, {"name": "Libera", ...}])
+ *     -> throws: honk.json: servers 1 and 2 both get the id "Libera": give each one its own "id", such as "id": "Libera-2"
+ */
+function checkUniqueIds(path: string, servers: readonly { id?: unknown; name?: unknown; host?: unknown }[]): void {
+  const firstAt = new Map<string, number>();
+  servers.forEach((s, idx) => {
+    const id = configEntryId(s);
+    const first = firstAt.get(id);
+    if (first === undefined) return void firstAt.set(id, idx);
+    throw new ConfigError(
+      `${path}: servers ${first + 1} and ${idx + 1} both get the id ${JSON.stringify(id)}: give each one its own "id", such as "id": ${JSON.stringify(`${id}-2`)}`,
+    );
+  });
+}
+
 /** Keys whose value never goes into an error message. */
 const SERVER_SECRETS: readonly string[] = ["password", "serverPassword"];
 
@@ -552,6 +573,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     }
     return { tlsFingerprint, tlsServerName, authMethod, clientCert };
   });
+  checkUniqueIds(path, servers);
   return {
     ...settings,
     logs,
