@@ -2169,6 +2169,9 @@ export class IrcManager {
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
         if (fresh) conn.users.seen(msg.source);
+        // A bot's JOIN has the bot tag too (#671), so a quiet bot is marked. After the
+        // join: markBot keeps only a nick in one of your channels.
+        if (fresh && tags.bot && !this.same(serverId, v.nick, this.servers.get(serverId)?.nick)) conn.users.markBot(v.nick);
         return;
       case "part":
         this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
