@@ -21,7 +21,7 @@
 import { DEFAULT_CASEMAPPING, nameKey } from "./casemapping.ts";
 import { formatMessage, type Message } from "./message.ts";
 import { Caps, parseCapList, parseKv, wholeNumber } from "./isupport.ts";
-import { authenticateLines, SaslAbort, type Mechanism, type Reply } from "./sasl.ts";
+import { authenticateLines, needsKey, SaslAbort, type KeyRequest, type Mechanism, type Reply } from "./sasl.ts";
 import type { CertError } from "./certErrors.ts";
 
 export interface RegConfig {
@@ -135,10 +135,10 @@ export type RegOut =
   /** End this attempt and try again after the backoff. */
   | { readonly kind: "retry"; readonly why: string }
   /**
-   * More outputs that take a while: SCRAM's answer, which needs PBKDF2 (#660). Give
-   * Registration no line until `outs` settles, and then handle them as these.
+   * Make this key (deriveKey, in the thread pool) and pass it to keyReady (#660). Give
+   * Registration no line until then.
    */
-  | { readonly kind: "wait"; readonly outs: Promise<RegOut[]> }
+  | { readonly kind: "derive"; readonly request: KeyRequest }
   | { readonly kind: "fatal"; readonly reason: Fatal };
 
 /**
@@ -553,14 +553,18 @@ export class Registration {
     if (arg.length === 400) return [];
     const challenge = new Uint8Array(Buffer.from(this.saslIn, "base64"));
     this.saslIn = "";
-    let reply: Reply | Promise<Reply>;
     try {
-      reply = this.mech.respond(challenge);
+      const reply = this.mech.respond(challenge);
+      return needsKey(reply) ? [{ kind: "derive", request: reply.needKey }] : this.answer(reply);
     } catch (e) {
       return this.saslAbort(e);
     }
-    if (!(reply instanceof Promise)) return this.answer(reply);
-    return [{ kind: "wait", outs: reply.then((r) => this.answer(r), (e: unknown) => this.saslAbort(e)) }];
+  }
+
+  /** The key of the last "derive": the mechanism's answer. */
+  keyReady(salted: Buffer): RegOut[] {
+    if (this.phase !== "sasl" || !this.mech?.withKey) return [];
+    return this.answer(this.mech.withKey(salted));
   }
 
   /**
