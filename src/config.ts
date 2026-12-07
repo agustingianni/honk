@@ -378,7 +378,7 @@ function configRelativePath(configPath: string, file: string): string {
  */
 function requireTls(path: string, key: string, s: ServerConfig): void {
   if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
-    throw new ConfigError(`${path}: "${key}" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
+    throw new ConfigError(`${path}: "${key}" needs TLS, but ${s.host} is set to plain text ("tls": false or port 6667)`);
   }
 }
 
@@ -483,10 +483,12 @@ function checkServerEntry(path: string, s: unknown, idx: number): void {
     if (given(key) && typeof entry[key] !== "boolean") throw mustBe(key, "true or false");
   }
   const port = entry.port;
-  if (given("port") && !(Number.isInteger(port) && (port as number) >= 1 && (port as number) <= 65535)) {
+  if (given("port") && !(typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535)) {
     throw mustBe("port", "a whole number from 1 to 65535");
   }
   if (given("channels") && !isNameList(entry.channels)) throw mustBe("channels", 'a list of channels, such as ["#honk"]');
+  // Null too: readConfig passes "logExclude" on as it is.
+  if (entry.logExclude !== undefined && !isNameList(entry.logExclude)) throw mustBe("logExclude", 'a list of names, such as ["#secret"]');
 }
 
 function readConfigFile(path: string): AppConfig | null {
@@ -519,9 +521,6 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
   // The values of each server that need more than a type check, in their checked form.
   // `parsed` itself is never changed.
   const checked = servers.map((s) => {
-    if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
-      throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
-    }
     // Kept in the form Bun prints, so a message can show it as it is.
     const tlsFingerprint = s.tlsFingerprint === undefined ? undefined : parseFingerprint(s.tlsFingerprint);
     if (s.tlsFingerprint !== undefined) {
@@ -538,18 +537,18 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
       const argv: unknown = s[command];
       if (argv !== undefined) checkCommand(path, command, '["pass", "show", "libera"]', argv);
       if (s[key] !== undefined && s[command] !== undefined) {
-        throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
+        throw new ConfigError(`${path}: ${s.host} has both "${key}" and "${command}": keep one`);
       }
     }
     const via = s.proxy ?? settings.proxy;
     const parsedVia = typeof via === "string" ? parseProxyUrl(via) : undefined;
-    const onion = typeof parsedVia === "object" && typeof s.host === "string" ? onionProblem(parsedVia, s.host) : undefined;
+    const onion = typeof parsedVia === "object" ? onionProblem(parsedVia, s.host) : undefined;
     if (onion) throw new ConfigError(`${path}: ${onion}, such as ${JSON.stringify(String(via).replace(/^socks5:/i, "socks5h:"))}`);
     // Only tlsCert and tlsKey set it: a "clientCert" written in the file is dropped.
     const clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
     if (!clientCert && authMethod === "saslExternal") {
-      throw new ConfigError(`${path}: "authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for ${s.host ?? "this server"}`);
+      throw new ConfigError(`${path}: "authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for ${s.host}`);
     }
     return { tlsFingerprint, tlsServerName, authMethod, clientCert };
   });
@@ -585,8 +584,8 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         logExclude: s.logExclude,
         highlights: readHighlights(path, s.highlights),
         ignore: readIgnore(path, s.ignore),
-        proxy: readProxy(path, s.proxy, s.host ?? "this server"),
-        images: readServerImages(path, s.images, s.host ?? "this server"),
+        proxy: readProxy(path, s.proxy, s.host),
+        images: readServerImages(path, s.images, s.host),
         onConnect: readOnConnect(path, s.onConnect),
         ...(tlsFingerprint !== undefined ? { tlsFingerprint } : {}),
         ...(tlsServerName !== undefined ? { tlsServerName } : {}),
