@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import type { ChatMessage } from "../types.ts";
-import { timestampParam } from "./ircLine.ts";
+import { timestampParam } from "./protocol/message.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import {

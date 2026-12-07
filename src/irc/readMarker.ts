@@ -21,9 +21,7 @@
 import type { ActiveBuffer, ChatMessage, MessageKind } from "../types.ts";
 import { systemClock, type Clock } from "../clock.ts";
 import { parseTimestampParam } from "./ircLine.ts";
-import { type Casemapping, nameKey } from "./names.ts";
-
-export const READ_MARKER_CAP = "draft/read-marker";
+import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
 
 /**
  * Reads the params of a server MARKREAD, such as ["#honk", "timestamp=2026-..."], into

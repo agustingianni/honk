@@ -10,13 +10,14 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "../irc/manager.ts";
 import type { SessionOptions } from "../irc/protocol/index.ts";
 import { DEFAULT_LIMITS } from "../irc/protocol/stream.ts";
-import { type Casemapping, STATUS_BUFFER } from "../irc/names.ts";
+import { STATUS_BUFFER } from "../irc/names.ts";
+import type { Casemapping } from "../irc/protocol/casemapping.ts";
 import { nickColor } from "../theme.ts";
 import { modeSegments } from "../ui/modeLine.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 import { storedMessages } from "./scrollback.ts";
 import { BACKFILL_SINCE } from "./backfill.ts";
-import { timestampParam } from "../irc/ircLine.ts";
+import { timestampParam } from "../irc/protocol/message.ts";
 import { tempDir } from "../testTempDir.ts";
 
 /** How long a test waits for History after a reconnect. */

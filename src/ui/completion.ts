@@ -1,5 +1,5 @@
 import { SLASH_COMMANDS } from "../irc/commands.ts";
-import { type Casemapping, nameKey } from "../irc/names.ts";
+import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
 import type { ChannelEntry } from "../irc/channelList.ts";
 import type { ChatMessage, NickEntry } from "../types.ts";
 import { MAX_CHANNEL_ROWS } from "./channelSearch.ts";

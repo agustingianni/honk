@@ -11,7 +11,7 @@
  */
 
 import type { Socket } from "node:net";
-import { hostPort } from "../../connectTarget.ts";
+import { hostPort } from "./socks5.ts";
 import { oneLine, withoutControls } from "../../safeText.ts";
 import { LOGIN_REFUSED, LOGIN_WANTED, NO_CONNECT, NOT_ALLOWED, proxyError, Reader, TIMED_OUT, type ProxyServer } from "./socks5.ts";
 

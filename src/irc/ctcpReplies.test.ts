@@ -6,7 +6,7 @@ import { VERSION } from "../version.ts";
 import type { CtcpTime } from "../types.ts";
 import { ctcpReply, CtcpReplies, type CtcpRepliesHost, isoTime } from "./ctcpReplies.ts";
 import { IrcManager } from "./manager.ts";
-import { nameKey } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import { parseCtcp, type Snapshot } from "./protocol/index.ts";
 
 /** The state of an event on a server where your nick is goose. */

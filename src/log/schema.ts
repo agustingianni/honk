@@ -9,10 +9,10 @@
 
 import type { Database } from "bun:sqlite";
 import { MAX_AHEAD_MS } from "../clock.ts";
-import type { Casemapping } from "../irc/names.ts";
+import type { Casemapping } from "../irc/protocol/casemapping.ts";
 import { hideYourPasswords, isServicesNick } from "../irc/protocol/redact.ts";
 import { stripIrcFormatting } from "../notify.ts";
-import { compareVersions } from "../upgrade.ts";
+import { compareVersions } from "../version.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
 export const SCHEMA_VERSION = 7;

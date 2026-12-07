@@ -5,7 +5,10 @@
  */
 
 import { parsePrefix } from "./channels.ts";
-import { DEFAULT_CHANTYPES, nameKey, parseCasemapping, type Casemapping } from "../names.ts";
+import { nameKey, parseCasemapping, type Casemapping } from "./casemapping.ts";
+
+/** The channel types of a server that sends no CHANTYPES in 005 (RFC 2812). */
+export const DEFAULT_CHANTYPES = "#&";
 
 /** STATUSMSG when the server sends none. */
 export const DEFAULT_STATUSMSG = "@+";

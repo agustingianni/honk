@@ -16,7 +16,7 @@ export {
   type Timeouts,
   type Trace,
 } from "./session.ts";
-export { READ_MARKER_CAP } from "../readMarker.ts";
+export { READ_MARKER_CAP } from "./registration.ts";
 export type { RefusedJoin } from "./channels.ts";
 export type { IdentifySkipped, ProtocolEvent, Snapshot } from "./events.ts";
 export type { Fatal } from "./registration.ts";

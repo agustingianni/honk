@@ -22,3 +22,31 @@ export const WEBSITE = "https://agustingianni.github.io/honk/";
 export function versionLine(): string {
   return TARGET ? `honk ${VERSION} (${TARGET})` : `honk ${VERSION}`;
 }
+
+/** The suffix git describe adds to a tag for a later commit or local changes: "-5-gabc1234-dirty". */
+const AFTER_TAG = /^(-\d+-g[0-9a-f]+(-dirty)?|-dirty)$/;
+
+/**
+ * Compares two release tags such as "v0.2.0" and "v0.10.0-rc.1". Returns a
+ * negative number when a is older, 0 when they are the same, and a positive
+ * number when a is newer. Returns NaN when either one is not of that form.
+ */
+export function compareVersions(a: string, b: string): number {
+  const parse = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(v);
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return a === b ? 0 : NaN;
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(pa[i]) - Number(pb[i]);
+    if (diff !== 0) return diff;
+  }
+  // A release comes after its own pre-releases: v0.2.0 is newer than v0.2.0-rc.1.
+  // A local build that git describe names after a tag comes after that tag:
+  // v0.2.0-5-gabc1234 and v0.2.0-dirty are newer than v0.2.0 (scripts/release.ts).
+  const preA = pa[4];
+  const preB = pb[4];
+  if (preA === preB) return 0;
+  // A release ranks 0, a build after it 1, and a pre-release -1.
+  const rank = (pre: string | undefined) => (pre === undefined ? 0 : AFTER_TAG.test(pre) ? 1 : -1);
+  return rank(preA) - rank(preB) || (preA! < preB! ? -1 : 1);
+}

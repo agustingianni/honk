@@ -18,7 +18,7 @@
  * The timers around it (the 20 s SASL wait, the 60 s register wait) are in session.ts.
  */
 
-import { DEFAULT_CASEMAPPING, nameKey } from "../names.ts";
+import { DEFAULT_CASEMAPPING, nameKey } from "./casemapping.ts";
 import { formatMessage, type Message } from "./message.ts";
 import { Caps, parseCapList, parseKv, wholeNumber } from "./isupport.ts";
 import { authenticateLines, SaslAbort, type Mechanism } from "./sasl.ts";
@@ -72,6 +72,9 @@ export const PRE_AWAY_CAP = "draft/pre-away";
 
 /** The cap of REGISTER and VERIFY: /register makes an account. See src/irc/accountRegistration.ts. */
 export const ACCOUNT_REGISTRATION_CAP = "draft/account-registration";
+
+/** The cap that keeps a read marker per buffer on the server (MARKREAD). */
+export const READ_MARKER_CAP = "draft/read-marker";
 
 const isScram = (m: Mechanism): boolean => m.name.startsWith("SCRAM-");
 

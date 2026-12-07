@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   LineSplitter,
-  MAX_LINE_BYTES,
   parseLine,
   lineTags,
   parseTimestampParam,
-  timestampParam,
 } from "./ircLine.ts";
+import { timestampParam } from "./protocol/message.ts";
+import { MAX_LINE_BYTES } from "./protocol/framer.ts";
 
 test("parseLine splits tags, source, command and the trailing param", () => {
   expect(parseLine("@time=x;msgid=1 :a!b@c PRIVMSG #honk :hi there")).toEqual({

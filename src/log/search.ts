@@ -22,7 +22,7 @@
  */
 
 import type { Database } from "bun:sqlite";
-import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
+import { CASEMAPPINGS, nameKey } from "../irc/protocol/casemapping.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import type { ModeSyntax } from "../types.ts";
 import { IS_CHAT, plainOf } from "./schema.ts";

@@ -1,18 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   isOneChannel,
-  DEFAULT_CASEMAPPING,
   isChannelName,
   isUserSender,
   mentionsHighlight,
   mentionsNick,
-  nameKey,
-  parseCasemapping,
   sameNick,
   statusLine,
   statusTarget,
   UNKNOWN_SENDER,
 } from "./names.ts";
+import { DEFAULT_CASEMAPPING, nameKey, parseCasemapping } from "./protocol/casemapping.ts";
 
 test("only a nick counts as a person to message, not a server or a missing source", () => {
   expect(isUserSender("alice")).toBe(true);

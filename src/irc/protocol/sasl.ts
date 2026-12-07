@@ -9,6 +9,10 @@ import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from
 import { parseKv } from "./isupport.ts";
 import { saslprep } from "./saslprep.ts";
 
+/** The values of a server's "authMethod" config key. */
+export const AUTH_METHODS = ["sasl", "scram", "saslExternal", "NickServ"] as const;
+export type AuthMethod = (typeof AUTH_METHODS)[number];
+
 export interface Mechanism {
   readonly name: string;
   /**

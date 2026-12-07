@@ -13,9 +13,18 @@
  */
 
 import { lookup } from "node:dns/promises";
-import { isIP, type Socket } from "node:net";
-import { hostPort } from "../../connectTarget.ts";
+import { isIP, isIPv6, type Socket } from "node:net";
 import { bareHost } from "../../net/ip.ts";
+
+/**
+ * "host:port", with an IPv6 host in brackets, so that the two read apart and /connect
+ * reads the text back:
+ *
+ *   ("2001:db8::1", 7000) -> "[2001:db8::1]:7000"
+ */
+export function hostPort(host: string, port: number): string {
+  return isIPv6(host) ? `[${host}]:${port}` : `${host}:${port}`;
+}
 
 export interface ProxyServer {
   /** "http" speaks HTTP CONNECT (httpProxy.ts); without it, the proxy speaks SOCKS5. */

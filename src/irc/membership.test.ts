@@ -3,7 +3,9 @@ import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
 import { eventOf } from "./logRecorder.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
-import { DEFAULT_CHANTYPES, nameKey, STATUS_BUFFER } from "./names.ts";
+import { STATUS_BUFFER } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
+import { DEFAULT_CHANTYPES } from "./protocol/isupport.ts";
 import { UserLists } from "./userList.ts";
 import type { LineTags } from "./ircLine.ts";
 

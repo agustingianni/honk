@@ -1,4 +1,4 @@
-import { type Casemapping, nameKey } from "../irc/names.ts";
+import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import type { ChatMessage, JoinPartMode, Move } from "../types.ts";
 import { cellWidth, truncate } from "./display.ts";

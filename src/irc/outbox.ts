@@ -19,7 +19,8 @@ import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
-import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
+import { casemappingOf, sameNick } from "./names.ts";
+import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
 import { batchText, formatMessage, InvalidLineError, isMarker, multilineLines, multilineParts, type MultilinePart, type Session } from "./protocol/index.ts";
 import { hidePasswords } from "./protocol/redact.ts";
 import type { ChatMessage, ServerState } from "../types.ts";

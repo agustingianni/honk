@@ -15,7 +15,8 @@
  */
 
 import { systemClock, type Clock } from "../clock.ts";
-import { type Casemapping, sameNick } from "./names.ts";
+import { sameNick } from "./names.ts";
+import type { Casemapping } from "./protocol/casemapping.ts";
 
 /**
  * How long to wait for the PONG. Long enough for a slow link, short enough to notice a

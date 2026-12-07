@@ -6,7 +6,7 @@ import {
 } from "./readMarker.ts";
 import { fakeClock } from "../fakeClock.ts";
 import type { ActiveBuffer } from "../types.ts";
-import type { Casemapping } from "./names.ts";
+import type { Casemapping } from "./protocol/casemapping.ts";
 
 const DELAY = MARK_READ_DELAY_MS;
 

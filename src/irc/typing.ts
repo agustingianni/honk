@@ -7,7 +7,8 @@
 
 import type { Clock } from "../clock.ts";
 import { putBuffer } from "./buffers.ts";
-import { casemappingOf, nameKey, sameNick } from "./names.ts";
+import { casemappingOf, sameNick } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import type { ServerState } from "../types.ts";
 
 /** How long an "active" notice shows its nick (typing.md). */

@@ -20,7 +20,8 @@ import { parseTimestampParam } from "./ircLine.ts";
 import { type Clock, systemClock } from "../clock.ts";
 import type { MentionEvent } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
-import { type Casemapping, isChannelName, sameNick } from "./names.ts";
+import { isChannelName, sameNick } from "./names.ts";
+import type { Casemapping } from "./protocol/casemapping.ts";
 import { isReadableLine } from "./readMarker.ts";
 
 /** What honk knew when the connection was lost. */

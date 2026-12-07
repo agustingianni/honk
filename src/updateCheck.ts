@@ -8,7 +8,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { UpdateAnswer, UpdateNotice } from "./types.ts";
 import {
-  compareVersions,
   defaultReceiptPath,
   hintSentence,
   latestRelease,
@@ -16,7 +15,7 @@ import {
   REPO,
   upgradeHint,
 } from "./upgrade.ts";
-import { VERSION } from "./version.ts";
+import { compareVersions, VERSION } from "./version.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;

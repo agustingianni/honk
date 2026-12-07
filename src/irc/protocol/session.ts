@@ -14,9 +14,7 @@
  */
 
 import { systemClock, type Clock } from "../../clock.ts";
-import type { AuthMethod, Bouncer } from "../../types.ts";
-import { nameKey } from "../names.ts";
-import { READ_MARKER_CAP } from "../readMarker.ts";
+import { nameKey } from "./casemapping.ts";
 import { Channels, type RefusedJoin } from "./channels.ts";
 import type { IdentifySkipped, ProtocolEvent, Snapshot } from "./events.ts";
 import { decodeLine, LineFramer, type Encoding } from "./framer.ts";
@@ -34,9 +32,9 @@ import {
 import { MULTILINE_BATCH } from "./history.ts";
 import { multilineLimits, type MultilineLimits } from "./multiline.ts";
 import { redact } from "./redact.ts";
-import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
+import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, READ_MARKER_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
-import { external, plain, scram, type Mechanism } from "./sasl.ts";
+import { external, plain, scram, type AuthMethod, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
 import {
   byteLength,
@@ -58,6 +56,9 @@ import { certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBeP
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 import { isPrivateAddress } from "../../net/localAddress.ts";
+
+/** A Bouncer honk can tell from its caps and 005 lines (see Session.bouncer). */
+export type Bouncer = "soju" | "ZNC";
 
 export type SessionState =
   | { readonly kind: "idle" }

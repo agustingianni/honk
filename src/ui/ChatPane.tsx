@@ -5,14 +5,12 @@ import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useKeys } from "./useKeys.ts";
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import {
-  type Casemapping,
   casemappingOf,
-  DEFAULT_CASEMAPPING,
   isUserSender,
-  nameKey,
   sameNick,
   STATUS_BUFFER,
 } from "../irc/names.ts";
+import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/protocol/casemapping.ts";
 import { hasBuffer } from "../irc/buffers.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
 import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";

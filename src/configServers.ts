@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { authMethodOf, configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
-import type { AuthMethod } from "./types.ts";
+import type { AuthMethod } from "./irc/protocol/sasl.ts";
 import { isRecord } from "./state.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 

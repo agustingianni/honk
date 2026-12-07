@@ -2,7 +2,8 @@ import { defaultNick, flagValues, type LoadedConfig, readReloadable, sameHost, s
 import { isFileProblem, nothingChanged } from "../configValues.ts";
 import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { changedSettings, SETTING_KEYS, SETTINGS, settingsInEffect, type SettingsInEffect, type SettingKey, type SettingValues } from "../settings.ts";
-import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { hostPort } from "./protocol/socks5.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
   ActiveBuffer,
@@ -18,26 +19,28 @@ import type {
   UpdateNotice,
 } from "../types.ts";
 import {
-  type Casemapping,
   ANY_CHANTYPES,
   bufferKindFor,
   casemappingOf,
   chantypesOf,
   isPersonal,
   viaServer,
-  DEFAULT_CASEMAPPING,
-  DEFAULT_CHANTYPES,
   mentionsHighlight,
   mentionsNick,
-  nameKey,
   isChannelName,
   isDccName,
   isUserSender,
-  parseCasemapping,
   routeLine,
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
+import {
+  type Casemapping,
+  DEFAULT_CASEMAPPING,
+  nameKey,
+  parseCasemapping,
+} from "./protocol/casemapping.ts";
+import { DEFAULT_CHANTYPES } from "./protocol/isupport.ts";
 import { systemClock } from "../clock.ts";
 import { andList, type MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
@@ -112,14 +115,15 @@ import {
   type Endpoint,
   type WhoRow,
 } from "./replies.ts";
-import { type LineTags, lineTags, MAX_LINE_BYTES, timestampParam } from "./ircLine.ts";
+import { type LineTags, lineTags } from "./ircLine.ts";
+import { timestampParam } from "./protocol/message.ts";
+import { MAX_LINE_BYTES } from "./protocol/framer.ts";
 import {
   isAfterMarker,
   isMarkedRead,
   isReadableLine,
   newestServerTime,
   parseMarkRead,
-  READ_MARKER_CAP,
   ReadMarkerTracker,
   unreadAfter,
 } from "./readMarker.ts";
@@ -173,6 +177,7 @@ import {
   multilineMessage,
   MULTILINE_BATCH,
   nickOf,
+  READ_MARKER_CAP,
   Session,
   type Batch,
   type IdentifySkipped,

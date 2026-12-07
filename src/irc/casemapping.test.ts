@@ -3,7 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import type { ServerState } from "../types.ts";
-import type { Casemapping } from "./names.ts";
+import type { Casemapping } from "./protocol/casemapping.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;

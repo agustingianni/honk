@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
-import { timestampParam } from "./ircLine.ts";
+import { timestampParam } from "./protocol/message.ts";
 import { MISSED_TARGETS_PAGES } from "./missed.ts";
 import { STATUS_BUFFER } from "./names.ts";
 

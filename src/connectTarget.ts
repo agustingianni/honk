@@ -56,16 +56,6 @@ function readPort(word: string): { port: number; tls?: boolean } | undefined {
   return m[1] ? { port, tls: true } : { port };
 }
 
-/**
- * "host:port", with an IPv6 host in brackets, so that the two read apart and /connect
- * reads the text back:
- *
- *   ("2001:db8::1", 7000) -> "[2001:db8::1]:7000"
- */
-export function hostPort(host: string, port: number): string {
-  return isIPv6(host) ? `[${host}]:${port}` : `${host}:${port}`;
-}
-
 /** The port a server uses when none is given. */
 function defaultPort(tls: boolean): number {
   return tls ? 6697 : 6667;

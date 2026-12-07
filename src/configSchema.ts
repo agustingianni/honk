@@ -10,7 +10,8 @@
 // config.ts stays the real check; the schema can only say what a single value looks
 // like, not rules such as "tlsFingerprint needs TLS".
 
-import { AUTH_METHODS, DCC_PASSIVE, IMAGE_PREVIEW_MODES, IMAGE_PROTOCOLS } from "./types.ts";
+import { DCC_PASSIVE, IMAGE_PREVIEW_MODES, IMAGE_PROTOCOLS } from "./types.ts";
+import { AUTH_METHODS } from "./irc/protocol/sasl.ts";
 import { ACTIONS, DEFAULT_BINDINGS } from "./keys.ts";
 import { MAX_DCC_SIZE_MB } from "./config.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";

@@ -20,11 +20,13 @@
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { type IgnoreType, ignoreTypeOf } from "./ignore.ts";
-import { lineTags, timestampParam } from "./ircLine.ts";
+import { lineTags } from "./ircLine.ts";
+import { timestampParam } from "./protocol/message.ts";
 import type { LineTime } from "../clock.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import type { LogHistory } from "./logRecorder.ts";
-import { casemappingOf, chantypesOf, nameKey, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
+import { casemappingOf, chantypesOf, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
