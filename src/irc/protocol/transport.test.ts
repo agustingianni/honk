@@ -74,6 +74,29 @@ test("an abort after a write still delivers the line: the QUIT behind a backlog 
   }
 });
 
+test("a server that stops reading ends the link once 1 MB waits unsent, instead of holding more and more (#653)", async () => {
+  // The server takes the connection and never reads, as one that floods PINGs and
+  // never reads honk's PONGs.
+  const server = createServer((s) => s.pause());
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const link = await tcpTransport.open({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, tls: false }, new AbortController().signal);
+    // 10 MB of PONGs: more than the kernel's buffers and the limit together.
+    for (let i = 0; i < 20_000; i++) link.write("PONG :" + "x".repeat(500));
+    const ended = await (async () => {
+      try {
+        for await (const _ of link.chunks());
+        return "closed";
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      }
+    })();
+    expect(ended).toBe("the server stopped reading what honk sends");
+  } finally {
+    server.close();
+  }
+});
+
 test("certNames reads the names a rejected certificate is for", () => {
   // The shape Bun gives for ERR_TLS_CERT_ALTNAME_INVALID: the certificate on the error.
   const e = Object.assign(new Error("Hostname/IP does not match certificate's altnames"), {

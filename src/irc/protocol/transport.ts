@@ -66,6 +66,13 @@ export interface Transport {
 
 /** How long close() waits for the server to close after our last line, before it cuts the socket. */
 const CLOSE_GRACE_MS = 1_000;
+/**
+ * The most honk lets wait unsent on one link (#653). The send queue keeps a healthy link
+ * far below it: the "user" and "background" lanes have at most 4 KB unconfirmed. So
+ * more means the server stopped reading, while it may still send, such as PINGs whose
+ * PONGs pile up here. Like an ircd's "Max SendQ exceeded", the link ends.
+ */
+const MAX_UNSENT = 1_000_000;
 
 /** The `code` of a socket or TLS error ("ECONNREFUSED", "CERT_HAS_EXPIRED"), if it has one. */
 export function errorCode(e: unknown): string | undefined {
@@ -385,7 +392,12 @@ export const tcpTransport: Transport = {
     };
     signal.addEventListener("abort", close, { once: true });
     return {
-      write: (line) => void (sock.destroyed || sock.writableEnded || sock.write(line + "\r\n")),
+      write: (line) => {
+        if (sock.destroyed || sock.writableEnded) return;
+        // The read loop reports the error, and the usual reconnect follows.
+        if (sock.writableLength > MAX_UNSENT) sock.destroy(new Error("the server stopped reading what honk sends"));
+        else sock.write(line + "\r\n");
+      },
       chunks: () => sock,
       close,
       // Through a proxy, the socket's own addresses are the proxy's and the way to it:
