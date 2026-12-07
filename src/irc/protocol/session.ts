@@ -446,8 +446,6 @@ interface Attempt {
   readySent: boolean;
   /** Set by holdRejoin, to its token: the rejoin and `ready` wait for its release. */
   rejoinHold: number | undefined;
-  /** Registration outputs that come later (a "wait"): the read loop reads no line until then. */
-  regWait: Promise<RegOut[]> | undefined;
 }
 
 /**
@@ -1179,7 +1177,6 @@ export class Session implements Disposable {
       restored: [],
       readySent: false,
       rejoinHold: undefined,
-      regWait: undefined,
     };
     this.attempt = a;
     this.caps.reset();
@@ -1219,8 +1216,8 @@ export class Session implements Disposable {
           // Only with a trace: redact() runs five regexes for each line.
           if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, reg.mechanism), encoding });
           const msg = parseMessage(text);
-          if (msg) this.onLine(a, msg, encoding);
-          if (a.regWait) await this.regWait(a);
+          const wait = msg && this.onLine(a, msg, encoding);
+          if (wait) await this.afterWait(a, wait);
           if (signal.aborted) break;
           if (burst.due()) {
             await burst.pause();
@@ -1284,13 +1281,17 @@ export class Session implements Disposable {
    * of the attempt if the line ends it. So the manager sees ISUPPORT already applied
    * for a 005, and still gets a 465 or ERROR line before the state turns "stopped".
    */
-  private onLine(a: Attempt, m: Message, encoding: Encoding): void {
+  private onLine(a: Attempt, m: Message, encoding: Encoding): Promise<RegOut[]> | undefined {
     let end: Ending | undefined;
+    let wait: Promise<RegOut[]> | undefined;
     this.nickBefore = this.me.nick;
     const welcomed = a.reg.done; // the first 001 belongs to registration
     if (!a.reg.done) {
-      for (const out of a.reg.handle(m)) end ??= this.onReg(a, out);
-      if (!end) this.watchSasl(a, m);
+      for (const out of a.reg.handle(m)) {
+        if (out.kind === "wait") wait = out.outs;
+        else end ??= this.onReg(a, out);
+      }
+      if (!end) this.watchSasl(a, m, wait !== undefined);
     } else if (m.command === "PING") {
       a.queue.push(pong(m), "immediate");
     }
@@ -1303,17 +1304,22 @@ export class Session implements Disposable {
         : { why: `server said: ${text}` };
     }
     if (!ours) this.stream.receive(m, encoding);
-    if (end) this.end(a.ac, end);
-    else this.checkReady(a);
+    if (end) {
+      this.end(a.ac, end);
+      return undefined;
+    }
+    this.checkReady(a);
+    return wait;
   }
 
   /**
    * The SASL timeout: no answer for `timeouts.sasl` while SASL is going on ends the
    * attempt with a reason, and the backoff retries. Each AUTHENTICATE from the server
-   * starts the wait over.
+   * starts the wait over. While honk makes its answer (`answering`, see afterWait) the
+   * timer is off: that time is honk's, not the server's.
    */
-  private watchSasl(a: Attempt, m: Message): void {
-    if (!a.reg.saslWaiting) {
+  private watchSasl(a: Attempt, m: Message, answering = false): void {
+    if (!a.reg.saslWaiting || answering) {
       a.saslTimer?.abort();
       a.saslTimer = undefined;
       return;
@@ -1364,27 +1370,25 @@ export class Session implements Disposable {
       case "fatal":
         return { why: out.reason.code, fatal: out.reason };
       case "wait":
-        a.regWait = out.outs;
-        return undefined;
+        // onLine and afterWait take it: only an answer to a server line comes later.
+        throw new Error("a Registration wait outside a server line");
     }
   }
 
   /**
    * The outputs of a Registration "wait" (SCRAM's PBKDF2 in the thread pool, #660), once
    * they come. Only this connection's read loop waits; the next lines stay in the socket.
-   * An attempt that ended meanwhile drops them. The SASL wait starts over once the answer
-   * is out: the time to make the key, long when many logins make one at once, is not the
-   * server's.
+   * An attempt that ended meanwhile drops them. The SASL timer starts once the answer is
+   * out (see watchSasl).
    */
-  private async regWait(a: Attempt): Promise<void> {
-    const outs = await a.regWait!;
-    a.regWait = undefined;
+  private async afterWait(a: Attempt, wait: Promise<RegOut[]>): Promise<void> {
+    const outs = await wait;
     if (a.ac.signal.aborted) return;
     let end: Ending | undefined;
     for (const out of outs) end ??= this.onReg(a, out);
     if (end) return this.end(a.ac, end);
     if (a.reg.saslWaiting) this.startSaslTimer(a);
-    if (a.regWait) await this.regWait(a);
+    this.checkReady(a);
   }
 
   /**

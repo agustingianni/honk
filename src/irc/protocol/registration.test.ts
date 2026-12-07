@@ -19,8 +19,8 @@ function talk(cfg: Partial<RegConfig>, server: string[]) {
 async function talkAsync(cfg: Partial<RegConfig>, server: string[]) {
   const p = play(cfg);
   for (const l of server) {
-    let wait = p.feed(l);
-    while (wait) wait = p.take(await wait);
+    const wait = p.feed(l);
+    if (wait) p.take(await wait);
   }
   return p.result();
 }

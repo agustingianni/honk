@@ -58,12 +58,13 @@ describe("SCRAM-SHA-256", () => {
     expect(m.done?.()).toBe(false);
   });
 
-  // A million SHA-512 rounds take about 0.3 s. Run on the main thread, they froze every
-  // connection and the UI (#660). A timer must run before the key is ready.
+  // A million rounds take about 0.3 s. Run on the main thread, they froze every
+  // connection and the UI (#660). A timer must run before the key is ready: 100,000
+  // rounds (about 30 ms) are plenty to see that.
   test("the salted password is made off the main thread (#660)", async () => {
     const m = await atFirst();
     let ready = false;
-    const reply = Promise.resolve(m.respond(enc.encode(SERVER_FIRST.replace("i=4096", "i=1000000")))).then(() => (ready = true));
+    const reply = Promise.resolve(m.respond(enc.encode(SERVER_FIRST.replace("i=4096", "i=100000")))).then(() => (ready = true));
     await new Promise((r) => setTimeout(r, 0));
     expect(ready).toBe(false);
     await reply;
