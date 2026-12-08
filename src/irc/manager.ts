@@ -3034,14 +3034,16 @@ export class IrcManager {
     const unread: MentionRow[] = [];
     const read: MentionRow[] = [];
     /**
-     * The unread Lines, so their copies in the Log are not listed again as read: by row
-     * id, by msgid, or by Buffer, time and nick for a Line with neither.
+     * A row's id, the same for a Line in memory and its copy in the Log: by msgid, or by
+     * Buffer, time and nick for a Line without one. So a Mention you read keeps its row,
+     * and Esc back to the list finds it selected.
      */
+    const rowId = (serverId: string, buffer: string, time: number, nick: string, msgid?: string | null) =>
+      msgid
+        ? `msgid-${serverId}-${msgid}`
+        : `line-${serverId}-${this.key(serverId, buffer)}-${time}-${this.key(serverId, nick)}`;
+    /** The unread Lines, so their copies in the Log are not listed again as read. */
     const listed = new Set<string>();
-    const lineKeys = (serverId: string, buffer: string, time: number, nick: string, msgid?: string | null) => [
-      ...(msgid ? [`msgid-${serverId}-${msgid}`] : []),
-      `${serverId}\n${this.key(serverId, buffer)}\n${time}\n${this.key(serverId, nick)}`,
-    ];
     for (const { state: server } of this.handles.values()) {
       for (const buf of Object.values(server.buffers)) {
         if (buf.kind === "dm") {
@@ -3053,13 +3055,12 @@ export class IrcManager {
         const fresh = unreadMentionIds(buf);
         for (const m of buf.messages) {
           if (!isMentionLine(m)) continue;
-          if (fresh.has(m.id)) {
-            unread.push(channelRow(server.id, buf, m, true));
-            if (m.logId !== undefined) listed.add(`log-${m.logId}`);
-            for (const key of lineKeys(server.id, buf.name, m.timestamp, m.from ?? "", m.msgid)) listed.add(key);
-          } else if (!this.log && m.timestamp >= since) {
-            read.push(channelRow(server.id, buf, m, false));
-          }
+          const unreadLine = fresh.has(m.id);
+          if (!unreadLine && (this.log || m.timestamp < since)) continue;
+          const id = rowId(server.id, buf.name, m.timestamp, m.from ?? "", m.msgid);
+          (unreadLine ? unread : read).push(channelRow(id, server.id, buf, m, unreadLine));
+          if (unreadLine) listed.add(id);
+          if (unreadLine && m.logId !== undefined) listed.add(`log-${m.logId}`);
         }
       }
     }
@@ -3068,14 +3069,14 @@ export class IrcManager {
     const room = MENTION_ROWS - unread.length;
     for (let limit = MENTION_ROWS + listed.size; this.log && room > 0; limit *= 4) {
       const lines = this.log.mentions(since, limit);
-      const kept = lines.filter(
-        (line) =>
-          !listed.has(`log-${line.id}`) &&
-          !lineKeys(line.serverId, line.buffer, line.time, line.nick, line.msgid).some((key) => listed.has(key)) &&
-          !this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind)),
-      );
+      const kept = lines
+        .map((line) => ({ line, id: rowId(line.serverId, line.buffer, line.time, line.nick, line.msgid) }))
+        .filter(
+          ({ line, id }) =>
+            !listed.has(id) && !listed.has(`log-${line.id}`) && !this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind)),
+        );
       if (kept.length >= room || lines.length < limit) {
-        read.push(...kept.map(logRow));
+        read.push(...kept.map(({ line, id }) => logRow(id, line)));
         break;
       }
     }

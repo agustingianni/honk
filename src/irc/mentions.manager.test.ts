@@ -116,9 +116,12 @@ describe("IrcManager.mentions", () => {
     fake.say("bob", "#honk", "goose ping");
     await until(() => buffer("net", "#honk")!.unread === 1);
     expect(rows()).toEqual(["unread #honk bob: goose ping"]);
+    const unreadId = m!.mentions().rows[0]!.id;
     fake.setReadMarker("#honk", Date.now() + 1000);
     await until(() => buffer("net", "#honk")!.unread === 0);
     expect(rows()).toEqual(["read #honk bob: goose ping"]);
+    // The same row: a list opened again keeps it selected.
+    expect(m!.mentions().rows[0]!.id).toBe(unreadId);
   });
 
   test("a DM with unread lines is one row with its newest line and the count, even with no Mention in it", async () => {

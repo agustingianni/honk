@@ -94,9 +94,9 @@ function dividerIndex(buf: BufferState): number | undefined {
 }
 
 /** A row for a read Mention only the Log has. A kick reads as it does on screen. */
-export function logRow(line: MentionLine): MentionRow {
+export function logRow(id: string, line: MentionLine): MentionRow {
   return {
-    id: `log-${line.id}`,
+    id,
     serverId: line.serverId,
     buffer: line.buffer,
     kind: "channel",
@@ -110,9 +110,9 @@ export function logRow(line: MentionLine): MentionRow {
 }
 
 /** A row for Mention `m` in channel `buf`. */
-export function channelRow(serverId: string, buf: BufferState, m: ChatMessage, unread: boolean): MentionRow {
+export function channelRow(id: string, serverId: string, buf: BufferState, m: ChatMessage, unread: boolean): MentionRow {
   return {
-    id: `line-${serverId}-${m.id}`,
+    id,
     serverId,
     buffer: buf.name,
     kind: "channel",
