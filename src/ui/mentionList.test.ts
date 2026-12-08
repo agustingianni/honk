@@ -44,6 +44,10 @@ describe("mentionView", () => {
     expect(labels("rust ali")).toEqual(["14:02  #rust  alice: goose, did the borrow fix land?"]);
   });
 
+  test("the time is not matched: '13' finds no row by its time 13:40", () => {
+    expect(labels("13")).toEqual([]);
+  });
+
   test("with only read rows left, there is no divider", () => {
     expect(labels("thanks")).toEqual(["08:00  #rust  carol: thanks goose"]);
   });

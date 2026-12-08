@@ -11,9 +11,11 @@
  *   read, newest first:    #honk  carol: thanks goose     (the last 7 days)
  */
 
+import type { MentionLine } from "../log/mentions.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import type { BufferState, ChatMessage } from "../types.ts";
 import { hasBadge } from "./buffers.ts";
+import { selfKickText } from "./eventText.ts";
 import { isReadableLine } from "./readMarker.ts";
 
 /** Read Mentions go back this far. */
@@ -69,8 +71,8 @@ export function isMentionLine(m: ChatMessage): boolean {
  */
 export function unreadMentionIds(buf: BufferState): Set<string> {
   const ids = new Set<string>();
-  if (!hasBadge(buf)) return ids;
-  const from = buf.firstUnreadId ? buf.messages.findIndex((m) => m.id === buf.firstUnreadId) : -1;
+  const from = dividerIndex(buf);
+  if (from === undefined) return ids;
   if (from === -1) {
     if (!buf.hasMention) return ids;
     const newest = buf.messages.findLast(isMentionLine);
@@ -79,6 +81,32 @@ export function unreadMentionIds(buf: BufferState): Set<string> {
   }
   for (let i = from; i < buf.messages.length; i++) if (isMentionLine(buf.messages[i]!)) ids.add(buf.messages[i]!.id);
   return ids;
+}
+
+/**
+ * Where a Buffer's unread lines start: the index of its divider's line, -1 when it has
+ * a badge but that line is not in memory (or it has only a mention mark), undefined with
+ * no badge.
+ */
+function dividerIndex(buf: BufferState): number | undefined {
+  if (!hasBadge(buf)) return undefined;
+  return buf.firstUnreadId ? buf.messages.findIndex((m) => m.id === buf.firstUnreadId) : -1;
+}
+
+/** A row for a read Mention only the Log has. A kick reads as it does on screen. */
+export function logRow(line: MentionLine): MentionRow {
+  return {
+    id: `log-${line.id}`,
+    serverId: line.serverId,
+    buffer: line.buffer,
+    kind: "channel",
+    lineKind: line.kind,
+    time: line.time,
+    nick: line.nick,
+    text: line.kind === "kick" ? selfKickText(line.nick, line.buffer, line.text || undefined) : line.text,
+    unread: false,
+    logId: line.id,
+  };
 }
 
 /** A row for Mention `m` in channel `buf`. */
@@ -103,8 +131,8 @@ export function channelRow(serverId: string, buf: BufferState, m: ChatMessage, u
  * how many there are. Undefined when the DM has no badge.
  */
 export function dmRow(serverId: string, buf: BufferState): MentionRow | undefined {
-  if (!hasBadge(buf)) return undefined;
-  const from = buf.firstUnreadId ? buf.messages.findIndex((m) => m.id === buf.firstUnreadId) : -1;
+  const from = dividerIndex(buf);
+  if (from === undefined) return undefined;
   // With no divider, only a mention mark: its newest line.
   const unread = buf.messages.slice(from === -1 ? buf.messages.length - 1 : from).filter(isReadableLine);
   const newest = from === -1 ? buf.messages.findLast(isReadableLine) : unread.at(-1);

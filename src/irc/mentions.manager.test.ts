@@ -92,6 +92,12 @@ async function readAndLeave() {
 }
 
 describe("IrcManager.mentions", () => {
+  /** A past run's Mention of goose in #honk, `daysAgo` days ago. */
+  const pastMention = (l: Log, text: string, daysAgo: number, ms = 0) =>
+    l.add("net", { name: "#honk", kind: "channel" }, {
+      kind: "message", nick: "alice", text, time: Date.now() - daysAgo * DAY + ms, timeFromServer: true, mention: true,
+    });
+
   test("a Mention after the lines you read is unread; one you read is read; other lines are not listed", async () => {
     const { fake } = await start();
     fake.say("alice", "#honk", "goose: did the fix land?");
@@ -158,6 +164,21 @@ describe("IrcManager.mentions", () => {
     expect(rows()).toEqual(["unread #honk alice: goose: real question"]);
   });
 
+  test("ignored lines do not take the room of the others: 250 from someone you ignore, then one you read", async () => {
+    await start({
+      ignore: ["spammer"],
+      seed: (l) => {
+        pastMention(l, "goose: the real one", 2);
+        for (let i = 0; i < 250; i++) {
+          l.add("net", { name: "#honk", kind: "channel" }, {
+            kind: "message", nick: "spammer", text: `goose: buy ${i}`, time: Date.now() - DAY + i, timeFromServer: true, mention: true,
+          });
+        }
+      },
+    });
+    expect(rows()).toEqual(["read #honk alice: goose: the real one"]);
+  });
+
   test("a bot's Mention and a kick of you are kept", async () => {
     const { fake } = await start();
     await readAndLeave();
@@ -180,12 +201,6 @@ describe("IrcManager.mentions", () => {
       ["message", "ci", "goose: build failed"],
     ]);
   });
-
-  /** A past run's Mention of goose in #honk, `daysAgo` days ago. */
-  const pastMention = (l: Log, text: string, daysAgo: number, ms = 0) =>
-    l.add("net", { name: "#honk", kind: "channel" }, {
-      kind: "message", nick: "alice", text, time: Date.now() - daysAgo * DAY + ms, timeFromServer: true, mention: true,
-    });
 
   test("read Mentions go back 7 days", async () => {
     await start({

@@ -54,7 +54,6 @@ import {
   killText,
   offlineText,
   selfJoinText,
-  selfKickText,
   userModesReplyText,
   wallopsText,
 } from "./eventText.ts";
@@ -67,6 +66,7 @@ import {
   channelRow,
   dmRow,
   isMentionLine,
+  logRow,
   MENTION_DAYS,
   MENTION_ROWS,
   type MentionList,
@@ -3057,22 +3057,21 @@ export class IrcManager {
         }
       }
     }
-    for (const line of this.log?.mentions(since, MENTION_ROWS + listed.size) ?? []) {
-      if (listed.has(`log-${line.id}`) || listed.has(sameLine(line.serverId, line.buffer, line.time, line.nick))) continue;
-      if (this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind))) continue;
-      const kick = line.kind === "kick";
-      read.push({
-        id: `log-${line.id}`,
-        serverId: line.serverId,
-        buffer: line.buffer,
-        kind: "channel",
-        lineKind: line.kind,
-        time: line.time,
-        nick: line.nick,
-        text: kick ? selfKickText(line.nick, line.buffer, line.text || undefined) : line.text,
-        unread: false,
-        logId: line.id,
-      });
+    // Lines left out (ignored, or listed as unread) must not take the room of others:
+    // read more until enough are kept, or the Log has no more.
+    const room = MENTION_ROWS - unread.length;
+    for (let limit = MENTION_ROWS + listed.size; this.log && room > 0; limit *= 4) {
+      const lines = this.log.mentions(since, limit);
+      const kept = lines.filter(
+        (line) =>
+          !listed.has(`log-${line.id}`) &&
+          !listed.has(sameLine(line.serverId, line.buffer, line.time, line.nick)) &&
+          !this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind)),
+      );
+      if (kept.length >= room || lines.length < limit) {
+        read.push(...kept.map(logRow));
+        break;
+      }
     }
     const rows = [...unread.sort(newestFirst), ...read.sort(newestFirst)].slice(0, MENTION_ROWS);
     return this.log ? { rows } : { rows, note: NO_LOG_NOTE };

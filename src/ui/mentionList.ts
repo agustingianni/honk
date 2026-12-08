@@ -24,6 +24,11 @@ export const READ_DIVIDER_ID = "mentions-read";
  * newest line, a /me shows as "* alice waves", and a kick says it all in its text.
  */
 export function mentionLabel(row: MentionRow, now: Date): string {
+  return `${hitTime(row.time, now)}  ${mentionText(row)}`;
+}
+
+/** A row's text after its time: what typing matches. "#rust  alice: goose, hi". */
+function mentionText(row: MentionRow): string {
   const who =
     row.kind === "dm"
       ? `(${row.count ?? 1}) `
@@ -32,7 +37,7 @@ export function mentionLabel(row: MentionRow, now: Date): string {
         : row.lineKind === "kick"
           ? ""
           : `${row.nick}: `;
-  return `${hitTime(row.time, now)}  ${row.buffer}  ${who}${row.text}`;
+  return `${row.buffer}  ${who}${row.text}`;
 }
 
 export interface MentionView {
@@ -45,8 +50,9 @@ export interface MentionView {
 
 /**
  * The omnibox rows of `list`: the unread ones, the divider, then the read ones. Typing
- * keeps the rows whose text matches, as the main mode matches: "rust ali" keeps alice's
- * Mentions in #rust. `serverName` names a row's Server, when there is more than one.
+ * keeps the rows whose Buffer, nick and text match, as the main mode matches: "rust ali"
+ * keeps alice's Mentions in #rust. The time is not matched. `serverName` names a row's
+ * Server, when there is more than one.
  */
 export function mentionView(
   list: MentionList,
@@ -60,12 +66,15 @@ export function mentionView(
   const read: OmniboxItem[] = [];
   for (const row of list.rows) {
     const label = mentionLabel(row, now);
-    const match = q ? fuzzyMatch(q, label) : null;
+    // Not the time: "13" would find every row from 13:00 to 13:59.
+    const text = mentionText(row);
+    const match = q ? fuzzyMatch(q, text) : null;
     if (q && !match) continue;
+    const offset = label.length - text.length;
     (row.unread ? unread : read).push({
       id: row.id,
       label,
-      highlights: match?.positions,
+      highlights: match?.positions.map((p) => p + offset),
       detail: serverName(row.serverId),
       onSelect: () => onOpen(row),
     });

@@ -105,8 +105,11 @@ export class Chat {
     const logTarget = noticeLogTarget(server, to, from, self);
     const inDm = showsInSenderDm(server, logTarget, from);
     const target = inDm ? from : isChannelName(to, chantypes) ? to : STATUS_BUFFER;
-    // In the DM, a notice counts as a line someone wrote there, as a message does.
-    const isMention = inDm && this.otherWrote(serverId, from, from, text);
+    // In the DM, a notice counts as a line someone wrote there, as a message does. In a
+    // channel, one that names you is a Mention, as a message is (#707).
+    const isMention = inDm
+      ? this.otherWrote(serverId, from, from, text)
+      : !self && isChannelName(to, chantypes) && this.host.isMentionIn(serverId, text);
     const toYou = inDm;
     this.host.show(
       serverId,
@@ -185,7 +188,8 @@ export function isShown(type: "privmsg" | "notice", ctcp: Ctcp | undefined): boo
 
 /**
  * True if `message` is a Line for you: a Mention, or a line someone sent to you (a DM).
- * It notifies, and marks its Buffer's badge.
+ * It notifies, and marks its Buffer's badge. IrcManager.isForYou asks the same of an
+ * unread line from History, which has no flags yet: it reads the text and the Buffer.
  */
 export function isLineForYou(message: ChatMessage): boolean {
   return message.isMention === true || message.toYou === true;

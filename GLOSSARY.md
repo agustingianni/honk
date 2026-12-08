@@ -84,14 +84,20 @@ _Avoid_: ack, receipt
 
 **Mention**:
 A **Chat line** from someone else that names your nick or one of your
-**Highlight words**, in a channel or in a **DM**. The Mentions list (Alt+M) shows
-them.
+**Highlight words**, in a channel or in a **DM**. A kick of you is a Mention too,
+though it is an **Event**.
 _Avoid_: highlight, ping
 
 **Line for you**:
 A **Mention**, or any **Chat line** someone else sent in a **DM**. It notifies,
-rings the bell, and marks its **Buffer** in the sidebar.
+rings the bell, and marks its **Buffer** in the sidebar. An unread **Line** from
+**History** is also for you when it names the nick you had before a reconnect.
 _Avoid_: personal line, alert
+
+**Mentions list**:
+The omnibox mode (Alt+M, `/mentions`) that lists your unread **Mentions** and the
+**DMs** with unread **Lines**, then the **Mentions** you read in the last 7 days.
+_Avoid_: inbox, notifications
 
 **Highlight word**:
 A word or phrase from the `highlights` config, such as "deploy failed". A

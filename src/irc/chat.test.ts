@@ -136,6 +136,14 @@ describe("Chat", () => {
     expect(closed.forYou).toEqual([]);
   });
 
+  test("a channel notice that names you is a Mention, as a message is (#707)", () => {
+    const { mentions, chat } = setup();
+    chat.notice("lab", line("notice", "buildbot", "#rust", "goose: build 512 failed"), TAGS);
+    chat.notice("lab", line("notice", "buildbot", "#rust", "build 513 passed"), TAGS);
+    chat.notice("lab", line("notice", "goose", "#rust", "goose: a note to myself"), TAGS);
+    expect(mentions).toEqual(["goose: build 512 failed"]);
+  });
+
   test("a sender named like *status (a ZNC module) is not taken for an open DM", () => {
     const server = setup();
     server.chat.notice("lab", line("notice", "*status", "goose", "Disconnected from IRC"), TAGS);

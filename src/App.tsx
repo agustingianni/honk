@@ -450,6 +450,9 @@ export function App({
         setHit({ kind: "jump", serverId: row.serverId, buffer: row.buffer, lineId: row.lineId, back });
       } else if (row.logId !== undefined) {
         openLogHit(row.logId, back);
+      } else if (shown) {
+        // No Log, and the Line left memory after the list opened: its Buffer at least.
+        selectBuffer(row.serverId, row.buffer);
       }
     },
     [manager, openLogHit, selectBuffer],
