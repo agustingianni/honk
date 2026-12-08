@@ -752,7 +752,7 @@ export function ChatPane({
   /** Where the cursor is in the input, as a UTF-16 index. */
   const inputCursor = (text: string) => {
     const input = inputRef.current;
-    return input ? input.editBuffer.cellOffsetToStringIndex(input.cursorOffset) : text.length;
+    return input ? input.cursorIndex : text.length;
   };
 
   // The server's Channel list, which "#" words complete from. Tab may start loading it.

@@ -115,27 +115,21 @@ export class ChatInputRenderable extends InputRenderable {
     const k = killedFor(this.ctx);
     const before = this.plainText;
     const cursorBefore = this.cursorIndex;
+    if (this.holdsSecret?.(before)) {
+      k.last = undefined;
+      return remove();
+    }
     const joins = k.last !== undefined && k.last.key === k.keys - 1 && k.last.text === before && k.last.cursor === cursorBefore;
     const result = remove();
     const after = this.plainText;
     const taken = before.length - after.length;
-    if (this.holdsSecret?.(before)) {
-      k.last = undefined;
-      return result;
-    }
     if (taken <= 0) {
       if (joins) k.last = { ...k.last!, key: k.keys };
       return result;
     }
-    // Each delete leaves the cursor where the deleted text started. Where the text says
-    // otherwise, the deleted text starts where `before` and `after` first differ.
+    // Each delete leaves the cursor where the deleted text started.
     const cursor = this.cursorIndex;
-    let start = cursor;
-    if (before.slice(0, start) + before.slice(start + taken) !== after) {
-      start = 0;
-      while (start < after.length && before[start] === after[start]) start++;
-    }
-    const text = before.slice(start, start + taken);
+    const text = before.slice(cursor, cursor + taken);
     if (!joins) k.text = text;
     else k.text = direction === "backward" ? text + k.text : k.text + text;
     k.last = { key: k.keys, text: after, cursor };
@@ -143,7 +137,7 @@ export class ChatInputRenderable extends InputRenderable {
   }
 
   /** The cursor as a UTF-16 index in the text. */
-  private get cursorIndex(): number {
+  get cursorIndex(): number {
     return this.editBuffer.cellOffsetToStringIndex(this.cursorOffset);
   }
 
