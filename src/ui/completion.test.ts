@@ -142,7 +142,7 @@ describe("channel completion", () => {
 });
 
 describe("emoji shortcodes", () => {
-  test("puts the emoji in the input, shorter shortcodes first", () => {
+  test("puts the emoji in the input, the table order first", () => {
     const matches = complete("nice :thumbs", {});
     expect(matches.slice(0, 2).map((m) => m.line)).toEqual(["nice 👍 ", "nice 👎 "]);
     expect(matches[0]!.label).toBe("👍 :thumbsup:");

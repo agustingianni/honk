@@ -1113,16 +1113,40 @@ describe("the Tab completion list", () => {
   });
 
   describe("an emoji list", () => {
-    test("Tab shows the matches and leaves the typed word in the input", async () => {
+    /** Types `text` into the pane, as keys. */
+    const type = async (pane: Awaited<ReturnType<typeof typedPane>>, text: string) => {
+      await act(async () => pane.mockInput.typeText(text));
+      await pane.renderOnce();
+    };
+
+    test("opens by itself after a colon and two letters, and leaves the input as typed", async () => {
+      const pane = await typedPane("nice :t");
+      try {
+        expect(pane.screen()).not.toContain(":thumbsup:");
+        await type(pane, "h");
+        expect(pane.input()).toBe("nice :th");
+        expect(pane.screen()).toContain(`${glyphs.selectedRow} 👍 :thumbsup:`);
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("does not open in the middle of a word, or for a smiley", async () => {
+      const pane = await typedPane("at 10:30 :-) :)");
+      try {
+        expect(pane.screen()).not.toContain(glyphs.selectedRow);
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("Up and Down move the selection, and the input keeps the typed word", async () => {
       const pane = await typedPane("nice :thu");
       try {
-        await pane.press("TAB");
-        expect(pane.input()).toBe("nice :thu");
-        expect(pane.screen()).toContain(`${glyphs.selectedRow} 👍 :thumbsup:`);
         await pane.press("ARROW_DOWN");
-        await pane.press("TAB");
-        await pane.press("TAB", { shift: true });
         expect(pane.screen()).toContain(`${glyphs.selectedRow} 👎 :thumbsdown:`);
+        await pane.press("ARROW_UP");
+        expect(pane.screen()).toContain(`${glyphs.selectedRow} 👍 :thumbsup:`);
         expect(pane.input()).toBe("nice :thu");
       } finally {
         pane.destroy();
@@ -1132,9 +1156,7 @@ describe("the Tab completion list", () => {
     test("typing finds the matches again, and the list stays open", async () => {
       const pane = await typedPane(":heart");
       try {
-        await pane.press("TAB");
-        await act(async () => pane.mockInput.typeText("_ey"));
-        await pane.renderOnce();
+        await type(pane, "_ey");
         expect(pane.input()).toBe(":heart_ey");
         expect(pane.screen()).toContain(`${glyphs.selectedRow} 😍 :heart_eyes:`);
         expect(pane.screen()).not.toContain(":heartbeat:");
@@ -1150,49 +1172,77 @@ describe("the Tab completion list", () => {
     test("closes when the word stops matching", async () => {
       const pane = await typedPane(":thu");
       try {
-        await pane.press("TAB");
-        await act(async () => pane.mockInput.typeText(" "));
-        await pane.renderOnce();
+        await type(pane, " ");
         expect(pane.screen()).not.toContain(":thumbsup:");
       } finally {
         pane.destroy();
       }
     });
 
-    test("Enter puts the selected emoji in and does not send", async () => {
+    test("Tab and Enter put the selected emoji in and do not send", async () => {
       const sent: string[] = [];
       const pane = await typedPane("nice :thu", undefined, { onSubmit: (text) => void sent.push(text) });
       try {
-        await pane.press("TAB");
         await pane.press("ARROW_DOWN");
-        await pane.press("RETURN");
+        await pane.press("TAB");
         expect(pane.input()).toBe("nice 👎");
         expect(pane.screen()).not.toContain(":thumbsup:");
+        await type(pane, ":fir");
+        await pane.press("RETURN");
+        expect(pane.input()).toBe("nice 👎 🔥");
         expect(sent).toEqual([]);
       } finally {
         pane.destroy();
       }
     });
 
-    test("Esc closes the list and keeps the typed word", async () => {
+    test("Esc closes the list and keeps the word, and typing on in it does not open it again", async () => {
       const pane = await typedPane("nice :thu");
       try {
-        await pane.press("TAB");
-        await pane.press("ARROW_DOWN");
         await pane.press("ESCAPE");
         expect(pane.input()).toBe("nice :thu");
         expect(pane.screen()).not.toContain(":thumbsup:");
+        await type(pane, "mb");
+        expect(pane.screen()).not.toContain(":thumbsup:");
+        // A new word opens it again.
+        await type(pane, " :fir");
+        expect(pane.screen()).toContain(":fire:");
       } finally {
         pane.destroy();
       }
     });
 
-    test("a whole shortcode with its closing colon goes in at once", async () => {
-      const pane = await typedPane("yay :tada:");
+    test("Tab opens the list for a word too short to open it by itself", async () => {
+      const pane = await typedPane("x :+");
       try {
         await pane.press("TAB");
-        expect(pane.input()).toBe("yay 🎉");
-        expect(pane.screen()).not.toContain(":tada:");
+        expect(pane.input()).toBe("x :+");
+        expect(pane.screen()).toContain(`${glyphs.selectedRow} 👍 :+1:`);
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("the closing colon of a whole shortcode turns it into its emoji", async () => {
+      const pane = await typedPane("yay :tada");
+      try {
+        await type(pane, ": ok");
+        expect(pane.input()).toBe("yay 🎉 ok");
+        // Not a whole shortcode: it stays as typed.
+        await type(pane, " :nope:");
+        expect(pane.input()).toBe("yay 🎉 ok :nope:");
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("a pasted line opens no list and turns no shortcode into an emoji", async () => {
+      const pane = await typedPane("");
+      try {
+        await act(async () => pane.mockInput.pasteBracketedText("yay :tada: :thu"));
+        await pane.renderOnce();
+        expect(pane.input()).toBe("yay :tada: :thu");
+        expect(pane.screen()).not.toContain(":thumbsup:");
       } finally {
         pane.destroy();
       }

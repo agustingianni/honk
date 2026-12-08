@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EMOJI, matchWordStarts, searchEmoji } from "./emoji.ts";
+import { POPULAR_EMOJI } from "./emojiPopular.ts";
 
 describe("matchWordStarts", () => {
   test("matches pieces of the query at the start of the parts, in order", () => {
@@ -33,7 +34,7 @@ describe("matchWordStarts", () => {
 });
 
 describe("searchEmoji", () => {
-  test("puts names that start with the query first, shorter ones first", () => {
+  test("puts names that start with the query first, then the rest", () => {
     const names = searchEmoji("heart").map((m) => m.name);
     expect(names[0]).toBe("heart");
     const firstWordStart = names.findIndex((n) => !n.startsWith("heart"));
@@ -41,9 +42,25 @@ describe("searchEmoji", () => {
     expect(names.slice(0, firstWordStart).every((n) => n.startsWith("heart"))).toBe(true);
   });
 
+  test("puts the most used emoji first, then the table order", () => {
+    expect(searchEmoji("fir").slice(0, 2).map((m) => m.name)).toEqual(["fire", "firefighter"]);
+    expect(searchEmoji("hea")[0]!.name).toBe("heart");
+    // A popular emoji beats a rare exact name.
+    expect(searchEmoji("ok")[0]!.name).toBe("ok_hand");
+    // "+1" is popular, and thumbsup is the same emoji.
+    expect(searchEmoji("th")[0]!.name).toBe("thumbsup");
+    // Not in the popular list: the table order, faces before flags.
+    expect(searchEmoji("sw").slice(0, 2).map((m) => m.name)).toEqual(["sweat_smile", "sweat"]);
+  });
+
   test("finds signs such as +1", () => {
     expect(searchEmoji("+1")[0]!.name).toBe("+1");
   });
+});
+
+test("every popular shortcode is in the table, once", () => {
+  expect(POPULAR_EMOJI.filter((name) => !EMOJI.has(name))).toEqual([]);
+  expect(new Set(POPULAR_EMOJI.map((name) => EMOJI.get(name))).size).toBe(POPULAR_EMOJI.length);
 });
 
 test("the table maps every shortcode to an emoji", () => {

@@ -1,4 +1,5 @@
 import { EMOJI_SHORTCODES } from "./emojiData.ts";
+import { POPULAR_EMOJI } from "./emojiPopular.ts";
 
 /** Each shortcode, without its colons, and its emoji: "thumbsup" -> "\u{1f44d}". */
 export const EMOJI: ReadonlyMap<string, string> = (() => {
@@ -6,6 +7,9 @@ export const EMOJI: ReadonlyMap<string, string> = (() => {
   for (let i = 0; i < EMOJI_SHORTCODES.length; i += 2) map.set(EMOJI_SHORTCODES[i]!, EMOJI_SHORTCODES[i + 1]!);
   return map;
 })();
+
+/** The rank of each emoji in POPULAR_EMOJI, by the emoji: "+1" and "thumbsup" share one. */
+const POPULARITY = new Map(POPULAR_EMOJI.map((name, rank) => [EMOJI.get(name), rank] as const));
 
 /** A shortcode that matched, and the indexes in it of the letters that matched. */
 export interface EmojiMatch {
@@ -49,8 +53,13 @@ export function matchWordStarts(query: string, name: string): number[] | null {
 
 /**
  * The shortcodes `query` matches (see matchWordStarts), best first: those that start
- * with the query, then the rest, shorter names first in each, then by name. The case of
- * the query does not matter, since all shortcodes are lowercase.
+ * with it, then the rest. In each group the most used emoji come first (see
+ * POPULAR_EMOJI), and the others keep the order of the table, which is Unicode's: faces
+ * and hands first, flags last. The case of the query does not matter, since all
+ * shortcodes are lowercase.
+ *
+ *   "fir" -> fire, firefighter, fire_engine, ...
+ *   "ok"  -> ok_hand, ok_person, ...      (the exact name "ok" is a rare one, 🆗, and comes later)
  */
 export function searchEmoji(query: string): EmojiMatch[] {
   const q = query.toLowerCase();
@@ -64,6 +73,8 @@ export function searchEmoji(query: string): EmojiMatch[] {
     const positions = matchWordStarts(q, name);
     if (positions) rest.push({ name, positions });
   }
-  const order = (a: EmojiMatch, b: EmojiMatch) => a.name.length - b.name.length || a.name.localeCompare(b.name);
-  return [...prefix.sort(order), ...rest.sort(order)];
+  const rank = (m: EmojiMatch) => POPULARITY.get(EMOJI.get(m.name)) ?? POPULAR_EMOJI.length;
+  // A stable sort, so the others keep the table order of EMOJI.keys().
+  const byUse = (a: EmojiMatch, b: EmojiMatch) => rank(a) - rank(b);
+  return [...prefix.sort(byUse), ...rest.sort(byUse)];
 }
