@@ -1112,6 +1112,93 @@ describe("the Tab completion list", () => {
     }
   });
 
+  describe("an emoji list", () => {
+    test("Tab shows the matches and leaves the typed word in the input", async () => {
+      const pane = await typedPane("nice :thu");
+      try {
+        await pane.press("TAB");
+        expect(pane.input()).toBe("nice :thu");
+        expect(pane.screen()).toContain(`${glyphs.selectedRow} 👍 :thumbsup:`);
+        await pane.press("ARROW_DOWN");
+        await pane.press("TAB");
+        await pane.press("TAB", { shift: true });
+        expect(pane.screen()).toContain(`${glyphs.selectedRow} 👎 :thumbsdown:`);
+        expect(pane.input()).toBe("nice :thu");
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("typing finds the matches again, and the list stays open", async () => {
+      const pane = await typedPane(":heart");
+      try {
+        await pane.press("TAB");
+        await act(async () => pane.mockInput.typeText("_ey"));
+        await pane.renderOnce();
+        expect(pane.input()).toBe(":heart_ey");
+        expect(pane.screen()).toContain(`${glyphs.selectedRow} 😍 :heart_eyes:`);
+        expect(pane.screen()).not.toContain(":heartbeat:");
+        await pane.press("BACKSPACE");
+        await pane.press("BACKSPACE");
+        await pane.press("BACKSPACE");
+        expect(pane.screen()).toContain(":heartbeat:");
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("closes when the word stops matching", async () => {
+      const pane = await typedPane(":thu");
+      try {
+        await pane.press("TAB");
+        await act(async () => pane.mockInput.typeText(" "));
+        await pane.renderOnce();
+        expect(pane.screen()).not.toContain(":thumbsup:");
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("Enter puts the selected emoji in and does not send", async () => {
+      const sent: string[] = [];
+      const pane = await typedPane("nice :thu", undefined, { onSubmit: (text) => void sent.push(text) });
+      try {
+        await pane.press("TAB");
+        await pane.press("ARROW_DOWN");
+        await pane.press("RETURN");
+        expect(pane.input()).toBe("nice 👎");
+        expect(pane.screen()).not.toContain(":thumbsup:");
+        expect(sent).toEqual([]);
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("Esc closes the list and keeps the typed word", async () => {
+      const pane = await typedPane("nice :thu");
+      try {
+        await pane.press("TAB");
+        await pane.press("ARROW_DOWN");
+        await pane.press("ESCAPE");
+        expect(pane.input()).toBe("nice :thu");
+        expect(pane.screen()).not.toContain(":thumbsup:");
+      } finally {
+        pane.destroy();
+      }
+    });
+
+    test("a whole shortcode with its closing colon goes in at once", async () => {
+      const pane = await typedPane("yay :tada:");
+      try {
+        await pane.press("TAB");
+        expect(pane.input()).toBe("yay 🎉");
+        expect(pane.screen()).not.toContain(":tada:");
+      } finally {
+        pane.destroy();
+      }
+    });
+  });
+
   test("typing goes on from the match and closes the list, and Enter sends the line", async () => {
     const sent: string[] = [];
     const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
