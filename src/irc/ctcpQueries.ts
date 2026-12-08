@@ -86,6 +86,12 @@ export class CtcpQueries {
     this.host.show(serverId, `${v.from}: ${ctcpBody(ctcp.command, ctcp.text)}`, false);
   }
 
+  /** Forgets the queries of a server you close, so a reply after it comes back was not asked for. */
+  forget(serverId: string): void {
+    this.asks.delete(serverId);
+    this.lastUnasked.delete(serverId);
+  }
+
   /** The queries of a server still within ASK_TIMEOUT_MS. */
   private live(serverId: string, now: number): Ask[] {
     let asks = this.asks.get(serverId);

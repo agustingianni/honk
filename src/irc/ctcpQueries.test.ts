@@ -87,6 +87,17 @@ describe("CtcpQueries", () => {
     ]);
   });
 
+  test("forget drops a server's queries and its wait between replies nobody asked for, not another server's", () => {
+    const { shown, queries, reply } = setup();
+    const sent = queries.ask("lab", "bob", "PING", "");
+    queries.ask("other", "bob", "VERSION", "");
+    reply("n1", "\x01VERSION spam\x01");
+    queries.forget("lab");
+    reply("bob", `\x01${sent}\x01`);
+    reply("bob", "\x01VERSION x\x01", { serverId: "other" });
+    expect(shown).toEqual(["status: n1: VERSION spam", `status: bob: ${sent}`, "asked: bob: VERSION x"]);
+  });
+
   test("an ACTION, a plain notice, one to a channel, your own, or one from a server shows nothing here", () => {
     const { shown, reply } = setup();
     reply("bob", "\x01ACTION waves\x01");

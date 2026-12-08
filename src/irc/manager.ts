@@ -3251,6 +3251,7 @@ export class IrcManager {
     this.logRecorder?.connectionLost(serverId);
     this.forgetPendingRequests(serverId);
     this.accountRegistrations.forget(serverId);
+    this.ctcpQueries.forget(serverId);
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
     this.closeConnection(h, "Leaving"); // QUIT, when connected
