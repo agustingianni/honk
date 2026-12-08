@@ -5,7 +5,7 @@ description: Themes, timestamps, the nick column, lag, short terminals, and symb
 
 ## Themes
 
-To choose a color theme, press Ctrl+K and type `theme`, or pick
+To choose a color theme, press Ctrl+O and type `theme`, or pick
 "Preferences: Color Theme..." from the `>` actions. Up and Down show each theme
 on the whole screen, Enter keeps it, and Esc goes back to the theme you had.
 honk saves the theme in the config file it read, or creates

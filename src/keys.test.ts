@@ -8,6 +8,7 @@ import {
   checkKey,
   applyBindings,
   applyPlatform,
+  type Binding,
   type Bindings,
   DEFAULT_BINDINGS,
   FIXED_KEYS,
@@ -70,7 +71,7 @@ test("Alt arrives as meta or as option, and the modifiers must be exactly the ke
   expect(matches(press("up", { meta: true, option: true, shift: true }), "previousBuffer")).toBe(false);
   expect(matches(press("up", { meta: true, option: true }), "previousBuffer")).toBe(true);
   expect(matches(press("w"), "closeBuffer")).toBe(false);
-  expect(matches(press("k", { ctrl: true }), "omnibox")).toBe(true);
+  expect(matches(press("o", { ctrl: true }), "omnibox")).toBe(true);
 });
 
 test("pinFor reads Alt+1 to Alt+9", () => {
@@ -185,13 +186,13 @@ test("every default key is one honk would take from the config", () => {
   expect(refused).toEqual([]);
 });
 
-test("the config refuses every key opentui's input uses, but the three honk's actions take", async () => {
+test("the config refuses every key opentui's input uses, but the two honk's actions take", async () => {
   const { renderer } = await createTestRenderer({ width: 20, height: 2 });
   const input = new InputRenderable(renderer, {});
   // A private field: if opentui renames it, this fails here, not quietly.
   const map = (input as unknown as { _keyBindingsMap: Map<string, string> })._keyBindingsMap;
   expect(map.size).toBeGreaterThan(20);
-  const taken = new Set(["ctrl+k", "ctrl+f", "ctrl+b"]);
+  const taken = new Set(["ctrl+f", "ctrl+b"]);
   const allowed = [...map.keys()].flatMap((id) => {
     const [name, ctrl, shift, meta, superKey] = id.split(":");
     if (superKey === "1") return [];
@@ -205,7 +206,11 @@ test("the config refuses every key opentui's input uses, but the three honk's ac
 test("the Keys page names every default key", () => {
   const readme = docsPage("using/keys");
   const pins = new Set<string>(PIN_ACTIONS);
-  const missing = ACTIONS.filter((action) => !pins.has(action) && !readme.includes(keyName(action)!));
+  // An action with no default key, such as preview, is named by its slash command.
+  const missing = ACTIONS.filter((action) => {
+    const name = keyName(action) ?? (DEFAULT_BINDINGS[action] as Binding).command;
+    return !pins.has(action) && (name === undefined || !readme.includes(name));
+  });
   expect(missing).toEqual([]);
   expect(readme).toContain(`${keyName("pin1")} to ${keyName("pin9")}`);
 });

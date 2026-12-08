@@ -1091,7 +1091,7 @@ export class Commands {
 }
 
 /**
- * The last line of /help: "Press Ctrl+K for the omnibox, then ? to see what it does.
+ * The last line of /help: "Press Ctrl+O for the omnibox, then ? to see what it does.
  * Ctrl+F searches your chat logs.", naming the keys in use.
  */
 function helpFooter(): string {

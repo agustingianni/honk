@@ -17,7 +17,7 @@ const ctrlC = (app: Awaited<ReturnType<typeof renderApp>>) =>
 test("Ctrl+C closes the omnibox and does not quit; with no servers, the next Ctrl+C quits", async () => {
   const app = await renderApp(noLog);
   try {
-    await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+    await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
     expect(await app.screenUntil((s) => s.includes("Jump to buffer"))).toContain("Jump to buffer");
 
     await ctrlC(app);

@@ -85,7 +85,8 @@ function keysSchema(): Schema {
   const properties = Object.fromEntries(
     ACTIONS.map((action) => {
       const { keys, does } = DEFAULT_BINDINGS[action];
-      const description = `Keys that ${does}. Default: ${keys.map((k) => `"${k}"`).join(", ")}. [], "none" or false: no key.`;
+      const defaults = keys.length > 0 ? keys.map((k) => `"${k}"`).join(", ") : "no key";
+      const description = `Keys that ${does}. Default: ${defaults}. [], "none" or false: no key.`;
       return [action, { ...keyList, description }];
     }),
   );

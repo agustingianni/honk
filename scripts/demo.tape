@@ -40,7 +40,7 @@ Enter
 Sleep 2.5s
 
 # The omnibox: jump to #bun by typing part of its name.
-Ctrl+K
+Ctrl+O
 Sleep 800ms
 Type "bun"
 Sleep 700ms
@@ -48,7 +48,7 @@ Enter
 Sleep 2.5s
 
 # A DM from mallard has arrived (red badge). Open it with the omnibox's @ mode.
-Ctrl+K
+Ctrl+O
 Sleep 500ms
 Type "@mall"
 Sleep 900ms
@@ -66,7 +66,7 @@ Enter
 Sleep 2s
 
 # The command list: / in the omnibox.
-Ctrl+K
+Ctrl+O
 Sleep 500ms
 Type "/"
 Sleep 1.8s
@@ -74,7 +74,7 @@ Escape
 Sleep 500ms
 
 # Back to #honk, where the conversation goes on.
-Ctrl+K
+Ctrl+O
 Sleep 500ms
 Type "honk"
 Sleep 600ms

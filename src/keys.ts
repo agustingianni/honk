@@ -25,7 +25,7 @@ export type Scope = "app" | "main" | "channelList";
 
 export interface Binding {
   /**
-   * Keys such as "alt+w", "ctrl+k" or "<leader>w" (the leader key, then W). The first
+   * Keys such as "alt+w", "ctrl+o" or "<leader>w" (the leader key, then W). The first
    * one is the one hints name, but on macOS a key after the leader goes first (hintSpec).
    */
   keys: readonly string[];
@@ -42,9 +42,10 @@ export const DEFAULT_BINDINGS = {
   // also where Alt types characters (a default Mac terminal) or Alt+Up arrives as Up
   // (Terminal.app). opencode has the same leader, Ctrl+X.
   leader: { keys: ["ctrl+x"], scope: "main", does: "start a key in two parts, such as Ctrl+X W" },
-  omnibox: { keys: ["ctrl+k"], scope: "app", does: "open the omnibox" },
+  omnibox: { keys: ["ctrl+o"], scope: "app", does: "open the omnibox" },
   search: { keys: ["ctrl+f"], scope: "app", does: "search your chat logs", command: "/search" },
-  preview: { keys: ["ctrl+o"], scope: "main", does: "show the newest image link", command: "/preview" },
+  // No key: /preview, or a click on an image link.
+  preview: { keys: [], scope: "main", does: "show the newest image link", command: "/preview" },
   toggleSidebar: { keys: ["ctrl+b"], scope: "main", does: "show or hide the sidebar" },
   toggleUserList: { keys: ["alt+u", "<leader>u"], scope: "main", does: "show or hide the user list" },
   // Alt+H, not Alt+F: Alt+F moves forward a word in the input.
@@ -82,8 +83,8 @@ export const PIN_ACTIONS = ["pin1", "pin2", "pin3", "pin4", "pin5", "pin6", "pin
 /**
  * Keys honk keeps for itself, and why. A binding must not use one of these in a scope
  * where it works. Only the clash checks read this list: the handlers test these keys
- * themselves. Ctrl+K, Ctrl+F and Ctrl+B are missing on purpose: the input has them
- * too, but honk's own actions take them.
+ * themselves. Ctrl+F and Ctrl+B are missing on purpose: the input has them too, but
+ * honk's own actions take them.
  */
 export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; alsoAfterLeader?: true }[] = [
   // These stay out also after the leader key: honk or the terminal acts on them first,
@@ -114,6 +115,7 @@ export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; also
   { key: "ctrl+d", scope: "app", why: "deletes a character in the input" },
   { key: "ctrl+w", scope: "app", why: "deletes a word in the input" },
   { key: "ctrl+u", scope: "app", why: "deletes to the start of the input" },
+  { key: "ctrl+k", scope: "app", why: "deletes to the end of the input" },
   { key: "alt+b", scope: "app", why: "moves back a word in the input" },
   { key: "alt+f", scope: "app", why: "moves forward a word in the input" },
   { key: "alt+d", scope: "app", why: "deletes a word forward in the input" },

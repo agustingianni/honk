@@ -288,7 +288,7 @@ interface QuickOpenContext {
  * @alice above #honk on server "alpha", which only matches by its server's name.
  *
  * With nothing typed (or "#" alone) the buffers that need you come first: mentions,
- * unread, then the ones visited lately. The buffer you are in goes last, so Ctrl+K then
+ * unread, then the ones visited lately. The buffer you are in goes last, so Ctrl+O then
  * Enter goes back to the previous one.
  */
 export function quickOpenRows(q: string, ctx: QuickOpenContext): OmniboxItem[] {
@@ -874,7 +874,7 @@ export function Omnibox({
       add({ id: "cmd-quit", label: "App: Quit", onSelect: () => onRunCommand("/quit") });
 
       // A channel someone just invited you to comes before every other action, so
-      // Ctrl+K, ">" and Enter joins it.
+      // Ctrl+O, ">" and Enter joins it.
       const invites = activeFirst(servers, activeServer).flatMap((s) =>
         inviteRows(s, onRunCommandOn).map(grouped),
       );
@@ -1028,7 +1028,7 @@ export function Omnibox({
   const selectedIndex = rowOf(items, selectedId, startIndex);
 
   // Preview the selected theme. When the omnibox closes without a choice
-  // (Esc, Ctrl+K, a buffer chosen elsewhere), go back to the theme in use.
+  // (Esc, Ctrl+O, a buffer chosen elsewhere), go back to the theme in use.
   const previewThemeId = mode === "theme" ? items[selectedIndex]?.themeId : undefined;
   useEffect(() => {
     if (previewThemeId) onPreviewTheme(previewThemeId);

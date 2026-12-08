@@ -69,12 +69,12 @@ test("a start with the saved choice on shows only the Pinned and unread Buffers"
 test("the omnibox offers Show Only Pinned and Unread, and with it on, Show All", async () => {
   const saved: boolean[] = [];
   const app = await withDms({ onHideReadChanged: (on) => void saved.push(on) });
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText(">only pinned"));
   await app.screenUntil((s) => s.includes("Sidebar: Show Only Pinned and Unread"));
   await act(async () => app.mockInput.pressEnter());
   await app.screenUntil((x) => sidebar(x).includes("1 hidden"));
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText(">show all"));
   await app.screenUntil((s) => s.includes("Sidebar: Show All"));
   await act(async () => app.mockInput.pressEnter());

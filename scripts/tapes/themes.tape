@@ -4,7 +4,7 @@ Output site/clips/themes.webm
 Source scripts/tapes/setup.tape
 
 Sleep 1s
-Ctrl+K
+Ctrl+O
 Sleep 600ms
 Type "theme"
 Sleep 800ms

@@ -51,7 +51,7 @@ type App = Awaited<ReturnType<typeof invited>>;
 
 /** Opens the > list with `query` typed, and returns the screen once it shows `wait`. */
 async function actions(app: App, query: string, wait: string): Promise<string> {
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText(`>${query}`));
   return app.screenUntil((s) => s.includes(wait));
 }

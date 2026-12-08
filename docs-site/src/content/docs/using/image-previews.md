@@ -17,7 +17,9 @@ link's host too when a redirect led elsewhere: `from evil.example via
 trusted.example`. Any key or click closes the box. A link counts as an image
 when its path ends in `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`.
 
-Ctrl+O, or `/preview` alone, picks the newest image link in the buffer. Anyone
+`/preview` alone picks the newest image link in the buffer. It has no key, but
+you can give it one, such as `"keys": {"preview": ["alt+p"]}` (see
+[Keys](/honk/docs/using/keys/#change-the-keys)). Anyone
 can post the newest link, so the box first shows its name and host, such as
 `Load photo.webp from github.com?`, and loads it only when you press Enter. Any
 other key closes the box without a request.
@@ -58,7 +60,7 @@ only, give that server its own `"images"`:
 ```
 
 Previews work on libera. On hidden, the placeholder lines say previews are off
-for this server, and `/preview` and Ctrl+O make no request. A server can only
+for this server, and `/preview` makes no request. A server can only
 turn previews off: its `"click"` changes nothing when the top level says
 `"off"`, and a `.onion` server stays off. `/reload` applies a changed server
 value without a new connection. `"protocol"` is top-level only, since it

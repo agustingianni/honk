@@ -149,10 +149,10 @@ test("on a server where previews are off, such as an onion, the placeholder says
   }
 });
 
-test("without the mouse, the placeholder names the key", async () => {
+test("without the mouse, the placeholder names /preview: the preview has no key by default", async () => {
   const chat = await renderChat(`${link()}`, { open: () => {}, mouse: false });
   try {
-    expect((await chat.screen()).join("\n")).toContain("[image] cat.png  (Ctrl+O shows the newest)");
+    expect((await chat.screen()).join("\n")).toContain("[image] cat.png  (/preview shows the newest)");
   } finally {
     await chat.destroy();
   }
@@ -296,14 +296,13 @@ test("bytes that do not decode show as an error, not a crash", async () => {
 
 const noLog = { off: "no log in this test" } as never;
 
-test('with "preview": "off", /preview and Ctrl+O make no request and say how to turn previews on', async () => {
+test('with "preview": "off", /preview makes no request and says how to turn previews on', async () => {
   const app = await renderApp(noLog, undefined, { imageProtocol: undefined });
   try {
     // On the welcome screen, "/" opens the omnibox, and the rest goes into its input.
     await act(async () => app.mockInput.typeText("/"));
     await act(async () => app.mockInput.typeText(`preview ${link()}`));
     await act(async () => app.mockInput.pressEnter());
-    await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
     await Bun.sleep(100);
     const screen = await app.screen();
     expect(screen).toContain("Image previews are off.");
@@ -332,10 +331,13 @@ test("/preview of a loopback link opens the overlay, refuses it, and makes no re
   }
 });
 
-test("Ctrl+O in a buffer with no image link says so", async () => {
+test("/preview alone in a buffer with no image link says so", async () => {
   const app = await renderApp(noLog, undefined, { imageProtocol: "auto" });
   try {
-    await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
+    // On the welcome screen, "/" opens the omnibox, and the rest goes into its input.
+    await act(async () => app.mockInput.typeText("/"));
+    await act(async () => app.mockInput.typeText("preview"));
+    await act(async () => app.mockInput.pressEnter());
     expect(await app.screen()).toContain(NO_IMAGE_LINK_TEXT.slice(0, 30));
   } finally {
     await app.destroy();
@@ -389,8 +391,8 @@ test("the caption drops the hint, then the size, then the host, and never cuts a
   expect(overlayCaption("wide.png", undefined, "github.com", 80)).toEqual({ text: "wide.png  from github.com", hint: "any key closes" });
 });
 
-test("Ctrl+O opens the newest of seven image links, each in its own message from the same nick", async () => {
-  // The setup of a report from testing in Ghostty: Ctrl+O opened animated.gif there.
+test("/preview alone opens the newest of seven image links, each in its own message from the same nick", async () => {
+  // The setup of a report from testing in Ghostty, where the newest-link pick opened animated.gif.
   const irc = await FakeIrcd.start({ network: "alpha" });
   const manager = new IrcManager();
   const opened: string[] = [];
@@ -410,7 +412,8 @@ test("Ctrl+O opens the newest of seven image links, each in its own message from
       const names = ["wide.png", "transparent.png", "photo.jpg", "big.jpg", "still.gif", "animated.gif", "photo.webp"];
       for (const name of names) irc.say("alice", "#honk", `${name} ${base}${name}`);
       await app.screenUntil((s) => s.includes("[image] photo.webp"));
-      await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
+      await act(async () => app.mockInput.typeText("/preview"));
+      await act(async () => app.mockInput.pressEnter());
       expect(await app.screenUntil((s) => s.includes("Enter loads it"))).toContain("Load photo.webp from github.com?");
       // honk picked the link, so nothing loads before Enter.
       expect(opened).toEqual([]);
@@ -446,7 +449,7 @@ test("/preview from the omnibox closes it, and a click elsewhere closes the box 
     try {
       irc.say("alice", "#honk", "https://i.example.com/cat.png");
       await app.screenUntil((s) => s.includes("[image] cat.png"));
-      await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+      await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
       await app.screenUntil((s) => s.includes("Jump to buffer"));
       await act(async () => app.mockInput.typeText("/preview https://i.example.com/cat.png"));
       await act(async () => app.mockInput.pressEnter());

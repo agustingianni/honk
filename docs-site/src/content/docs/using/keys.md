@@ -9,19 +9,18 @@ description: honk's keys, how to change them, and the Option key on macOS.
     <source src="/honk/clips/omnibox.webm" type="video/webm">
     <source src="/honk/clips/omnibox.mp4" type="video/mp4">
   </video>
-  <figcaption>Ctrl+K, then part of a name: <code>bun</code> for a channel, <code>@ali</code> for a DM, <code>&gt;user list</code> for an action.</figcaption>
+  <figcaption>Ctrl+O, then part of a name: <code>bun</code> for a channel, <code>@ali</code> for a DM, <code>&gt;user list</code> for an action.</figcaption>
 </figure>
 
 | Key | What it does |
 |---|---|
-| Ctrl+K | Open or close the omnibox: switch buffers, join channels, run actions |
+| Ctrl+O | Open or close the omnibox: switch buffers, join channels, run actions |
 | Ctrl+F | Search your chat logs (see [Search](/honk/docs/using/log/#search)) |
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U, Ctrl+X U | Show or hide the user list |
 | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them (see [Show only pinned and unread](/honk/docs/using/pins/#show-only-pinned-and-unread)) |
 | Ctrl+X , | Open the settings (see [Settings](/honk/docs/config/settings/)) |
 | Alt+L, Ctrl+X L | List and search the channels on this server (see [Channel list](/honk/docs/using/channel-list/)) |
-| Ctrl+O | Offer the newest image link in this buffer; Enter loads it (see [Image previews](/honk/docs/using/image-previews/)) |
 | Alt+W, Ctrl+X W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down, Ctrl+X Up, Ctrl+X Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th [pinned buffer](/honk/docs/using/pins/) |
@@ -29,6 +28,7 @@ description: honk's keys, how to change them, and the Option key on macOS.
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent. Down on a message you are typing puts it away: the input clears, and Up brings the message back. A message with a password, such as one of `/oper`, stays in the input. A long line you are typing wraps onto up to 5 rows: there they first move the cursor a row, and go to the lines you sent from the first or last row |
 | Ctrl+A, Ctrl+E, Home, End | Move to the start or end of the input |
 | Alt+A, Alt+E | Move to the start or end of the row in a long line that wraps. In a line on one row, the same as Ctrl+A and Ctrl+E |
+| Ctrl+K | Delete from the cursor to the end of the input |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
 | Shift+Left, Shift+Right | With chat text selected and nothing typed in the input, move the end of the selection one character left or right, and copy it again. After a double-click, one word |
@@ -100,7 +100,7 @@ honk refuses a key that would get in the way, and says why:
 A key you give one action is taken from the keys another action has by default.
 With `"closeBuffer": ["alt+l"]`, Alt+L closes the buffer, and the channel list
 has no key until you give it one. The omnibox is the exception: a key can take
-Ctrl+K only when `"omnibox"` gets another key too.
+Ctrl+O only when `"omnibox"` gets another key too.
 
 A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 `"alt+,,ctrl+g"` for Alt+Comma and Ctrl+G.
@@ -108,9 +108,9 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | Action | Keys | What it does |
 |---|---|---|
 | `leader` | Ctrl+X | Start a key in two parts, such as Ctrl+X W |
-| `omnibox` | Ctrl+K | Open or close the omnibox |
+| `omnibox` | Ctrl+O | Open or close the omnibox |
 | `search` | Ctrl+F | Search your chat logs |
-| `preview` | Ctrl+O | Offer the newest image link |
+| `preview` | none: use `/preview` | Offer the newest image link |
 | `toggleSidebar` | Ctrl+B | Show or hide the sidebar |
 | `toggleUserList` | Alt+U, Ctrl+X U | Show or hide the user list |
 | `toggleHideRead` | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them |
@@ -122,6 +122,17 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | `pin1` to `pin9` | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th pinned buffer |
 | `reloadChannels` | Ctrl+R | In the channel list: ask the server for the list again |
 | `smallChannels` | Ctrl+S | In the channel list: show or hide the small channels |
+
+## Zellij
+
+Zellij's default keys take Ctrl+O (session mode), Ctrl+B, Ctrl+P and Ctrl+N
+before honk sees them, so in Zellij Ctrl+O does not open the omnibox. Pick
+Zellij's "Unlock-First" preset, which leaves these keys to the program in the
+pane, or give the omnibox a key after the leader in honk (Ctrl+X O):
+
+```json
+"keys": { "omnibox": ["ctrl+o", "<leader>o"] }
+```
 
 ## Option on macOS
 
