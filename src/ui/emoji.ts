@@ -2,11 +2,17 @@ import { EMOJI_SHORTCODES } from "./emojiData.ts";
 import { POPULAR_EMOJI } from "./emojiPopular.ts";
 
 /** Each shortcode, without its colons, and its emoji: "thumbsup" -> "\u{1f44d}". */
-export const EMOJI: ReadonlyMap<string, string> = (() => {
-  const map = new Map<string, string>();
-  for (let i = 0; i < EMOJI_SHORTCODES.length; i += 2) map.set(EMOJI_SHORTCODES[i]!, EMOJI_SHORTCODES[i + 1]!);
-  return map;
-})();
+export const EMOJI: ReadonlyMap<string, string> = new Map(EMOJI_SHORTCODES);
+
+/**
+ * The shortcode `word` names whole, with both colons, in lowercase: ":Tada:" -> "tada".
+ * Undefined for any other word: ":tad", ":nope:". Tab puts such a word's emoji in at once.
+ */
+export function wholeShortcode(word: string): string | undefined {
+  if (word.length < 3 || !word.startsWith(":") || !word.endsWith(":")) return undefined;
+  const name = word.slice(1, -1).toLowerCase();
+  return EMOJI.has(name) ? name : undefined;
+}
 
 /** The rank of each emoji in POPULAR_EMOJI, by the emoji: "+1" and "thumbsup" share one. */
 const POPULARITY = new Map(POPULAR_EMOJI.map((name, rank) => [EMOJI.get(name), rank] as const));

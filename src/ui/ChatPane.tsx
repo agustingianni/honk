@@ -19,6 +19,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, wordAt } from "./completion.ts";
+import { wholeShortcode } from "./emoji.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import type { ChatInputRenderable } from "./ChatInput.ts";
@@ -196,9 +197,7 @@ interface TabCompletion extends TypedText {
  * are emoji, and the word is not a whole shortcode, as ":tada:" is with its closing colon.
  */
 function previews(matches: readonly Completion[], at: TypedText): boolean {
-  if (matches[0]?.kind !== "emoji") return false;
-  const { word } = wordAt(at.typed, at.cursor);
-  return !(matches.length === 1 && word.length > 2 && word.endsWith(":"));
+  return matches[0]?.kind === "emoji" && !wholeShortcode(wordAt(at.typed, at.cursor).word);
 }
 
 /** True when more matches are on their way: the word is a channel name and `list` is loading. */
@@ -740,9 +739,13 @@ export function ChatPane({
     return true;
   };
   useImperativeHandle(ref, () => ({ putAway }));
-  /** Selects match `index` of the open list and puts it in the input. */
+  /**
+   * Selects match `index` of the open list and puts it in the input. A list that only
+   * shows its matches never changes the input (see TabCompletion.preview).
+   */
   const selectMatch = (active: TabCompletion, index: number) => {
     setCompletion({ ...active, index });
+    if (active.preview) return;
     const match = active.matches[index]!;
     putInInput(match.line, match.cursor);
   };
@@ -772,11 +775,6 @@ export function ChatPane({
     const next = { ...active, matches };
     const selected = active.matches[active.index]?.label;
     const index = matches.findIndex((m) => m.label === selected);
-    // A list that only shows its matches never changes the input (see TabCompletion).
-    if (active.preview) {
-      setCompletion({ ...next, index: Math.max(0, index) });
-      return;
-    }
     // The selected match is still there, and the input already holds it.
     if (index >= 0 || matches.length === 0) setCompletion({ ...next, index: Math.max(0, index) });
     else selectMatch(next, 0);
@@ -829,7 +827,8 @@ export function ChatPane({
         return true;
       }
       if (key.name === "return" || key.name === "enter") {
-        // Keeps the match and does not send: "/q" Tab Enter must not run /quit.
+        // Keeps the match and does not send: "/q" Tab Enter must not run /quit. A list that
+        // only shows its matches puts the selected one in now.
         const shown = active.preview ? active.matches[active.index] : undefined;
         if (shown) setInputText(shown.line, shown.cursor);
         else setCompletion(null);
@@ -841,10 +840,7 @@ export function ChatPane({
       else if (plain && key.name === "down") step = 1;
       if (step !== 0) {
         const count = active.matches.length;
-        if (count === 0) return true;
-        const index = (active.index + step + count) % count;
-        if (active.preview) setCompletion({ ...active, index });
-        else selectMatch(active, index);
+        if (count > 0) selectMatch(active, (active.index + step + count) % count);
         return true;
       }
     }

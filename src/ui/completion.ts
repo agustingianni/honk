@@ -3,7 +3,7 @@ import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
 import type { ChannelEntry } from "../irc/channelList.ts";
 import type { ChatMessage, NickEntry } from "../types.ts";
 import { MAX_CHANNEL_ROWS } from "./channelSearch.ts";
-import { EMOJI, searchEmoji } from "./emoji.ts";
+import { EMOJI, searchEmoji, wholeShortcode } from "./emoji.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 interface CompletionContext {
@@ -225,13 +225,12 @@ function allCompletions(input: string, ctx: CompletionContext, cursor: number): 
   // 3. Emoji shortcode (:thu), matched at the start of its words (see searchEmoji).
   //    A closing colon means the whole name: ":tada:" offers 🎉 only.
   if (token.startsWith(":") && ctx.emoji !== false) {
-    const closed = token.length > 2 && token.endsWith(":");
-    const query = (closed ? token.slice(1, -1) : token.slice(1)).toLowerCase();
+    const whole = wholeShortcode(token);
+    const query = token.slice(1).replace(/:$/, "");
     if (!query) return [];
-    const matches =
-      closed && EMOJI.has(query)
-        ? [{ name: query, positions: [...query].map((_, i) => i) }]
-        : searchEmoji(query).slice(0, MAX_EMOJI);
+    const matches = whole
+      ? [{ name: whole, positions: [...whole].map((_, i) => i) }]
+      : searchEmoji(query).slice(0, MAX_EMOJI);
     return matches.map(({ name, positions }) => {
       const emoji = EMOJI.get(name)!;
       // "👍 :thumbsup:": the name's positions move by the emoji, a space and a colon.
