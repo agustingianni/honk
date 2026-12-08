@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { act } from "react";
-import { applyBindings, LEADER_TIMEOUT_MS, resolveBindings } from "./keys.ts";
+import { applyBindings, LEADER_TIMEOUT_MS, REPEAT_TIMEOUT_MS, resolveBindings } from "./keys.ts";
 import { inputLine, oneServer, renderApp } from "./testApp.tsx";
-import { isLeaderWaiting } from "./ui/leader.ts";
+import { isLeaderWaiting, isRepeating } from "./ui/leader.ts";
 import { glyphs } from "./ui/glyphs.ts";
 
 let destroy: (() => void) | undefined;
@@ -93,8 +93,8 @@ describe("the leader key", () => {
     await act(async () => app.mockInput.pressArrow("up"));
     await act(async () => Bun.sleep(100));
     expect(inputLine(await app.screen())).not.toContain("sent before");
-    // Up alone again, once a repeat of Ctrl+X Up would be over (1 second).
-    await act(async () => Bun.sleep(1100));
+    // Up alone again, once the repeat of Ctrl+X Up is over.
+    await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS + 100));
     await act(async () => app.mockInput.pressArrow("up"));
     await app.screenUntil((s) => inputLine(s).includes("sent before"));
   });
@@ -114,5 +114,77 @@ describe("the leader key", () => {
     expect(await app.screen()).not.toContain("Esc cancel");
     await act(async () => app.mockInput.typeText("b"));
     expect(await typeX(app)).toBe(`${glyphs.prompt} abcbXdef`);
+  });
+
+  describe("Ctrl+X Up and Ctrl+X Down repeat", () => {
+    /** honk with "abc" typed in *status, with the DMs erin and zed below it. */
+    async function threeBuffers() {
+      const manager = oneServer();
+      manager.openDm("alpha", "erin");
+      manager.openDm("alpha", "zed");
+      manager.setActive("alpha", "*status");
+      const app = await renderApp({ off: "no log in this test" }, manager);
+      destroy = () => void app.destroy();
+      await app.screenUntil((s) => s.includes("@zed"));
+      await act(async () => app.mockInput.typeText("abc"));
+      return app;
+    }
+    const active = (app: Awaited<ReturnType<typeof renderApp>>) => app.manager.getSnapshot().active?.buffer;
+    const arrow = (app: Awaited<ReturnType<typeof renderApp>>, dir: "up" | "down") =>
+      act(async () => app.mockInput.pressArrow(dir));
+
+    test("Down and Up alone switch again, the input gets none of them, and the status bar says so", async () => {
+      const app = await threeBuffers();
+      await ctrlX(app);
+      await arrow(app, "down");
+      expect(active(app)).toBe("erin");
+      await app.screenUntil((s) => s.includes("switch again"));
+      await arrow(app, "down");
+      expect(active(app)).toBe("zed");
+      await arrow(app, "up");
+      await arrow(app, "up");
+      expect(active(app)).toBe("*status");
+      // *status kept its "abc": no arrow reached the input.
+      expect(await typeX(app)).toBe(`${glyphs.prompt} abcX`);
+    });
+
+    test("each press restarts the wait, and the repeat ends after it", async () => {
+      const app = await threeBuffers();
+      await ctrlX(app);
+      await arrow(app, "down");
+      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS - 300));
+      await arrow(app, "down");
+      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS - 300));
+      expect(isRepeating()).toBe(true);
+      await act(async () => Bun.sleep(400));
+      expect(isRepeating()).toBe(false);
+      expect(await app.screen()).not.toContain("switch again");
+      // Down alone is the input's again: the buffer stays.
+      await arrow(app, "down");
+      expect(active(app)).toBe("zed");
+    });
+
+    test("any other key ends the repeat and does what it always does", async () => {
+      const app = await threeBuffers();
+      await ctrlX(app);
+      await arrow(app, "down");
+      expect(active(app)).toBe("erin");
+      await act(async () => app.mockInput.typeText("h"));
+      expect(isRepeating()).toBe(false);
+      expect(await typeX(app)).toBe(`${glyphs.prompt} hX`);
+    });
+
+    test("Ctrl+X W does not repeat: W alone types", async () => {
+      const app = await threeBuffers();
+      await act(async () => app.mockInput.pressArrow("down", { meta: true }));
+      expect(active(app)).toBe("erin");
+      await ctrlX(app);
+      await act(async () => app.mockInput.typeText("w"));
+      await app.screenUntil((s) => !s.includes("@erin"));
+      expect(isRepeating()).toBe(false);
+      await act(async () => app.mockInput.typeText("w"));
+      expect(await typeX(app)).toEndWith("wX");
+      expect(await app.screen()).toContain("@zed");
+    });
   });
 });

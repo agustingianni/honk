@@ -123,3 +123,11 @@ export function leaderHints(o: Omit<StatusHintOptions, "update">, room: number):
     room,
   );
 }
+
+/**
+ * The right side of the status bar while Ctrl+X Up or Ctrl+X Down repeats: the keys
+ * that switch again without the leader: "↑/↓ switch again". Any other key ends it.
+ */
+export function repeatHints(room: number): Hint[] {
+  return fitHints(hintFor(switchBufferName(true), "switch again", 0), room);
+}

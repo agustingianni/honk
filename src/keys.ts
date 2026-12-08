@@ -390,6 +390,9 @@ export function pinFor(key: KeyPress, afterLeader = false): number | undefined {
 /** How long the leader key waits for the key after it, as in opencode. */
 export const LEADER_TIMEOUT_MS = 2000;
 
+/** How long Up or Down alone repeats Ctrl+X Up or Ctrl+X Down (see leader.ts). */
+export const REPEAT_TIMEOUT_MS = 1000;
+
 // Mac keyboards label the Alt key Option, so hints and help say "Option+L" on macOS
 // and "Alt+L" elsewhere. honk sees the OS it runs on, not the keyboard's: over SSH
 // from a Mac to Linux, it says "Alt+L".

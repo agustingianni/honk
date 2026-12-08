@@ -51,6 +51,12 @@ key never goes into the input line, also when it does nothing. Every Alt key has
 one of these, because the second key is a plain key: it works in every terminal,
 also where Option types characters, as it does by default on a Mac.
 
+Ctrl+X Up and Ctrl+X Down repeat. For 1 second after them, Up or Down alone
+switches the buffer again, and each press starts the second over. So Ctrl+X Down
+Down Down goes three buffers down. The status bar says "switch again" while this
+lasts. Any other key ends it and does what it always does, so a letter goes into
+the input line.
+
 ## Change the keys
 
 Set `"keys"` in the config file to give an action other keys:

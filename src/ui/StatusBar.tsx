@@ -5,8 +5,8 @@ import type { Copied } from "./useSelectionCopy.ts";
 import { cellWidth, serverVia, statusIndicator, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
-import { leaderHints, statusHints } from "./statusHints.ts";
-import { useLeaderWaiting } from "./leader.ts";
+import { leaderHints, repeatHints, statusHints } from "./statusHints.ts";
+import { useLeaderState } from "./leader.ts";
 
 /** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
 function copyNotice({ result, chars }: Copied): { text: string; color: "accent" | "yellow" | "red" } {
@@ -72,7 +72,7 @@ export function StatusBar({
   quitPending = false,
   lagThreshold,
 }: StatusBarProps) {
-  const leaderWaiting = useLeaderWaiting();
+  const leader = useLeaderState();
   const bar = useBarRows();
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
@@ -127,7 +127,12 @@ export function StatusBar({
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
   const options = { sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update };
-  const hints = leaderWaiting ? leaderHints(options, room) : statusHints(options, room);
+  const hints =
+    leader === "waiting"
+      ? leaderHints(options, room)
+      : leader === "repeating"
+        ? repeatHints(room)
+        : statusHints(options, room);
 
   const notice = quitPending
     ? { text: "press Ctrl+C again to quit", color: "yellow" as const }
