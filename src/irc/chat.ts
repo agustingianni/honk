@@ -110,7 +110,6 @@ export class Chat {
     const isMention = inDm
       ? this.otherWrote(serverId, from, from, text)
       : !self && isChannelName(to, chantypes) && this.host.isMentionIn(serverId, text);
-    const toYou = inDm;
     this.host.show(
       serverId,
       target,
@@ -119,7 +118,7 @@ export class Chat {
         tags,
         isHistory: false,
         isMention,
-        toYou,
+        toYou: inDm,
         ...this.botFlag(serverId, from, tags, self),
       }),
     );

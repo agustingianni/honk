@@ -134,7 +134,7 @@ export function dmRow(serverId: string, buf: BufferState): MentionRow | undefine
   const from = dividerIndex(buf);
   if (from === undefined) return undefined;
   // With no divider, only a mention mark: its newest line.
-  const unread = buf.messages.slice(from === -1 ? buf.messages.length - 1 : from).filter(isReadableLine);
+  const unread = from === -1 ? [] : buf.messages.slice(from).filter(isReadableLine);
   const newest = from === -1 ? buf.messages.findLast(isReadableLine) : unread.at(-1);
   if (!newest) return undefined;
   return {

@@ -637,14 +637,18 @@ export function Omnibox({
 
   /** The Mentions list, read once when the mode opens: one that comes later shows next time. */
   const mentionList = useMemo(() => (mode === "mentions" ? mentions?.() : undefined), [mode]);
+  // The Server names rows show, as one string: a new snapshot with the same names does
+  // not build the rows again.
+  const serverNames = servers.length > 1 ? servers.map((s) => `${s.id}\t${s.name}`).join("\n") : "";
   const mentionRows = useMemo<ListView | undefined>(() => {
     if (!mentionList) return undefined;
-    const name = (id: string) => (servers.length > 1 ? servers.find((s) => s.id === id)?.name : undefined);
+    const names = new Map(serverNames ? serverNames.split("\n").map((l) => l.split("\t") as [string, string]) : []);
+    const name = (id: string) => names.get(id);
     const view = mentionView(mentionList, query, new Date(), name, (row) => onOpenMention?.(row));
     const items = view.items.map((i) => (i.divider ? { ...i, labelColor: theme.fgMuted } : i));
     return { items, header: view.header, more: 0, note: [view.empty] };
     // themeVersion: the divider carries a theme color.
-  }, [mentionList, query, servers, onOpenMention, themeVersion]);
+  }, [mentionList, query, serverNames, onOpenMention, themeVersion]);
 
   const searchOn = !("off" in logSearch);
   /** What the rows of a menu, and the > list's rows from menus.ts, do. */

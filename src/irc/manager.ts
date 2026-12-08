@@ -3033,10 +3033,15 @@ export class IrcManager {
     const since = now - MENTION_DAYS * 86_400_000;
     const unread: MentionRow[] = [];
     const read: MentionRow[] = [];
-    /** The unread Lines, so their copies in the Log are not listed again as read. */
+    /**
+     * The unread Lines, so their copies in the Log are not listed again as read: by row
+     * id, by msgid, or by Buffer, time and nick for a Line with neither.
+     */
     const listed = new Set<string>();
-    const sameLine = (serverId: string, buffer: string, time: number, nick: string) =>
-      `${serverId}\n${this.key(serverId, buffer)}\n${time}\n${this.key(serverId, nick)}`;
+    const lineKeys = (serverId: string, buffer: string, time: number, nick: string, msgid?: string | null) => [
+      ...(msgid ? [`msgid-${serverId}-${msgid}`] : []),
+      `${serverId}\n${this.key(serverId, buffer)}\n${time}\n${this.key(serverId, nick)}`,
+    ];
     for (const { state: server } of this.handles.values()) {
       for (const buf of Object.values(server.buffers)) {
         if (buf.kind === "dm") {
@@ -3050,7 +3055,8 @@ export class IrcManager {
           if (!isMentionLine(m)) continue;
           if (fresh.has(m.id)) {
             unread.push(channelRow(server.id, buf, m, true));
-            listed.add(m.logId !== undefined ? `log-${m.logId}` : sameLine(server.id, buf.name, m.timestamp, m.from ?? ""));
+            if (m.logId !== undefined) listed.add(`log-${m.logId}`);
+            for (const key of lineKeys(server.id, buf.name, m.timestamp, m.from ?? "", m.msgid)) listed.add(key);
           } else if (!this.log && m.timestamp >= since) {
             read.push(channelRow(server.id, buf, m, false));
           }
@@ -3065,7 +3071,7 @@ export class IrcManager {
       const kept = lines.filter(
         (line) =>
           !listed.has(`log-${line.id}`) &&
-          !listed.has(sameLine(line.serverId, line.buffer, line.time, line.nick)) &&
+          !lineKeys(line.serverId, line.buffer, line.time, line.nick, line.msgid).some((key) => listed.has(key)) &&
           !this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind)),
       );
       if (kept.length >= room || lines.length < limit) {
@@ -3612,8 +3618,9 @@ export class IrcManager {
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
       ctrl.missed.isMissed(bufferName, message) && !isMarkedRead(marker, message);
+    // In a DM it is a Line for you; elsewhere it names you, maybe by your nick from before.
     if (missed && this.isForYou(serverId, buf.kind, message)) {
-      message = { ...message, isMention: true };
+      message = { ...message, ...(isPersonal(buf.kind) ? { toYou: true } : { isMention: true }) };
     }
 
     const { messages, messageLimit: limit } = placeLine(buf, message, beforeLineId);

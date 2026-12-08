@@ -22,6 +22,8 @@ export interface MentionLine {
   nick: string;
   /** The text without formatting. The reason, for a kick. */
   text: string;
+  /** The server's id of the Line, if it had one: to match its copy in memory. */
+  msgid: string | null;
 }
 
 /**
@@ -33,7 +35,7 @@ export function mentionLines(db: Database, since: number, limit: number): Mentio
   return db
     .query(
       `SELECT m.id, m.ts AS time, n.config_id AS serverId, b.display AS buffer, m.kind, m.nick,
-              ${plainOf("m")} AS text
+              ${plainOf("m")} AS text, m.msgid
        FROM message m
        JOIN buffer b ON b.id = m.buffer_id
        JOIN network n ON n.id = b.network_id

@@ -11,9 +11,9 @@
  */
 
 import type { MentionList, MentionRow } from "../irc/mentions.ts";
-import { fuzzyMatch } from "./fuzzy.ts";
+import { matchLabel } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
-import { hitTime } from "./logSearch.ts";
+import { hitTime, whoPrefix } from "./logSearch.ts";
 import type { OmniboxItem } from "./menus.ts";
 
 /** The omnibox row id of the divider between unread and read rows. */
@@ -23,20 +23,13 @@ export const READ_DIVIDER_ID = "mentions-read";
  * A row's text: "14:02  #rust  alice: goose, hi". A DM row shows its count before its
  * newest line, a /me shows as "* alice waves", and a kick says it all in its text.
  */
-export function mentionLabel(row: MentionRow, now: Date): string {
+function mentionLabel(row: MentionRow, now: Date): string {
   return `${hitTime(row.time, now)}  ${mentionText(row)}`;
 }
 
 /** A row's text after its time: what typing matches. "#rust  alice: goose, hi". */
 function mentionText(row: MentionRow): string {
-  const who =
-    row.kind === "dm"
-      ? `(${row.count ?? 1}) `
-      : row.lineKind === "action"
-        ? `* ${row.nick} `
-        : row.lineKind === "kick"
-          ? ""
-          : `${row.nick}: `;
+  const who = row.kind === "dm" ? `(${row.count ?? 1}) ` : row.lineKind === "kick" ? "" : whoPrefix(row.lineKind, row.nick);
   return `${row.buffer}  ${who}${row.text}`;
 }
 
@@ -68,14 +61,16 @@ export function mentionView(
     const label = mentionLabel(row, now);
     // Not the time: "13" would find every row from 13:00 to 13:59.
     const text = mentionText(row);
-    const match = q ? fuzzyMatch(q, text) : null;
+    // The Server's name too, as the other modes match it: "rust beta" finds #rust on beta.
+    const server = serverName(row.serverId);
+    const match = q ? matchLabel(q, text, server) : null;
     if (q && !match) continue;
     const offset = label.length - text.length;
     (row.unread ? unread : read).push({
       id: row.id,
       label,
       highlights: match?.positions.map((p) => p + offset),
-      detail: serverName(row.serverId),
+      detail: server,
       onSelect: () => onOpen(row),
     });
   }
@@ -85,7 +80,6 @@ export function mentionView(
     label: `${glyphs.rule.repeat(4)} read ${glyphs.rule.repeat(4)}`,
     divider: true,
     onSelect: () => {},
-    keepOpen: true,
   };
   return {
     items: unread.length && read.length ? [...unread, divider, ...read] : [...unread, ...read],

@@ -6,6 +6,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isMentionsCommand, isReloadCommand, isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
 import type { MentionRow } from "./irc/mentions.ts";
+import { bufferWithLine } from "./irc/buffers.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -443,14 +444,15 @@ export function App({
     (row: MentionRow) => {
       const back = { mentions: true, mentionId: row.id };
       if (row.kind === "dm") return selectBuffer(row.serverId, row.buffer);
-      const shown = manager.getSnapshot().servers.find((s) => s.id === row.serverId)?.buffers[row.buffer];
-      if (row.lineId && shown?.messages.some((m) => m.id === row.lineId)) {
+      const server = manager.getSnapshot().servers.find((s) => s.id === row.serverId);
+      const shown = server && row.lineId ? bufferWithLine(server, row.buffer, row.lineId) : undefined;
+      if (shown && row.lineId) {
         setSettingsOpen(false);
-        manager.setActive(row.serverId, row.buffer);
-        setHit({ kind: "jump", serverId: row.serverId, buffer: row.buffer, lineId: row.lineId, back });
+        manager.setActive(row.serverId, shown);
+        setHit({ kind: "jump", serverId: row.serverId, buffer: shown, lineId: row.lineId, back });
       } else if (row.logId !== undefined) {
         openLogHit(row.logId, back);
-      } else if (shown) {
+      } else if (server?.buffers[row.buffer]) {
         // No Log, and the Line left memory after the list opened: its Buffer at least.
         selectBuffer(row.serverId, row.buffer);
       }
