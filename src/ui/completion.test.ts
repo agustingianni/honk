@@ -150,15 +150,27 @@ describe("emoji shortcodes", () => {
   });
 
   test("highlights the typed letters in the shortcode, after the emoji", () => {
-    const match = complete(":tup", {}).find((m) => m.label === "👍 :thumbsup:");
+    const match = complete(":heye", {}).find((m) => m.label === "😍 :heart_eyes:");
     const shown = match!.highlights.map((i) => match!.label[i]).join("");
-    expect(shown).toBe("tup");
+    expect(shown).toBe("heye");
   });
 
   test("offers only the named emoji after a closing colon", () => {
     expect(lines(":tada:", {})).toEqual(["🎉 "]);
     // Not a whole name: matched as usual.
     expect(lines(":tad:", {})).toContain("🎉 ");
+  });
+
+  test("leaves out names that hold the letters only inside a word", () => {
+    const labels = complete(":thu", {}).map((m) => m.label);
+    expect(labels.slice(0, 2)).toEqual(["👍 :thumbsup:", "👎 :thumbsdown:"]);
+    expect(labels).not.toContain("🪥 :toothbrush:");
+    expect(labels).not.toContain("🇱🇹 :lithuania:");
+  });
+
+  test("ignores the case of the word", () => {
+    expect(lines(":Fire", {})[0]).toBe("🔥 ");
+    expect(lines(":TADA:", {})).toEqual(["🎉 "]);
   });
 
   test("offers nothing for a lone colon or a smiley", () => {
@@ -171,6 +183,7 @@ describe("emoji shortcodes", () => {
   });
 
   test(`offers at most ${MAX_EMOJI}`, () => {
-    expect(complete(":a", {}).length).toBe(MAX_EMOJI);
+    // ":s" matches 319.
+    expect(complete(":s", {}).length).toBe(MAX_EMOJI);
   });
 });

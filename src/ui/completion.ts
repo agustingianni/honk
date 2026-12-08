@@ -3,7 +3,7 @@ import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
 import type { ChannelEntry } from "../irc/channelList.ts";
 import type { ChatMessage, NickEntry } from "../types.ts";
 import { MAX_CHANNEL_ROWS } from "./channelSearch.ts";
-import { EMOJI_SHORTCODES } from "./emojiData.ts";
+import { EMOJI, searchEmoji } from "./emoji.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 interface CompletionContext {
@@ -46,13 +46,6 @@ export const MAX_KNOWN_CHANNELS = MAX_CHANNEL_ROWS;
 
 /** At most this many emoji are offered: ":s" matches hundreds. */
 export const MAX_EMOJI = 200;
-
-/** Each shortcode, without its colons, and its emoji: "thumbsup" -> "👍". */
-const EMOJI = new Map<string, string>();
-for (let i = 0; i < EMOJI_SHORTCODES.length; i += 2) EMOJI.set(EMOJI_SHORTCODES[i]!, EMOJI_SHORTCODES[i + 1]!);
-
-/** Shorter shortcodes first, so ":thu" offers "thumbsup" before "thumbsdown". */
-const byLength: Tiebreak = (a, b) => a.length - b.length || byName(a, b);
 
 /** At most this many nicks are offered: a big channel matches thousands with one letter. */
 export const MAX_NICKS = 200;
@@ -227,15 +220,16 @@ function allCompletions(input: string, ctx: CompletionContext, cursor: number): 
     return [...joined.prefix, ...knownPrefix, ...joined.rest, ...knownRest].map(channel);
   }
 
-  // 3. Emoji shortcode (:thu). A closing colon means the whole name: ":tada:" offers 🎉 only.
+  // 3. Emoji shortcode (:thu), matched at the start of its words (see searchEmoji).
+  //    A closing colon means the whole name: ":tada:" offers 🎉 only.
   if (token.startsWith(":")) {
     const closed = token.length > 2 && token.endsWith(":");
-    const query = closed ? token.slice(1, -1) : token.slice(1);
+    const query = (closed ? token.slice(1, -1) : token.slice(1)).toLowerCase();
     if (!query) return [];
     const matches =
       closed && EMOJI.has(query)
         ? [{ name: query, positions: [...query].map((_, i) => i) }]
-        : rankCandidates(query, EMOJI.keys(), byLength).slice(0, MAX_EMOJI);
+        : searchEmoji(query).slice(0, MAX_EMOJI);
     return matches.map(({ name, positions }) => {
       const emoji = EMOJI.get(name)!;
       // "👍 :thumbsup:": the name's positions move by the emoji, a space and a colon.
