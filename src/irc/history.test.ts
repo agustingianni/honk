@@ -377,8 +377,11 @@ describe("/history in a busy channel (#150)", () => {
     m.setActive("alpha", "#honk");
     m.handleInput("/history");
     await until(() => history().length === 4);
-    // It asks from the same place as the first /history did: the oldest Event of the latest History.
+    // It asks from the oldest Event of the latest History, as the first /history did. Your
+    // PART and JOIN are 2 more Events, so that can be a little later, never earlier: the
+    // older lines the first /history reached are minutes older.
     expect(history().map((l) => l.params[0])).toEqual(["LATEST", "BEFORE", "LATEST", "BEFORE"]);
-    expect(history()[3]!.params[2]).toBe(history()[1]!.params[2]!);
+    const askedFrom = (i: number) => Date.parse(history()[i]!.params[2]!.replace("timestamp=", ""));
+    expect(askedFrom(3)).toBeGreaterThanOrEqual(askedFrom(1));
   });
 });
