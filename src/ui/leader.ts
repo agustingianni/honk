@@ -37,6 +37,16 @@ export function isLeaderWaiting(): boolean {
   return timer !== undefined;
 }
 
+/**
+ * Whether `key` alone runs `action` again during the repeat: a repeatable action's key
+ * after the leader, but not a letter or other character, which must still type, also
+ * when the config binds one, such as "<leader>n".
+ */
+function repeats(key: KeyEvent, action: Action): boolean {
+  const character = key.name.length === 1 && !key.ctrl && !key.meta;
+  return REPEATABLE.includes(action) && !character && matches(key, action, true);
+}
+
 /** Whether a repeatable key after the leader came, and its key alone repeats it. */
 export function isRepeating(): boolean {
   return repeatTimer !== undefined;
@@ -50,7 +60,7 @@ export function isRepeating(): boolean {
 export function cameAfterLeader(key: KeyEvent): boolean {
   if (isLeaderWaiting()) afterLeader.add(key);
   else if (isRepeating() && !afterLeader.has(key)) {
-    if (REPEATABLE.some((action) => matches(key, action, true))) afterLeader.add(key);
+    if (REPEATABLE.some((action) => repeats(key, action))) afterLeader.add(key);
     else stopRepeat();
   }
   return afterLeader.has(key);
@@ -79,8 +89,8 @@ export function stopLeader(): void {
  * Starts or restarts the repeat, for REPEAT_TIMEOUT_MS, when `action` repeats: the key
  * after the leader that ran it then runs it again alone.
  */
-export function repeatAfterLeader(action: Action): void {
-  if (!REPEATABLE.includes(action)) return;
+export function repeatAfterLeader(action: Action, key: KeyEvent): void {
+  if (!repeats(key, action)) return;
   clearTimeout(repeatTimer);
   repeatTimer = setTimeout(stopRepeat, REPEAT_TIMEOUT_MS);
   changed();

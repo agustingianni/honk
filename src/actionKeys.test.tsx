@@ -152,11 +152,13 @@ describe("the leader key", () => {
       const app = await threeBuffers();
       await ctrlX(app);
       await arrow(app, "down");
-      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS - 300));
+      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS / 2));
       await arrow(app, "down");
-      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS - 300));
+      expect(active(app)).toBe("zed");
+      // A whole wait after the first Down, but only half of one after the second.
+      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS / 2));
       expect(isRepeating()).toBe(true);
-      await act(async () => Bun.sleep(400));
+      await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS / 2 + 200));
       expect(isRepeating()).toBe(false);
       expect(await app.screen()).not.toContain("switch again");
       // Down alone is the input's again: the buffer stays.
@@ -185,6 +187,19 @@ describe("the leader key", () => {
       await act(async () => app.mockInput.typeText("w"));
       expect(await typeX(app)).toEndWith("wX");
       expect(await app.screen()).toContain("@zed");
+    });
+
+    test("a letter bound after the leader does not repeat: it types", async () => {
+      applyBindings(resolveBindings({ nextBuffer: ["alt+down", "<leader>n"] }));
+      const app = await threeBuffers();
+      await ctrlX(app);
+      await act(async () => app.mockInput.typeText("n"));
+      expect(active(app)).toBe("erin");
+      expect(isRepeating()).toBe(false);
+      // A second N right away types, in erin.
+      await act(async () => app.mockInput.typeText("n"));
+      expect(active(app)).toBe("erin");
+      expect(await typeX(app)).toBe(`${glyphs.prompt} nX`);
     });
   });
 });

@@ -482,7 +482,8 @@ export function App({
   const showAllBuffers = useCallback(() => changeHideRead(false), [changeHideRead]);
 
   // The leader key works in the chat view only. Leaving it stops a leader that waits
-  // or repeats, so the omnibox, the welcome screen and the other views never get the key after it.
+  // or repeats, so the omnibox, the welcome screen and the other views never get the
+  // key after it.
   const chatView = !omniboxOpen && !previewOpen && !context && !settingsOpen && snapshot.servers.length > 0;
   useEffect(() => {
     if (!chatView) stopLeader();
@@ -569,12 +570,12 @@ export function App({
     // Ctrl+X Up, then Up alone for a moment: see repeatAfterLeader.
     if (is("previousBuffer")) {
       manager.cycleBuffer(-1);
-      if (afterLeader) repeatAfterLeader("previousBuffer");
+      if (afterLeader) repeatAfterLeader("previousBuffer", key);
       return true;
     }
     if (is("nextBuffer")) {
       manager.cycleBuffer(1);
-      if (afterLeader) repeatAfterLeader("nextBuffer");
+      if (afterLeader) repeatAfterLeader("nextBuffer", key);
       return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
