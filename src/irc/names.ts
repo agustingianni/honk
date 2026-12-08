@@ -57,7 +57,7 @@ export function chantypesOf(server?: { chantypes: string }): string {
  * True for a Buffer whose lines go through the server: a channel or DM. The server can
  * send its history and read marker, and the Log keeps it. Not *status or a DCC chat.
  */
-export function viaServer(kind: BufferKind): boolean {
+export function viaServer(kind: BufferKind): kind is "channel" | "dm" {
   return kind === "channel" || kind === "dm";
 }
 

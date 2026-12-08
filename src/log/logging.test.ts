@@ -1416,3 +1416,90 @@ describe("the backfill of a new Network (#243)", () => {
     await until(() => perBuffer(rows()).filter((r) => r.startsWith("#old")).length === 30, HISTORY_WAIT_MS);
   });
 });
+
+describe("a read marker kept in the Log, for a server without draft/read-marker (#706)", () => {
+  /** Plain Libera: no read markers and no History, so only the Log remembers. */
+  const plainServer = (fake: FakeIrcd) => {
+    fake.readMarkerCap = false;
+    fake.withheldCaps.add("draft/chathistory");
+  };
+  const firstUnreadText = (buffer: { messages: { id: string; text: string }[]; firstUnreadId?: string }) =>
+    buffer.messages.find((x) => x.id === buffer.firstUnreadId)?.text;
+
+  test("after a restart, the lines after the last one you read are unread, with their mention", async () => {
+    const { fake, manager, server, start } = await connect({ serverSetup: plainServer, markReadDelayMs: 10 });
+    manager.setFocused(true);
+    manager.noteInput();
+    fake.say("alice", "#honk", "read on screen");
+    await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "read on screen"));
+    // Longer than markReadDelayMs: honk marks #honk read when you leave it.
+    await Bun.sleep(50);
+    manager.setActive("net", STATUS_BUFFER);
+    fake.say("bob", "#honk", "chat you missed");
+    fake.say("alice", "#honk", "goose: did the fix land?");
+    await until(() => server().buffers["#honk"]!.unread === 2);
+    quitSynced();
+
+    await start();
+    const honk = server().buffers["#honk"]!;
+    expect(honk.messages.map((x) => x.text)).toContain("read on screen");
+    expect(honk.unread).toBe(2);
+    expect(honk.hasMention).toBe(true);
+    expect(firstUnreadText(honk)).toBe("chat you missed");
+  });
+
+  test("a DM open in the last run keeps its unread lines after a restart", async () => {
+    const { fake, manager, server, start } = await connect({ serverSetup: plainServer, markReadDelayMs: 10 });
+    manager.setFocused(true);
+    manager.noteInput();
+    fake.say("alice", "goose", "read on screen");
+    await until(() => server().buffers["alice"] !== undefined);
+    manager.setActive("net", "alice");
+    await Bun.sleep(50);
+    manager.setActive("net", "#honk");
+    fake.say("alice", "goose", "are you around?");
+    await until(() => server().buffers["alice"]!.unread === 1);
+    quitSynced();
+
+    await start(["alice"]);
+    const alice = server().buffers["alice"]!;
+    expect(alice.messages.map((x) => x.text)).toContain("read on screen");
+    expect(alice.unread).toBe(1);
+    expect(alice.hasMention).toBe(true);
+    expect(firstUnreadText(alice)).toBe("are you around?");
+  });
+
+  test("a channel renamed to a name the Log already has keeps how far you read it", async () => {
+    const { fake, manager, server } = await connect({
+      serverSetup: plainServer,
+      markReadDelayMs: 10,
+      // Lines of an older #goose, never read: its row has no marker.
+      seed: (seeding) =>
+        seeding.add("net", { name: "#goose", kind: "channel" }, {
+          kind: "message", nick: "carol", text: "from yesterday", time: Date.now() - 86_400_000, timeFromServer: true,
+        }),
+    });
+    manager.setFocused(true);
+    manager.noteInput();
+    fake.say("alice", "#honk", "read on screen");
+    await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "read on screen"));
+    await Bun.sleep(50);
+    manager.setActive("net", STATUS_BUFFER);
+    fake.renameChannel("#honk", "#goose");
+    await until(() => server().buffers["#goose"] !== undefined);
+    fake.say("bob", "#goose", "chat you missed");
+    await until(() => server().buffers["#goose"]!.unread === 1);
+
+    // A new Buffer reads its marker from the Log, as after a restart. Without focus,
+    // the joined #goose on screen is not marked read at once.
+    manager.setFocused(false);
+    manager.handleInput("/part #goose");
+    await until(() => server().buffers["#goose"] === undefined);
+    manager.handleInput("/join #goose");
+    await until(() => server().buffers["#goose"]?.messages.some((x) => x.text === "You joined #goose") === true);
+    const goose = server().buffers["#goose"]!;
+    expect(goose.messages.map((x) => x.text)).toContain("read on screen");
+    expect(goose.unread).toBe(1);
+    expect(firstUnreadText(goose)).toBe("chat you missed");
+  });
+});
