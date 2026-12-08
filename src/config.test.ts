@@ -480,8 +480,8 @@ describe("the display keys App takes", () => {
     expect(load('{ "density": "compact", "servers": [] }').display).toEqual({ ...DEFAULT_APP_DISPLAY, density: "compact" });
   });
 
-  test("are read from any object that has some of them, such as the state a hot reload keeps", () => {
-    // A state from before "display" has the keys at the top level, one of them unset.
+  test("are read from any object that has some of them, and its other fields are left out", () => {
+    // The keys at the top level, one of them unset, next to a field that is not one of them.
     const old = { version: 3, nickColumnMax: 24, joinPart: "smart" as const, density: undefined };
     expect(appDisplay(old)).toEqual({ ...DEFAULT_APP_DISPLAY, nickColumnMax: 24, joinPart: "smart" });
   });
