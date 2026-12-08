@@ -553,9 +553,11 @@ export interface ReloadResult {
 export class IrcManager {
   /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
   private passwordCommands = oneAtATime();
-  /** Each open server's state, bookkeeping and Session, by server id. */
+  /**
+   * Each open server's state, bookkeeping and Session, by server id, in the order the
+   * servers were added: the sidebar's order. A Map keeps its keys in that order.
+   */
   private readonly handles = new Map<string, ServerHandle>();
-  private serverOrder: string[] = [];
   private active: ActiveBuffer | null = null;
   /** The buffer that was on screen when honk quit, while honk waits for it. See reopen.ts. */
   private readonly reopen = new Reopen({
@@ -860,14 +862,13 @@ export class IrcManager {
       if (elapsed > WAKE_JUMP_THRESHOLD_MS) {
         this.handleSystemWake();
       }
-      this.logRecorder?.tick(this.serverOrder);
+      this.logRecorder?.tick([...this.handles.keys()]);
     }, WAKE_CHECK_INTERVAL_MS);
   }
 
   private handleSystemWake(): void {
-    for (const id of this.serverOrder) {
-      const h = this.handles.get(id);
-      if (!h || !h.state.config.host) continue;
+    for (const [id, h] of this.handles) {
+      if (!h.state.config.host) continue;
       const server = h.state;
       const ctrl = h.control;
       if (ctrl.manualDisconnect || ctrl.fatalError) continue;
@@ -893,9 +894,8 @@ export class IrcManager {
    * the connection outright, because one to this machine (a local bouncer) still works.
    */
   private handleNetworkChange(online: boolean): void {
-    for (const id of this.serverOrder) {
-      const h = this.handles.get(id);
-      if (!h || !h.state.config.host) continue;
+    for (const [id, h] of this.handles) {
+      if (!h.state.config.host) continue;
       const server = h.state;
       const ctrl = h.control;
       if (ctrl.manualDisconnect || ctrl.fatalError) continue;
@@ -1193,15 +1193,12 @@ export class IrcManager {
 
   private flush(): void {
     const servers: ServerState[] = [];
-    for (const id of this.serverOrder) {
-      const s = this.handles.get(id)?.state;
-      if (s) {
-        servers.push({
-          ...s,
-          channelList: this.channelLists.get(id),
-          canListSmall: this.channelLists.canIncludeSmall(id),
-        });
-      }
+    for (const [id, h] of this.handles) {
+      servers.push({
+        ...h.state,
+        channelList: this.channelLists.get(id),
+        canListSmall: this.channelLists.canIncludeSmall(id),
+      });
     }
     this.snapshot = {
       servers,
@@ -1255,7 +1252,7 @@ export class IrcManager {
    * line nor an error counts as unread.
    */
   addAppNotice(text: string, kind: MessageKind = "system"): void {
-    const id = this.serverOrder[0];
+    const [id] = this.handles.keys();
     if (id) return void this.pushMessage(id, STATUS_BUFFER, makeMessage(kind, text));
     // The welcome screen shows only the last few: /help alone writes many.
     this.notices = [...this.notices, makeMessage(kind, text)].slice(-MAX_NOTICES);
@@ -1273,7 +1270,7 @@ export class IrcManager {
    * there. There are none while a server is open: addAppNotice writes to its *status.
    */
   private takeNotices(): void {
-    const id = this.serverOrder[0];
+    const [id] = this.handles.keys();
     if (!id) return;
     const notices = this.notices;
     this.notices = [];
@@ -1389,7 +1386,6 @@ export class IrcManager {
         bufferOrder: [STATUS_BUFFER],
       };
       h = this.addHandle(server);
-      this.serverOrder.push(config.id);
       this.takeNotices();
       if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
     }
@@ -1589,7 +1585,7 @@ export class IrcManager {
     }
     this.netWatcher.stop();
     this.dcc.closeServer();
-    for (const id of [...this.serverOrder]) {
+    for (const id of [...this.handles.keys()]) {
       if (this.isTrying(id)) this.disconnectServer(id);
     }
   }
@@ -3256,13 +3252,14 @@ export class IrcManager {
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
     this.closeConnection(h, "Leaving"); // QUIT, when connected
-    const at = this.serverOrder.indexOf(serverId);
+    const at = [...this.handles.keys()].indexOf(serverId);
     this.removeServer(serverId);
-    if (this.serverOrder.length === 0) this.chosenNick = server.nick;
+    const ids = [...this.handles.keys()];
+    if (ids.length === 0) this.chosenNick = server.nick;
     if (this.active?.serverId === serverId) {
       // Nothing of the closed server is read or marked on the way out.
       this.active = null;
-      const next = this.serverOrder[at - 1] ?? this.serverOrder[at];
+      const next = ids[at - 1] ?? ids[at];
       if (next) this.setActive(next, STATUS_BUFFER);
     }
     // Said where you are: the closed server's *status is gone. After the last server,
@@ -3753,9 +3750,8 @@ export class IrcManager {
    */
   openDms(): Record<string, string[]> {
     const result: Record<string, string[]> = {};
-    for (const id of this.serverOrder) {
-      const server = this.handles.get(id)?.state;
-      const nicks = server ? dmNames(server) : [];
+    for (const [id, h] of this.handles) {
+      const nicks = dmNames(h.state);
       if (nicks.length > 0) result[id] = nicks;
     }
     // A server closed in this run comes back at the next start, with its DMs. One /close forgot does not.
@@ -3827,9 +3823,8 @@ export class IrcManager {
         ...(config.tlsFingerprint && tls ? { tlsFingerprint: config.tlsFingerprint } : {}),
       };
     };
-    const open = this.serverOrder.flatMap((id) => {
-      const h = this.handles.get(id);
-      if (h?.control.added !== "remembered") return [];
+    const open = [...this.handles].flatMap(([id, h]) => {
+      if (h.control.added !== "remembered") return [];
       const server = h.state;
       const config = { ...server.config, nick: this.savedNick(id, server) };
       return [entry(id, config, server.name, this.wantedChannels(id, server, true), this.savedStayOff(id))];
@@ -3967,9 +3962,8 @@ export class IrcManager {
     // The names of the servers, by what /reload did to them, in the order it says them.
     const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
 
-    for (const id of [...this.serverOrder]) {
-      const h = this.handles.get(id);
-      if (!h || this.demo.has(id) || wanted.has(id)) continue;
+    for (const [id, h] of [...this.handles]) {
+      if (this.demo.has(id) || wanted.has(id)) continue;
       // Only the config's own servers: one you added is not in the file.
       if (h.control.added !== undefined) continue;
       const server = h.state;
@@ -4086,9 +4080,9 @@ export class IrcManager {
    */
   private followProxy(): string[] {
     const moved: string[] = [];
-    for (const id of this.serverOrder) {
-      const server = this.handles.get(id)?.state;
-      if (!server || !this.isTrying(id) || !this.proxyMoved(id, server.config)) continue;
+    for (const [id, h] of this.handles) {
+      const server = h.state;
+      if (!this.isTrying(id) || !this.proxyMoved(id, server.config)) continue;
       void this.connectServer(id);
       moved.push(server.name);
     }
@@ -4163,7 +4157,7 @@ export class IrcManager {
    * this run, but not the demo's. One /close forgot has none, so its saved ones go away.
    */
   serverIds(): string[] {
-    return [...this.serverOrder, ...this.closedServers.keys()].filter((id) => !this.demo.has(id));
+    return [...this.handles.keys(), ...this.closedServers.keys()].filter((id) => !this.demo.has(id));
   }
 
   /** The ids of the servers /close forgot in this run (see closeServer). */
@@ -4278,7 +4272,7 @@ export class IrcManager {
 
   /** Every Buffer the sidebar shows, in its order. See sidebarRows. */
   private screenOrder(): ActiveBuffer[] {
-    const servers = this.serverOrder.flatMap((id) => this.handles.get(id)?.state ?? []);
+    const servers = [...this.handles.values()].map((h) => h.state);
     return sidebarOrder(sidebarRows(servers, this.pins, this.active, this.sidebarHideRead));
   }
 
@@ -4327,7 +4321,7 @@ export class IrcManager {
       ctrl.history.forgetEdge(name);
     },
     server: (serverId) => this.handles.get(serverId)?.state,
-    servers: () => this.serverOrder.flatMap((id) => this.handles.get(id)?.state ?? []),
+    servers: () => [...this.handles.values()].map((h) => h.state),
     session: (serverId) => this.liveSession(serverId),
     isTrying: (serverId) => this.isTrying(serverId),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
@@ -4396,7 +4390,6 @@ export class IrcManager {
     for (const server of servers) {
       if (this.handles.has(server.id)) continue;
       this.addHandle(server);
-      this.serverOrder.push(server.id);
     }
     this.takeNotices();
     this.setActive(DEMO_START.serverId, DEMO_START.buffer);
@@ -4411,7 +4404,6 @@ export class IrcManager {
     if (ctrl) stopOnConnect(ctrl);
     this.handles.delete(serverId);
     this.readMarkerTracker.forget(serverId);
-    this.serverOrder = this.serverOrder.filter((id) => id !== serverId);
   }
 
   /**
