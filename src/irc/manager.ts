@@ -862,7 +862,7 @@ export class IrcManager {
       if (elapsed > WAKE_JUMP_THRESHOLD_MS) {
         this.handleSystemWake();
       }
-      this.logRecorder?.tick([...this.handles.keys()]);
+      this.logRecorder?.tick(this.openIds());
     }, WAKE_CHECK_INTERVAL_MS);
   }
 
@@ -911,6 +911,11 @@ export class IrcManager {
         if (session) this.outbox.probe(id, session);
       }
     }
+  }
+
+  /** The ids of the open servers, in the sidebar's order (see handles). */
+  private openIds(): string[] {
+    return [...this.handles.keys()];
   }
 
   /**
@@ -1585,7 +1590,7 @@ export class IrcManager {
     }
     this.netWatcher.stop();
     this.dcc.closeServer();
-    for (const id of [...this.handles.keys()]) {
+    for (const id of this.openIds()) {
       if (this.isTrying(id)) this.disconnectServer(id);
     }
   }
@@ -3252,9 +3257,9 @@ export class IrcManager {
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
     this.closeConnection(h, "Leaving"); // QUIT, when connected
-    const at = [...this.handles.keys()].indexOf(serverId);
+    const at = this.openIds().indexOf(serverId);
     this.removeServer(serverId);
-    const ids = [...this.handles.keys()];
+    const ids = this.openIds();
     if (ids.length === 0) this.chosenNick = server.nick;
     if (this.active?.serverId === serverId) {
       // Nothing of the closed server is read or marked on the way out.
