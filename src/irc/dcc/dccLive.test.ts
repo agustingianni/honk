@@ -82,6 +82,12 @@ describe("DCC between two clients through fakeircd", () => {
     goose.handleInput("/me waves");
     await until(() => peer.lines.length === 2);
     expect(peer.lines).toEqual(["hello bob", "\x01ACTION waves\x01"]);
+    // Your own lines show in =bob too, under your nick.
+    const own = server(goose).buffers["=bob"]!.messages.filter((x) => x.isSelf);
+    expect(own.map((x) => [x.kind, x.from, x.text])).toEqual([
+      ["message", "goose", "hello bob"],
+      ["action", "goose", "waves"],
+    ]);
     // The server can't put a line in the chat, nor did the chat lines go through it.
     irc.sendRaw(":=bob!x@fake.host PRIVMSG goose :fake line");
     irc.sendRaw(":carol!c@fake.host PRIVMSG goose :done");
