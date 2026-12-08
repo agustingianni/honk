@@ -1238,10 +1238,10 @@ export class IrcManager {
   runFromWelcome(line: string, nick: string, onLogin: (serverId: string) => void): void {
     this.chosenNick = nick;
     this.handleInput(line);
-    const server = this.active && this.handles.get(this.active.serverId)?.state;
-    if (!server) return;
-    const { id } = server;
-    this.handle(id).control.afterLogin = () => {
+    const h = this.active && this.handles.get(this.active.serverId);
+    if (!h) return;
+    const { id } = h.state;
+    h.control.afterLogin = () => {
       if (this.active?.serverId === id) onLogin(id);
     };
   }
