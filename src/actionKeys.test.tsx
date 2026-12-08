@@ -93,6 +93,8 @@ describe("the leader key", () => {
     await act(async () => app.mockInput.pressArrow("up"));
     await act(async () => Bun.sleep(100));
     expect(inputLine(await app.screen())).not.toContain("sent before");
+    // Up alone again, once a repeat of Ctrl+X Up would be over (1 second).
+    await act(async () => Bun.sleep(1100));
     await act(async () => app.mockInput.pressArrow("up"));
     await app.screenUntil((s) => inputLine(s).includes("sent before"));
   });
