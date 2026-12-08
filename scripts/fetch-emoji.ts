@@ -24,7 +24,10 @@ for (const { emoji, aliases } of entries) {
   for (const alias of aliases) pairs.push([alias, emoji]);
 }
 
-const lines = pairs.map(([alias, emoji]) => `  ${JSON.stringify(alias)}, ${JSON.stringify(emoji)},`);
+// Escaped, so the file stays ASCII (see glyphs.test.ts): "\u{1f44d}" for a thumbs up.
+const escape = (emoji: string) =>
+  [...emoji].map((c) => `\\u{${c.codePointAt(0)!.toString(16)}}`).join("");
+const lines = pairs.map(([alias, emoji]) => `  ${JSON.stringify(alias)}, "${escape(emoji)}",`);
 
 await Bun.write(
   OUT,
@@ -32,7 +35,7 @@ await Bun.write(
 // ${SOURCE}
 // Do not edit by hand; run \`bun run fetch-emoji\` instead.
 //
-// Flat pairs: a shortcode without its colons, then its emoji.
+// Flat pairs: a shortcode without its colons, then its emoji, escaped to keep the file ASCII.
 
 export const EMOJI_SHORTCODES: readonly string[] = [
 ${lines.join("\n")}
