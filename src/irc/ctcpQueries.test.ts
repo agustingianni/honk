@@ -170,6 +170,22 @@ describe("/ctcp and /ping over a connection", () => {
     expect(texts("#rust")).not.toContain("bob: VERSION surprise");
   });
 
+  test("closing a server forgets its /ping: a reply after it comes back was not asked for", async () => {
+    const sent = irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "bob");
+    m.handleInput("/ping bob");
+    const ping = (await sent).params[1]!;
+    m.closeServer("alpha");
+    // The same server, brought back in this run (see reopenServer).
+    const joined = irc.waitFor((l) => l.command === "JOIN");
+    m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+    await joined;
+    irc.sendRaw(`:bob!b@host NOTICE goose :${ping}`);
+    irc.sendRaw(":bob!b@host PRIVMSG #rust :done");
+    await until(() => texts("#rust").includes("done"));
+    const all = server().bufferOrder.flatMap((name) => texts(name).map((t) => `${name} ${t}`));
+    expect(all.filter((t) => t.includes(" bob: "))).toEqual([`*status bob: ${ping.slice(1, -1)}`]);
+  });
+
   test("/me still sends an action", async () => {
     const sent = irc.waitFor((l) => l.command === "PRIVMSG");
     m.handleInput("/me waves");
