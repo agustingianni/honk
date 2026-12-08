@@ -546,7 +546,13 @@ export class Log {
     const net = this.networkOf(serverId);
     const key = nameKey(buffer.name, net.casemapping);
     if (net.excludeKeys.has(key)) return;
-    this.push({ type: "readAt", net, buffer: { ...buffer, key }, time });
+    // One waiting marker per Buffer: honk marks a Buffer you read about once a second,
+    // and trimQueue keeps every marker while writes fail.
+    const waiting = this.queue.find(
+      (op) => op.type === "readAt" && op.net.serverId === serverId && op.buffer.key === key,
+    );
+    if (waiting?.type === "readAt") waiting.time = Math.max(waiting.time, time);
+    else this.push({ type: "readAt", net, buffer: { ...buffer, key }, time });
   }
 
   /** Marks the Line with `msgid` on this Server as redacted by `by`. It stays in the Log. */
@@ -1156,6 +1162,10 @@ export class Log {
     // The new name had its own rows: the old Lines join them. A Line both have stays once.
     this.db.query("UPDATE OR IGNORE message SET buffer_id = ? WHERE buffer_id = ?").run(into, oldRow.id);
     this.db.query("DELETE FROM message WHERE buffer_id = ?").run(oldRow.id);
+    // The newer read marker of the two, or none if neither has one (max skips NULL).
+    this.db
+      .query("UPDATE buffer SET read_at = (SELECT max(read_at) FROM buffer WHERE id IN (?, ?)) WHERE id = ?")
+      .run(into, oldRow.id, into);
     this.db.query("DELETE FROM buffer WHERE id = ?").run(oldRow.id);
   }
 

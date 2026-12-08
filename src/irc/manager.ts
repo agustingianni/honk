@@ -2978,9 +2978,10 @@ export class IrcManager {
     // A new Buffer starts with its last Lines from the Log, from before this run.
     if (this.log && viaServer(kind)) {
       buf.messages = this.logScrollback(h, name);
-      Object.assign(buf, this.localUnread(serverId, buf));
       const ctrl = h.control;
+      // An early Buffer gets its marker in reloadEarlyBuffers, once the Log knows the Network.
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
+      else Object.assign(buf, this.localUnread(serverId, buf));
     }
     addBuffer(server, buf);
     if (kind === "dm") h.conn?.nickWatch.sync();
@@ -3701,13 +3702,15 @@ export class IrcManager {
 
   /**
    * The badge and divider of a Buffer that just got its Lines from the Log, from its
-   * local read marker (see saveLocalMarker). None without a local marker, or once the
-   * server sent its own: a server marker that comes later replaces this (onReadMarker).
+   * local read marker (see saveLocalMarker). None without a local marker, or on a server
+   * with draft/read-marker: its marker replaces this when it comes (onReadMarker).
    *
    *   local marker 10:00, Log lines [alice 09:59, bob 10:01 "goose: hi"]
    *   -> { unread: 1, hasMention: true, firstUnreadId: <bob's line> }
    */
   private localUnread(serverId: string, buf: BufferState): Partial<UnreadState> {
+    // A server with the cap keeps the marker: a local one is from before it had it.
+    if (this.liveSession(serverId)?.caps.has(READ_MARKER_CAP)) return {};
     if (this.readMarkerTracker.serverMarker(serverId, buf.name) !== undefined) return {};
     const time = this.log?.readAt(serverId, buf.name);
     if (time === undefined) return {};
