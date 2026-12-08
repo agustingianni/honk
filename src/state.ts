@@ -262,10 +262,11 @@ export function startServers(
 ): StartServer[] {
   const addedId = added?.id;
   const plain = added?.plainLink;
-  let rest = [...saved];
   // A config server without a port uses the default one.
   const at = (r: RememberedServer, c: ServerConfig) => sameHost(c.host, r.host) && resolvePort(c).port === r.port;
   const fromFile = configured.filter((c) => c.id !== addedId);
+  // The config wins its ids before the command line's server looks for its remembered one.
+  let rest = saved.filter((r) => !fromFile.some((c) => c.id === r.id));
   const start: StartServer[] = configured.map((config) => {
     if (config.id !== addedId) return { config };
     const same = plain ? serversFor(rest, { host: config.host, plainIfNew: true, ...plain }, (r) => r)[0] : rest.find((r) => at(r, config));
