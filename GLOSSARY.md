@@ -83,9 +83,15 @@ The **Network**'s copy of a **Line** you sent, which confirms that it arrived.
 _Avoid_: ack, receipt
 
 **Mention**:
-A **Chat line** that names your nick or one of your **Highlight words**, or any
-**Chat line** in a **DM**.
+A **Chat line** from someone else that names your nick or one of your
+**Highlight words**, in a channel or in a **DM**. The Mentions list (Alt+M) shows
+them.
 _Avoid_: highlight, ping
+
+**Line for you**:
+A **Mention**, or any **Chat line** someone else sent in a **DM**. It notifies,
+rings the bell, and marks its **Buffer** in the sidebar.
+_Avoid_: personal line, alert
 
 **Highlight word**:
 A word or phrase from the `highlights` config, such as "deploy failed". A

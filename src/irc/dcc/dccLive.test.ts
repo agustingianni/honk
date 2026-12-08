@@ -77,7 +77,7 @@ describe("DCC between two clients through fakeircd", () => {
     peer.send("hi goose\r\n");
     await until(() => texts(goose, "=bob").includes("hi goose"));
     // A line of the peer is for you, as in a DM: it notifies.
-    expect(server(goose).buffers["=bob"]!.messages.find((x) => x.text === "hi goose")?.isMention).toBe(true);
+    expect(server(goose).buffers["=bob"]!.messages.find((x) => x.text === "hi goose")?.toYou).toBe(true);
     goose.handleInput("hello bob");
     goose.handleInput("/me waves");
     await until(() => peer.lines.length === 2);

@@ -317,7 +317,13 @@ export interface ChatMessage {
   kind: MessageKind;
   from?: string;
   text: string;
+  /** A Mention: it names your nick or one of your Highlight words. See isMentionIn. */
   isMention?: boolean;
+  /**
+   * Someone sent it to you, not to a channel: a line in a DM or a DCC chat, or a notice
+   * in an open DM. With a Mention, it makes a Line for you, which notifies.
+   */
+  toYou?: boolean;
   isSelf?: boolean;
   isHistory?: boolean;
   /**

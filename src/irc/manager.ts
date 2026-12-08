@@ -61,7 +61,7 @@ import { userModesOf } from "./userModes.ts";
 import type { PresenceChange } from "./monitor.ts";
 import { NickWatch } from "./nickWatch.ts";
 import { Reopen } from "./reopen.ts";
-import { Chat, isMentionIn } from "./chat.ts";
+import { Chat, isLineForYou, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { numericTable, type NumericHandler } from "./numericTable.ts";
 import { Whois } from "./whois.ts";
@@ -639,7 +639,7 @@ export class IrcManager {
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.statusmsgOf(serverId),
     isBot: (serverId, nick) => this.handles.get(serverId)?.conn?.users.isBot(nick) === true,
-    isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
+    isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
   });
 
   /**
@@ -823,7 +823,7 @@ export class IrcManager {
           // Every line of the peer is for you, as in a DM: it notifies. An ignore does not
           // hide it: /ignore is about lines through the server, and you accepted this
           // connection yourself. An offer from someone you ignore never gets this far.
-          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
+          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, toYou: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
         sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
         sendCtcpReply: (serverId, nick, text) => this.ctcpNotice(serverId, nick, `\x01${text}\x01`),
@@ -1052,8 +1052,8 @@ export class IrcManager {
   }
 
   /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
-  private isMentionIn(serverId: string, target: string, text: string): boolean {
-    return isMentionIn(this.handles.get(serverId)?.state, target, text, this.highlightsOf(serverId));
+  private isMentionIn(serverId: string, text: string): boolean {
+    return isMentionIn(this.handles.get(serverId)?.state, text, this.highlightsOf(serverId));
   }
 
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
@@ -3471,7 +3471,7 @@ export class IrcManager {
       same: (serverId, a, b) => this.same(serverId, a, b),
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
-      isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
+      isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
@@ -3581,7 +3581,7 @@ export class IrcManager {
       buf.hasMention ||
       mentionEvent ||
       (unreadLine &&
-        (Boolean(message.isMention) ||
+        (isLineForYou(message) ||
           (afterMarker && this.isForYou(serverId, buf.kind, message))));
 
     putBuffer(server, bufferName, {
@@ -3595,7 +3595,7 @@ export class IrcManager {
     this.emit();
     if (isActive) this.readMarkerTracker.onNewLine();
 
-    if (!message.isMention) return true;
+    if (!isLineForYou(message)) return true;
     const event: MentionEvent = {
       serverId,
       bufferName,
@@ -3640,7 +3640,7 @@ export class IrcManager {
   }
 
   /**
-   * True if an unread line is for you: a mention, any DM line, or a line that names
+   * True if an unread line is for you: a Mention, any DM line, or a line that names
    * you or one of your highlight words. Your nick is the one now, or the one you had
    * when the connection dropped ("goose" while you are back as "goose_"). A missed
    * History line that is for you is a Mention; see missed.ts.

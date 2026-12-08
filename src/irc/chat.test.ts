@@ -16,6 +16,8 @@ function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+", highligh
   const server = testServer("lab", dms.map((name) => testBuffer(name, { kind: "dm" })), { nick });
   const shown: string[] = [];
   const mentions: string[] = [];
+  /** Lines for you: a Mention, or a line someone sent to you. */
+  const forYou: string[] = [];
   const logged: string[] = [];
   const renamed: string[] = [];
   const echoTargets: string[] = [];
@@ -24,6 +26,7 @@ function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+", highligh
     show: (_id, buffer, m) => {
       shown.push(`${buffer}: ${m.from} ${m.text}`);
       if (m.isMention) mentions.push(m.text);
+      if (m.isMention || m.toYou) forYou.push(m.text);
     },
     log: (_id, buffer, input) => void logged.push(`${buffer}: ${input.kind} ${input.from}`),
     renameBuffer: (_id, from, to) => void renamed.push(`${from} -> ${to}`),
@@ -35,9 +38,9 @@ function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+", highligh
     },
     statusmsg: () => statusmsg,
     isBot: () => false,
-    isMentionIn: (_id, target, text) => isMentionIn(server, target, text, highlights),
+    isMentionIn: (_id, text) => isMentionIn(server, text, highlights),
   };
-  return { shown, mentions, logged, renamed, echoTargets, chat: new Chat(host) };
+  return { shown, mentions, forYou, logged, renamed, echoTargets, chat: new Chat(host) };
 }
 
 function line(type: "privmsg" | "notice", from: string, target: string, text: string): ChatView {
@@ -70,19 +73,21 @@ describe("Chat", () => {
     expect(mentions).toEqual(["anyone tried Honk?", "DEPLOY FAILED on web1", "I write c++.", "see honk.js"]);
   });
 
-  test("your own line with a highlight word is no Mention; a DM still is one without it", () => {
-    const { mentions, chat } = setup([], "goose", "@+", ["honk"]);
+  test("your own line with a highlight word is no Mention; a DM line is for you without being one", () => {
+    const { mentions, forYou, chat } = setup([], "goose", "@+", ["honk"]);
     chat.privmsg("lab", line("privmsg", "goose", "#rust", "honk is my client"), TAGS);
     chat.privmsg("lab", line("privmsg", "dave", "goose", "hi"), TAGS);
-    expect(mentions).toEqual(["hi"]);
+    chat.privmsg("lab", line("privmsg", "dave", "goose", "goose, try honk"), TAGS);
+    expect(mentions).toEqual(["goose, try honk"]);
+    expect(forYou).toEqual(["hi", "goose, try honk"]);
   });
 
   test("a DM goes to the Buffer of the sender, and takes their casing", () => {
-    const { shown, mentions, renamed, chat } = setup();
+    const { shown, forYou, renamed, chat } = setup();
     chat.privmsg("lab", line("privmsg", "Dave", "goose", "hi"), TAGS);
     expect(shown).toEqual(["Dave: Dave hi"]);
     expect(renamed).toEqual(["Dave -> Dave"]);
-    expect(mentions).toEqual(["hi"]);
+    expect(forYou).toEqual(["hi"]);
   });
 
   test("/me is an action; other CTCP queries are not shown", () => {
@@ -121,13 +126,14 @@ describe("Chat", () => {
     expect(renamed).toEqual(["NickServ -> NickServ"]);
   });
 
-  test("a notice in an open DM is a Mention, as a message there is; in *status it is not", () => {
+  test("a notice in an open DM is for you, as a message there is; in *status it is not", () => {
     const open = setup([], "goose", "@+", [], ["alice"]);
     open.chat.notice("lab", line("notice", "alice", "goose", "are you there?"), TAGS);
-    expect(open.mentions).toEqual(["are you there?"]);
+    expect(open.forYou).toEqual(["are you there?"]);
+    expect(open.mentions).toEqual([]);
     const closed = setup();
     closed.chat.notice("lab", line("notice", "alice", "goose", "are you there?"), TAGS);
-    expect(closed.mentions).toEqual([]);
+    expect(closed.forYou).toEqual([]);
   });
 
   test("a sender named like *status (a ZNC module) is not taken for an open DM", () => {
