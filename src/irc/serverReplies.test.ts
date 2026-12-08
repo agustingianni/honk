@@ -723,11 +723,11 @@ test("717 (they were told you wrote) is an ordinary line, not an error", async (
 test("a line honk cannot handle is shown once in *status, and the connection goes on", async () => {
   await inHonk();
   // Make honk's own line handling throw on one line, like a bug would.
-  const raw = m as unknown as { onMessage(serverId: string, conn: unknown, ev: { line: { msg: { params: string[] } } }): void };
+  const raw = m as unknown as { onMessage(handle: unknown, conn: unknown, ev: { line: { msg: { params: string[] } } }): void };
   const onMessage = raw.onMessage.bind(m);
-  raw.onMessage = (serverId, conn, ev) => {
+  raw.onMessage = (handle, conn, ev) => {
     if (ev.line.msg.params.at(-1)?.includes("trigger")) throw new Error("cannot handle it");
-    onMessage(serverId, conn, ev);
+    onMessage(handle, conn, ev);
   };
 
   irc.sendRaw(":irc.alpha NOTICE $NICK :trigger");
@@ -780,13 +780,13 @@ test("another listener on the session that throws is shown in *status, and the c
 
 test("a bug that hits many lines is reported 5 times at most", async () => {
   await inHonk();
-  const raw = m as unknown as { onMessage(serverId: string, conn: unknown, ev: { line: { msg: { params: string[] } } }): void };
+  const raw = m as unknown as { onMessage(handle: unknown, conn: unknown, ev: { line: { msg: { params: string[] } } }): void };
   const onMessage = raw.onMessage.bind(m);
-  raw.onMessage = (serverId, conn, ev) => {
+  raw.onMessage = (handle, conn, ev) => {
     const text = ev.line.msg.params.at(-1) ?? "";
     // A different message each time, so each line looks like a new bug.
     if (text.includes("trigger")) throw new Error(`cannot handle ${text.slice(-2)}`);
-    onMessage(serverId, conn, ev);
+    onMessage(handle, conn, ev);
   };
   for (let i = 10; i < 20; i++) irc.sendRaw(`:irc.alpha NOTICE $NICK :trigger ${i}`);
   irc.sendRaw(":alice!a@host PRIVMSG #honk :still connected");
