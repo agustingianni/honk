@@ -39,7 +39,7 @@ before every push.
 The commands you need most:
 
 ```sh
-bun run dev         # run honk with hot reload
+bun run start       # run honk
 bun run demo        # run the offline demo, no server needed
 bun run typecheck
 bun run test
@@ -99,7 +99,7 @@ The search clip needs a log, which the demo does not keep:
 
 ```sh
 bun install
-bun run dev         # run with hot reload
+bun run start       # run honk
 bun run demo        # run the offline demo
 bun run typecheck
 bun run build       # binary for this machine in dist/honk

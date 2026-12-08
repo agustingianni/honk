@@ -463,7 +463,7 @@ export const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "densi
 
 /**
  * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
- * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
+ * `from` are left out, so it may be a whole config.
  */
 export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
   return Object.fromEntries(DISPLAY_KEYS.map((key) => [key, valueInEffect(key, from[key])])) as AppDisplay;

@@ -35,8 +35,7 @@ export interface LiveSettings {
 }
 
 /**
- * The settings as the Client holds them. index.tsx keeps them in HotState, so they
- * outlive a hot reload.
+ * The settings as the Client holds them. index.tsx keeps them in AppState.
  */
 export interface ClientSettings {
   live: LiveSettings;

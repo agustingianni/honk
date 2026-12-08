@@ -10,8 +10,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/index.tsx",
-    "watch": "bun --watch src/index.tsx",
     "start": "bun run src/index.tsx",
     "demo": "bun run src/index.tsx --demo",
     "typecheck": "bun check",
