@@ -843,9 +843,7 @@ export class IrcManager {
       {
         onScreen: () => this.active,
         newestTime: (serverId, bufferName) => this.markReadTime(serverId, bufferName),
-        send: (serverId, bufferName, time) => {
-          this.handles.get(serverId)?.conn?.session.markRead(bufferName, time);
-        },
+        send: (serverId, bufferName, time) => this.sendReadMarker(serverId, bufferName, time),
         casemapping: (serverId) => this.casemapping(serverId),
         markedRead: (serverId, bufferName) => this.markedRead(serverId, bufferName),
       },
@@ -3629,12 +3627,7 @@ export class IrcManager {
     if (!server || !buf) return;
     const isActive = this.active?.serverId === serverId && this.active.buffer === bufferName;
     if (isActive && !hasBadge(buf)) return;
-    const state = unreadAfter(
-      buf.messages,
-      time,
-      (m) => this.isForYou(serverId, buf.kind, m),
-      (m) => this.countsInUnread(m),
-    );
+    const state = this.unreadFrom(serverId, buf, time);
     if (
       state.unread === buf.unread &&
       state.hasMention === buf.hasMention &&
@@ -3675,45 +3668,50 @@ export class IrcManager {
 
   /**
    * The time to send as your read marker for a buffer: its newest line from someone
-   * else. Undefined when honk can't send MARKREAD for it now. See ReadMarkerTracker.
+   * else. Undefined when honk can keep no marker for it now: no connection, or a server
+   * without draft/read-marker and no Log to keep a local one in. See ReadMarkerTracker.
    */
   private markReadTime(serverId: string, bufferName: string): number | undefined {
     const session = this.liveSession(serverId);
     const { state: server, control: ctrl } = this.handle(serverId);
     const buf = server.buffers[bufferName];
     if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
-    if (!session.caps.has(READ_MARKER_CAP)) return undefined;
+    if (!session.caps.has(READ_MARKER_CAP) && !this.log) return undefined;
     return newestServerTime(buf.messages);
   }
 
   /**
-   * Writes the local read marker of a Buffer you just read to the Log, for a Server
-   * without draft/read-marker (#706): the time markReadTime would send. With the cap,
-   * the server keeps the marker. See localUnread for where honk reads it.
+   * Moves your read marker for a buffer: MARKREAD to a server with draft/read-marker,
+   * which keeps it for all your clients. Without the cap, honk keeps a local marker in
+   * the Log (#706), which localUnread reads when the buffer opens again.
    */
-  private saveLocalMarker(serverId: string, bufferName: string): void {
+  private sendReadMarker(serverId: string, bufferName: string, time: number): void {
     const session = this.liveSession(serverId);
     const buf = this.handles.get(serverId)?.state.buffers[bufferName];
-    if (!this.log || !session || !buf || !viaServer(buf.kind) || session.caps.has(READ_MARKER_CAP)) return;
-    const time = newestServerTime(buf.messages);
-    if (time === undefined) return;
-    this.log.setReadAt(serverId, { name: buf.name, kind: buf.kind === "channel" ? "channel" : "dm" }, time);
+    if (!session || !buf || !viaServer(buf.kind)) return;
+    if (session.caps.has(READ_MARKER_CAP)) session.markRead(bufferName, time);
+    else this.log?.setReadAt(serverId, { name: buf.name, kind: buf.kind }, time);
   }
 
   /**
    * The badge and divider of a Buffer that just got its Lines from the Log, from its
-   * local read marker (see saveLocalMarker). None without a local marker, or on a server
+   * local read marker (see sendReadMarker). None without a local marker, or on a server
    * with draft/read-marker: its marker replaces this when it comes (onReadMarker).
    *
    *   local marker 10:00, Log lines [alice 09:59, bob 10:01 "goose: hi"]
    *   -> { unread: 1, hasMention: true, firstUnreadId: <bob's line> }
    */
   private localUnread(serverId: string, buf: BufferState): Partial<UnreadState> {
-    // A server with the cap keeps the marker: a local one is from before it had it.
+    // A server with the cap keeps the marker: a local one is from before it had it. The
+    // serverMarker check covers a server that had the cap earlier in this run.
     if (this.liveSession(serverId)?.caps.has(READ_MARKER_CAP)) return {};
     if (this.readMarkerTracker.serverMarker(serverId, buf.name) !== undefined) return {};
     const time = this.log?.readAt(serverId, buf.name);
-    if (time === undefined) return {};
+    return time === undefined ? {} : this.unreadFrom(serverId, buf, time);
+  }
+
+  /** A buffer's badge and divider for a read marker at `time`. See unreadAfter. */
+  private unreadFrom(serverId: string, buf: BufferState, time: number): UnreadState {
     return unreadAfter(
       buf.messages,
       time,
@@ -3751,7 +3749,6 @@ export class IrcManager {
    *   (pushMessage), and a marker from another client can still lower it (onReadMarker).
    */
   private markedRead(serverId: string, bufferName: string): void {
-    this.saveLocalMarker(serverId, bufferName);
     const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[bufferName];
     if (!server || !buf || !hasBadge(buf)) return;

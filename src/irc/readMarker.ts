@@ -157,11 +157,14 @@ export interface ReadMarkerCallbacks {
   onScreen(): ActiveBuffer | null;
   /**
    * The time to send as the marker for `buffer`: newestServerTime of its lines.
-   * Undefined when honk can't send one now: no connection, a buffer that has no
-   * marker (*status), or a server without the draft/read-marker cap.
+   * Undefined when honk can't keep one now: no connection, a buffer that has no
+   * marker (*status), or a server without the draft/read-marker cap and no Log.
    */
   newestTime(serverId: string, buffer: string): number | undefined;
-  /** Sends `MARKREAD <buffer> timestamp=<time>`. */
+  /**
+   * Moves the marker: `MARKREAD <buffer> timestamp=<time>` to a server with the cap,
+   * or the local marker in the Log for one without it (#706).
+   */
   send(serverId: string, buffer: string, time: number): void;
   /** The server's casemapping, which decides which buffer names are one. See nameKey. */
   casemapping(serverId: string): Casemapping;

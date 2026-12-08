@@ -199,6 +199,8 @@ interface NetworkSnapshot extends LogNetwork {
   excludeKeys: Set<string>;
 }
 
+type ReadAtOp = { type: "readAt"; net: NetworkSnapshot; buffer: LogBuffer & { key: string }; time: number };
+
 type Op =
   | {
       type: "line";
@@ -211,7 +213,7 @@ type Op =
   | { type: "rename"; net: NetworkSnapshot; fromKey: string; toKey: string; toDisplay: string }
   | { type: "sync"; net: NetworkSnapshot; time: number }
   | { type: "backfilled"; net: NetworkSnapshot; time: number }
-  | { type: "readAt"; net: NetworkSnapshot; buffer: LogBuffer & { key: string }; time: number }
+  | ReadAtOp
   | { type: "network"; net: NetworkSnapshot };
 
 interface KeptRow {
@@ -527,17 +529,19 @@ export class Log {
    * marked it read, and on a failed read.
    */
   readAt(serverId: string, name: string): number | undefined {
+    const result = this.read(() => this.bufferRow(serverId, name));
+    return result && !("error" in result) && result.read_at !== null ? result.read_at : undefined;
+  }
+
+  /** The row of Buffer `name` on the Server's Network, or null if the Log has none. Call it inside read(). */
+  private bufferRow(serverId: string, name: string): { id: number; read_at: number | null } | null {
     const net = this.networkOf(serverId);
-    const result = this.read(
-      () =>
-        this.db
-          .query(
-            `SELECT b.read_at AS t FROM buffer b JOIN network n ON n.id = b.network_id
-             WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
-          )
-          .get(serverId, net.bouncerNetId, nameKey(name, net.casemapping)) as { t: number | null } | null,
-    );
-    return result && !("error" in result) && result.t !== null ? result.t : undefined;
+    return this.db
+      .query(
+        `SELECT b.id, b.read_at FROM buffer b JOIN network n ON n.id = b.network_id
+         WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
+      )
+      .get(serverId, net.bouncerNetId, nameKey(name, net.casemapping)) as { id: number; read_at: number | null } | null;
   }
 
   /** Moves the local read marker of Buffer `buffer` to `time`. It only moves forward. */
@@ -549,9 +553,9 @@ export class Log {
     // One waiting marker per Buffer: honk marks a Buffer you read about once a second,
     // and trimQueue keeps every marker while writes fail.
     const waiting = this.queue.find(
-      (op) => op.type === "readAt" && op.net.serverId === serverId && op.buffer.key === key,
+      (op): op is ReadAtOp => op.type === "readAt" && op.net.serverId === serverId && op.buffer.key === key,
     );
-    if (waiting?.type === "readAt") waiting.time = Math.max(waiting.time, time);
+    if (waiting) waiting.time = Math.max(waiting.time, time);
     else this.push({ type: "readAt", net, buffer: { ...buffer, key }, time });
   }
 
@@ -746,14 +750,8 @@ export class Log {
     before?: LineCursor,
     limit = SCROLLBACK_LINES,
   ): StoredLine[] {
-    const net = this.networkOf(serverId);
     const result = this.read(() => {
-      const row = this.db
-        .query(
-          `SELECT b.id FROM buffer b JOIN network n ON n.id = b.network_id
-           WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
-        )
-        .get(serverId, net.bouncerNetId, nameKey(name, net.casemapping)) as { id: number } | null;
+      const row = this.bufferRow(serverId, name);
       return row ? linesBeside(this.db, row.id, "older", before, limit, { withRedacted: true }) : [];
     });
     return Array.isArray(result) ? result : [];
@@ -789,17 +787,15 @@ export class Log {
   /**
    * While writes fail, a full queue drops the oldest tenth of its Lines. The Sync markers
    * of the Servers those Lines came from stop for this run (see apply), so the next start
-   * asks for that History again. A "network", "rename", "backfilled" or "readAt" op
-   * stays: History can't bring it back, and it is no Line.
+   * asks for that History again. Only "line", "redact" and "sync" ops are dropped; any
+   * other op stays, since History can't bring it back.
    */
   private trimQueue(): void {
     if (this.queue.length <= MAX_QUEUE) return;
     // Whole tenths, oldest first.
     let drop = Math.ceil((this.queue.length - MAX_QUEUE) / (MAX_QUEUE / 10)) * (MAX_QUEUE / 10);
     this.queue = this.queue.filter((op) => {
-      if (drop === 0 || op.type === "network" || op.type === "rename" || op.type === "backfilled" || op.type === "readAt") {
-        return true;
-      }
+      if (drop === 0 || (op.type !== "line" && op.type !== "redact" && op.type !== "sync")) return true;
       drop--;
       const time = op.type === "line" ? op.line.time : op.time;
       this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
