@@ -3,6 +3,7 @@ import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
 import type { ChannelEntry } from "../irc/channelList.ts";
 import type { ChatMessage, NickEntry } from "../types.ts";
 import { MAX_CHANNEL_ROWS } from "./channelSearch.ts";
+import { EMOJI_SHORTCODES } from "./emojiData.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 interface CompletionContext {
@@ -35,13 +36,23 @@ export interface Completion {
   label: string;
   /** The UTF-16 indexes in `label` of the characters the typed word matched. */
   highlights: number[];
-  kind: "command" | "channel" | "nick";
+  kind: "command" | "channel" | "nick" | "emoji";
   /** Shown muted on the right of the list: a channel's user count. */
   detail?: string;
 }
 
 /** At most this many channels from the channel list are offered, as in the picker. */
 export const MAX_KNOWN_CHANNELS = MAX_CHANNEL_ROWS;
+
+/** At most this many emoji are offered: ":s" matches hundreds. */
+export const MAX_EMOJI = 200;
+
+/** Each shortcode, without its colons, and its emoji: "thumbsup" -> "👍". */
+const EMOJI = new Map<string, string>();
+for (let i = 0; i < EMOJI_SHORTCODES.length; i += 2) EMOJI.set(EMOJI_SHORTCODES[i]!, EMOJI_SHORTCODES[i + 1]!);
+
+/** Shorter shortcodes first, so ":thu" offers "thumbsup" before "thumbsdown". */
+const byLength: Tiebreak = (a, b) => a.length - b.length || byName(a, b);
 
 /** At most this many nicks are offered: a big channel matches thousands with one letter. */
 export const MAX_NICKS = 200;
@@ -216,7 +227,29 @@ function allCompletions(input: string, ctx: CompletionContext, cursor: number): 
     return [...joined.prefix, ...knownPrefix, ...joined.rest, ...knownRest].map(channel);
   }
 
-  // 3. Nick completion (channel users + recent speakers, excluding self)
+  // 3. Emoji shortcode (:thu). A closing colon means the whole name: ":tada:" offers 🎉 only.
+  if (token.startsWith(":")) {
+    const closed = token.length > 2 && token.endsWith(":");
+    const query = closed ? token.slice(1, -1) : token.slice(1);
+    if (!query) return [];
+    const matches =
+      closed && EMOJI.has(query)
+        ? [{ name: query, positions: [...query].map((_, i) => i) }]
+        : rankCandidates(query, EMOJI.keys(), byLength).slice(0, MAX_EMOJI);
+    return matches.map(({ name, positions }) => {
+      const emoji = EMOJI.get(name)!;
+      // "👍 :thumbsup:": the name's positions move by the emoji, a space and a colon.
+      const shift = emoji.length + 2;
+      return {
+        ...put(emoji),
+        label: `${emoji} :${name}:`,
+        highlights: positions.map((p) => p + shift),
+        kind: "emoji",
+      };
+    });
+  }
+
+  // 4. Nick completion (channel users + recent speakers, excluding self)
   const key = (nick: string) => nameKey(nick, ctx.casemapping);
   const myKey = key(ctx.myNick);
   const recentOrder = new Map<string, number>();

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
-import { getCompletions, MAX_KNOWN_CHANNELS, MAX_NICKS } from "./completion.ts";
+import { getCompletions, MAX_EMOJI, MAX_KNOWN_CHANNELS, MAX_NICKS } from "./completion.ts";
 
 const from = (nick: string) => ({ from: nick }) as ChatMessage;
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "", nick }));
@@ -138,5 +138,39 @@ describe("channel completion", () => {
     const offered = complete("#c", { knownChannels: known(...many) });
     expect(offered).toHaveLength(MAX_KNOWN_CHANNELS);
     expect(offered[0]!.label).toBe(`#c${MAX_KNOWN_CHANNELS + 49}`);
+  });
+});
+
+describe("emoji shortcodes", () => {
+  test("puts the emoji in the input, shorter shortcodes first", () => {
+    const matches = complete("nice :thumbs", {});
+    expect(matches.slice(0, 2).map((m) => m.line)).toEqual(["nice 👍 ", "nice 👎 "]);
+    expect(matches[0]!.label).toBe("👍 :thumbsup:");
+    expect(matches[0]!.cursor).toBe("nice 👍 ".length);
+  });
+
+  test("highlights the typed letters in the shortcode, after the emoji", () => {
+    const match = complete(":tup", {}).find((m) => m.label === "👍 :thumbsup:");
+    const shown = match!.highlights.map((i) => match!.label[i]).join("");
+    expect(shown).toBe("tup");
+  });
+
+  test("offers only the named emoji after a closing colon", () => {
+    expect(lines(":tada:", {})).toEqual(["🎉 "]);
+    // Not a whole name: matched as usual.
+    expect(lines(":tad:", {})).toContain("🎉 ");
+  });
+
+  test("offers nothing for a lone colon or a smiley", () => {
+    expect(lines(":", {})).toEqual([]);
+    expect(lines(":)", {})).toEqual([]);
+  });
+
+  test("keeps the text after the word", () => {
+    expect(complete(":fire now", {}, 5)[0]!.line).toBe("🔥 now");
+  });
+
+  test(`offers at most ${MAX_EMOJI}`, () => {
+    expect(complete(":a", {}).length).toBe(MAX_EMOJI);
   });
 });

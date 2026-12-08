@@ -22,6 +22,7 @@
     "fetch-themes": "bun scripts/fetch-themes.ts",
     "schema": "bun scripts/config-schema.ts",
     "fetch-case-folding": "bun scripts/fetch-case-folding.ts",
+    "fetch-emoji": "bun scripts/fetch-emoji.ts",
     "review-themes": "bun scripts/review-themes.tsx",
     "record-demo": "vhs scripts/demo.tape",
     "record-clips": "sh scripts/record-clips.sh"
