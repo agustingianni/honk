@@ -1,5 +1,18 @@
-import { InputRenderable, type InputRenderableOptions, type RenderContext, type TextareaOptions } from "@opentui/core";
+import { InputRenderable, type InputRenderableOptions, type KeyEvent, type RenderContext } from "@opentui/core";
 import { extend } from "@opentui/react";
+
+/**
+ * The text the delete keys saved last, for Ctrl+Y: one per renderer, so all buffers of a
+ * honk share it, and a hosted honk keeps each user's own. It can't live in the chat
+ * input, which is made again when a Context view closes.
+ */
+const killSlots = new WeakMap<RenderContext, { text: string }>();
+
+/** The text and the cursor (a UTF-16 index) right after a delete that saved its text. */
+interface AfterKill {
+  text: string;
+  cursor: number;
+}
 
 /**
  * The props of <chatInput>. The element's props come from these options, so the two
@@ -41,6 +54,80 @@ export class ChatInputRenderable extends InputRenderable {
     this.flexShrink = options.flexShrink ?? 1;
     this.maxRows = options.maxRows ?? 1;
     this.on("line-info-change", () => this.fitText());
+  }
+
+  /** Where the last key's delete left the text, or undefined when the last key was another. */
+  private afterKill: AfterKill | undefined;
+  /** afterKill as it was when the key being handled now arrived. */
+  private killBefore: AfterKill | undefined;
+
+  /**
+   * Ctrl+Y pastes the text saved last, as in a shell. Each key also ends a run of
+   * deletes, unless it deletes too (see kill).
+   */
+  override handleKeyPress(key: KeyEvent): boolean {
+    this.killBefore = this.afterKill;
+    this.afterKill = undefined;
+    if (key.ctrl && key.name === "y" && !key.meta && !key.shift && !key.super && !key.hyper) {
+      const slot = killSlots.get(this.ctx);
+      if (slot) this.insertText(slot.text);
+      return true;
+    }
+    return super.handleKeyPress(key);
+  }
+
+  // The deletes that save their text, as in Emacs and in a shell's readline. A delete of one
+  // character saves nothing.
+  override deleteWordBackward(): boolean {
+    return this.kill("backward", () => super.deleteWordBackward());
+  }
+  override deleteToLineStart(): boolean {
+    return this.kill("backward", () => super.deleteToLineStart());
+  }
+  override deleteWordForward(): boolean {
+    return this.kill("forward", () => super.deleteWordForward());
+  }
+  override deleteToLineEnd(): boolean {
+    return this.kill("forward", () => super.deleteToLineEnd());
+  }
+  override deleteLine(): boolean {
+    return this.kill("forward", () => super.deleteLine());
+  }
+
+  /**
+   * Runs `remove`, a delete, and saves what it took. Deletes in a row join, as in Emacs:
+   * in "one two three|", Ctrl+W Ctrl+W saves "two three". A backward delete goes in front
+   * of the saved text, a forward one after it. A row ends at any other key, or when the
+   * text or the cursor changed since the last delete.
+   */
+  private kill(direction: "backward" | "forward", remove: () => boolean): boolean {
+    const before = this.plainText;
+    const cursorBefore = this.cursorIndex;
+    const result = remove();
+    const after = this.plainText;
+    const taken = before.length - after.length;
+    if (taken <= 0) return result;
+    // Each delete leaves the cursor where the deleted text started. Where the text says
+    // otherwise, the deleted text starts where `before` and `after` first differ.
+    const cursor = this.cursorIndex;
+    let start = cursor;
+    if (before.slice(0, start) + before.slice(start + taken) !== after) {
+      start = 0;
+      while (start < after.length && before[start] === after[start]) start++;
+    }
+    const text = before.slice(start, start + taken);
+    const last = this.killBefore;
+    const joins = last !== undefined && last.text === before && last.cursor === cursorBefore;
+    const slot = killSlots.get(this.ctx);
+    if (joins && slot) slot.text = direction === "backward" ? text + slot.text : slot.text + text;
+    else killSlots.set(this.ctx, { text });
+    this.afterKill = { text: after, cursor };
+    return result;
+  }
+
+  /** The cursor as a UTF-16 index in the text. */
+  private get cursorIndex(): number {
+    return this.editBuffer.cellOffsetToStringIndex(this.cursorOffset);
   }
 
   /**
