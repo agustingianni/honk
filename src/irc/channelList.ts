@@ -249,6 +249,18 @@ export class ChannelLists {
     this.set(serverId, { state: "failed", note: "The connection dropped before the list was complete." });
   }
 
+  /**
+   * Forgets a server you close: a LIST on its way and its retry stop, and its list goes.
+   * The saved one stays in the store, so the picker shows it again if the server comes back.
+   */
+  forget(serverId: string): void {
+    const loading = this.loading.get(serverId);
+    if (loading) this.stop(serverId, loading);
+    this.cancelRetry(serverId);
+    this.lists.delete(serverId);
+    this.restored.delete(serverId);
+  }
+
   /** A 323: the list is complete. */
   end(serverId: string): void {
     const loading = this.loading.get(serverId);
