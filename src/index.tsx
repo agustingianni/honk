@@ -6,7 +6,7 @@ import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { configNotice, defaultConfigPath, loadConfig, settingsOf } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
-import { appDisplay, settingsInEffect } from "./settings.ts";
+import { settingsInEffect } from "./settings.ts";
 import { type ClientSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
@@ -81,16 +81,16 @@ interface AppState {
    */
   client: ClientSettings;
   /** The config file honk read, or the one it creates: the settings screen and /reload use it. */
-  configPath?: string;
+  configPath: string;
   /** Goes up when /reload changed "ascii", "timestamps" or "theme": App draws its rows again. */
   styleVersion: number;
   saveTheme: (id: string) => void;
   /** One clipboard for the life of the program. See src/clipboard.ts. */
   copyText: CopyText;
-  /** The omnibox actions used last (see state.ts). */
+  /** The omnibox actions used last (see state.ts), as saved at start: App keeps them after that. */
   recentActions: Record<string, number>;
   saveRecentActions: (recent: Record<string, number>) => void;
-  /** The sidebar shows only the Pinned and unread Buffers (see state.ts). */
+  /** The sidebar shows only the Pinned and unread Buffers (see state.ts), as saved at start: App keeps it after that. */
   sidebarHideRead: boolean;
   saveSidebarHideRead: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
@@ -98,7 +98,7 @@ interface AppState {
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
-  dcc?: boolean;
+  dcc: boolean;
 }
 
 /**
@@ -121,7 +121,7 @@ function useClientSettings(app: AppState, next: ClientSettings, warnings: string
 /** The settings App and the settings screen use, kept in `app`. */
 function clientSettingsAccess(app: AppState): SettingsAccess {
   return settingsAccess({
-    configPath: app.configPath ?? defaultConfigPath(),
+    configPath: app.configPath,
     startArgs: args,
     env: process.env,
     core: app.manager,
@@ -350,11 +350,9 @@ async function start(): Promise<AppState> {
   };
   // The actions used last, saved after each use.
   const saveRecentActions = (recent: Record<string, number>) => {
-    app.recentActions = recent;
     saveChange({ recentActions: recent });
   };
   const saveSidebarHideRead = (on: boolean) => {
-    app.sidebarHideRead = on;
     saveChange({ sidebarHideRead: on });
   };
   const app: AppState = {
@@ -381,6 +379,7 @@ async function start(): Promise<AppState> {
 }
 
 const app = await start();
+applyPlatform(process.platform);
 const appSettings = clientSettingsAccess(app);
 renderApp(app);
 
@@ -389,7 +388,6 @@ function renderApp(app: AppState): void {
   applyTheme(app.themes.find((t) => t.id === app.themeId)!.theme);
   const { live, keys } = app.client;
   applyGlyphs(live.ascii);
-  applyPlatform(process.platform);
   applyBindings(resolveBindings(keys));
   applyTimeFormat(live.timeFormat);
   app.root.render(
@@ -404,7 +402,7 @@ function renderApp(app: AppState): void {
       initialHideRead={app.sidebarHideRead}
       onHideReadChanged={app.saveSidebarHideRead}
       logSearch={app.logSearch}
-      display={appDisplay(live.display)}
+      display={live.display}
       styleVersion={app.styleVersion}
       imageProtocol={app.imageProtocol}
       dcc={app.dcc}
