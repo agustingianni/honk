@@ -222,6 +222,11 @@ function clash(a: ScopedKey, b: ScopedKey): boolean {
 
 const FIXED_SPECS = FIXED_KEYS.map((f) => ({ ...f, spec: parseKey(f.key)! }));
 
+/** Whether the key named `name`, with no Ctrl or Alt, types into the input: "w", "!", "space". */
+export function typesText(name: string): boolean {
+  return [...name].length === 1 || name === "space";
+}
+
 /**
  * Reads `text` as a key for an action that works in `scope`. Gives the key, or the
  * end of a sentence that says why it can't be bound: a terminal can't send it to
@@ -246,7 +251,7 @@ export function checkKey(text: string, scope: Scope): { spec: KeySpec } | { prob
   // After the leader key, a plain key types nothing: honk takes it.
   if (spec.leader && spec.name === "escape") return { problem: "cancels the leader key" };
   if (spec.leader && scope === "channelList") return { problem: "can't work: the leader key works only in the chat view, not in the channel list" };
-  if (!spec.leader && (char || spec.name === "space") && !spec.ctrl && !spec.alt) {
+  if (!spec.leader && typesText(spec.name) && !spec.ctrl && !spec.alt) {
     return { problem: "types a character: add ctrl or alt, or start it with <leader>" };
   }
   if (spec.ctrl && char && !letter) return { problem: "most terminals can't send Ctrl with a digit or a symbol" };
@@ -389,6 +394,9 @@ export function pinFor(key: KeyPress, afterLeader = false): number | undefined {
 
 /** How long the leader key waits for the key after it, as in opencode. */
 export const LEADER_TIMEOUT_MS = 2000;
+
+/** How long Up or Down alone repeats Ctrl+X Up or Ctrl+X Down (see leader.ts). */
+export const REPEAT_TIMEOUT_MS = 1000;
 
 // Mac keyboards label the Alt key Option, so hints and help say "Option+L" on macOS
 // and "Alt+L" elsewhere. honk sees the OS it runs on, not the keyboard's: over SSH

@@ -2,12 +2,26 @@
 // The state lives here, not in a component: every key handler reads it at the moment
 // a key comes, and two keys can come in one read, before React renders. useKeys skips
 // the key after the leader, unless the handler asks for it (App's).
+//
+// After Ctrl+X Up or Ctrl+X Down, honk repeats, as tmux does with "bind -r": for
+// REPEAT_TIMEOUT_MS, Up and Down alone switch the buffer again, and each one restarts
+// the wait. Such a key counts as a key after the leader. Any other key ends the
+// repeat and does what it always does.
+//
+//   Ctrl+X Down   next buffer, and the repeat starts
+//   Down          next buffer
+//   Up            the buffer above
+//   h             types "h": the repeat is over
 
 import type { KeyEvent } from "@opentui/core";
 import { useSyncExternalStore } from "react";
-import { LEADER_TIMEOUT_MS } from "../keys.ts";
+import { type Action, LEADER_TIMEOUT_MS, matches, REPEAT_TIMEOUT_MS, typesText } from "../keys.ts";
+
+/** The actions whose key after the leader repeats without the leader. */
+const REPEATABLE: Action[] = ["previousBuffer", "nextBuffer"];
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let repeatTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 // The keys that came while the leader waited. Every handler sees each key, in the
 // order the handlers were mounted, and App's stops the leader when it sees the key.
@@ -24,11 +38,31 @@ export function isLeaderWaiting(): boolean {
 }
 
 /**
- * Whether `key` came while the leader waited, so it is the key after the leader. The
- * same answer for every handler that asks, also after the leader stopped.
+ * Whether `key` alone switches the buffer again during the repeat: the key after the
+ * leader of a repeatable action, but not one that types, such as "<leader>n" in the
+ * config: N must still type.
+ */
+function isRepeatKey(key: KeyEvent): boolean {
+  if (typesText(key.name) && !key.ctrl && !key.meta) return false;
+  return REPEATABLE.some((action) => matches(key, action, true));
+}
+
+/** Whether a repeatable key after the leader came, and its key alone repeats it. */
+export function isRepeating(): boolean {
+  return repeatTimer !== undefined;
+}
+
+/**
+ * Whether `key` came while the leader waited, so it is the key after the leader, or
+ * is a repeatable key during the repeat. The same answer for every handler that asks,
+ * also after the leader stopped. Any other key during the repeat ends it.
  */
 export function cameAfterLeader(key: KeyEvent): boolean {
   if (isLeaderWaiting()) afterLeader.add(key);
+  else if (isRepeating()) {
+    if (isRepeatKey(key)) afterLeader.add(key);
+    else stopRepeat();
+  }
   return afterLeader.has(key);
 }
 
@@ -39,11 +73,33 @@ export function startLeader(): void {
   changed();
 }
 
-/** Stops waiting: the key after the leader came, the wait ran out, or the view changed. */
+/**
+ * Stops waiting: the key after the leader came, the wait ran out, or the view changed.
+ * Also ends a repeat.
+ */
 export function stopLeader(): void {
+  stopRepeat();
   if (timer === undefined) return;
   clearTimeout(timer);
   timer = undefined;
+  changed();
+}
+
+/**
+ * Starts or restarts the repeat, for REPEAT_TIMEOUT_MS, when `key`, the key after the
+ * leader that just ran, repeats: then it runs again alone.
+ */
+export function repeatAfterLeader(key: KeyEvent): void {
+  if (!isRepeatKey(key)) return;
+  clearTimeout(repeatTimer);
+  repeatTimer = setTimeout(stopRepeat, REPEAT_TIMEOUT_MS);
+  changed();
+}
+
+function stopRepeat(): void {
+  if (repeatTimer === undefined) return;
+  clearTimeout(repeatTimer);
+  repeatTimer = undefined;
   changed();
 }
 
@@ -52,7 +108,13 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** isLeaderWaiting, for a component that draws it, such as the status bar. */
-export function useLeaderWaiting(): boolean {
-  return useSyncExternalStore(subscribe, isLeaderWaiting);
+export type LeaderState = "off" | "waiting" | "repeating";
+
+function leaderState(): LeaderState {
+  return isLeaderWaiting() ? "waiting" : isRepeating() ? "repeating" : "off";
+}
+
+/** What the leader does now, for a component that draws it, such as the status bar. */
+export function useLeaderState(): LeaderState {
+  return useSyncExternalStore(subscribe, leaderState);
 }

@@ -31,7 +31,7 @@ import { StatusBar } from "./ui/StatusBar.tsx";
 import { Welcome } from "./ui/Welcome.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
-import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
+import { cameAfterLeader, repeatAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
 import type { FetchedImage, PreviewProxy } from "./images/fetchImage.ts";
@@ -481,8 +481,9 @@ export function App({
   const toggleHideRead = useCallback(() => changeHideRead(!manager.isHidingRead()), [manager, changeHideRead]);
   const showAllBuffers = useCallback(() => changeHideRead(false), [changeHideRead]);
 
-  // The leader key works in the chat view only. Leaving it stops a leader that waits,
-  // so the omnibox, the welcome screen and the other views never get the key after it.
+  // The leader key works in the chat view only. Leaving it stops a leader that waits
+  // or repeats, so the omnibox, the welcome screen and the other views never get the
+  // key after it.
   const chatView = !omniboxOpen && !previewOpen && !context && !settingsOpen && snapshot.servers.length > 0;
   useEffect(() => {
     if (!chatView) stopLeader();
@@ -566,12 +567,15 @@ export function App({
       manager.selectPin(pin);
       return true;
     }
+    // Ctrl+X Up, then Up alone for a moment: see repeatAfterLeader.
     if (is("previousBuffer")) {
       manager.cycleBuffer(-1);
+      if (afterLeader) repeatAfterLeader(key);
       return true;
     }
     if (is("nextBuffer")) {
       manager.cycleBuffer(1);
+      if (afterLeader) repeatAfterLeader(key);
       return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
