@@ -173,6 +173,10 @@ describe("emoji shortcodes", () => {
     expect(lines(":TADA:", {})).toEqual(["🎉 "]);
   });
 
+  test("offers no emoji when they are turned off, as with --ascii", () => {
+    expect(lines(":fire", { emoji: false })).toEqual([]);
+  });
+
   test("offers nothing for a lone colon or a smiley", () => {
     expect(lines(":", {})).toEqual([]);
     expect(lines(":)", {})).toEqual([]);

@@ -53,6 +53,11 @@ describe("searchEmoji", () => {
     expect(searchEmoji("sw").slice(0, 2).map((m) => m.name)).toEqual(["sweat_smile", "sweat"]);
   });
 
+  test("finds nothing for underscores alone", () => {
+    expect(searchEmoji("_")).toEqual([]);
+    expect(searchEmoji("__")).toEqual([]);
+  });
+
   test("finds signs such as +1", () => {
     expect(searchEmoji("+1")[0]!.name).toBe("+1");
   });

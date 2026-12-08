@@ -69,12 +69,13 @@ test("no module copies a glyph or a theme color when it loads", () => {
   expect(found).toEqual([]);
 });
 
-test("the ASCII set is ASCII, and draws no scrollbar", () => {
-  const { border, frame, scrollbar, ...symbols } = ASCII_GLYPHS;
+test("the ASCII set is ASCII, and draws no scrollbar and no emoji", () => {
+  const { border, frame, scrollbar, emoji, ...symbols } = ASCII_GLYPHS;
   for (const glyph of [...Object.values(symbols), ...Object.values(border!), ...Object.values(frame)]) {
     expect(glyph).toMatch(/^[\x20-\x7e]+$/);
   }
   expect(scrollbar).toBe(false);
+  expect(emoji).toBe(false);
 });
 
 test("the symbols the layout counts as 1 cell are 1 cell in both sets", () => {

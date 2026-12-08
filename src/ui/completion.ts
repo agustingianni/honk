@@ -19,6 +19,8 @@ interface CompletionContext {
   myNick: string;
   /** The server's casemapping. Nicks it sees as one are offered once. See nameKey. */
   casemapping: Casemapping;
+  /** False when ":" words do not complete to emoji: with --ascii (see glyphs.emoji). */
+  emoji?: boolean;
   /**
    * The longest line the input holds. A match that makes the line longer is left out:
    * the input would cut the line, and in its middle the cut takes your text.
@@ -222,7 +224,7 @@ function allCompletions(input: string, ctx: CompletionContext, cursor: number): 
 
   // 3. Emoji shortcode (:thu), matched at the start of its words (see searchEmoji).
   //    A closing colon means the whole name: ":tada:" offers 🎉 only.
-  if (token.startsWith(":")) {
+  if (token.startsWith(":") && ctx.emoji !== false) {
     const closed = token.length > 2 && token.endsWith(":");
     const query = (closed ? token.slice(1, -1) : token.slice(1)).toLowerCase();
     if (!query) return [];

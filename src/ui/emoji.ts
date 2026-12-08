@@ -63,6 +63,8 @@ export function matchWordStarts(query: string, name: string): number[] | null {
  */
 export function searchEmoji(query: string): EmojiMatch[] {
   const q = query.toLowerCase();
+  // Underscores only end pieces (see matchWordStarts): with nothing else, all would match.
+  if (!q.replace(/_/g, "")) return [];
   const prefix: EmojiMatch[] = [];
   const rest: EmojiMatch[] = [];
   for (const name of EMOJI.keys()) {

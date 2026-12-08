@@ -19,7 +19,6 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, wordAt } from "./completion.ts";
-import { EMOJI } from "./emoji.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import type { ChatInputRenderable } from "./ChatInput.ts";
@@ -167,12 +166,11 @@ function isChannelWord({ typed, cursor }: TypedText): boolean {
  *   <Tab>      input "alice: "   list: alan, > alice, kalle
  *   <Esc>      input "al"
  *
- * An emoji list works as in Slack (see `preview`). It opens by itself after ":" and two
- * letters at the start of a word, and only shows the matches: the input keeps your text,
- * typing filters the list again, and Tab or Enter puts the selected emoji in.
+ * An emoji list only shows the matches (see `preview`): the input keeps your text, typing
+ * filters the list again, and Enter puts the selected emoji in.
  *
- *   :th        input ":th"       list: > thumbsup, thumbsdown, thinking
- *   u<Down>    input ":thu"      list: thumbsup, > thumbsdown
+ *   :thu<Tab>  input ":thu"      list: > thumbsup, thumbsdown
+ *   m<Down>    input ":thum"     list: thumbsup, > thumbsdown
  *   <Enter>    input "👎 "
  */
 interface TabCompletion extends TypedText {
@@ -187,8 +185,8 @@ interface TabCompletion extends TypedText {
   /** The Buffer the matches came from. Another Buffer shown closes the list. */
   bufferKey: string;
   /**
-   * The selected match is only shown, not in the input, which holds what you typed. Tab
-   * and Enter put it in. For emoji, whose shortcode you may still be typing.
+   * The selected match is only shown, not in the input, which holds what you typed. Enter
+   * puts it in. For emoji, whose shortcode you may still be typing.
    */
   preview?: boolean;
 }
@@ -201,32 +199,6 @@ function previews(matches: readonly Completion[], at: TypedText): boolean {
   if (matches[0]?.kind !== "emoji") return false;
   const { word } = wordAt(at.typed, at.cursor);
   return !(matches.length === 1 && word.length > 2 && word.endsWith(":"));
-}
-
-/** The letters after ":" that open the emoji list by itself, as in Slack: ":th", not ":)". */
-const EMOJI_LIST_AFTER = 2;
-
-/**
- * The word at the cursor when you are typing a shortcode at its end: ":thu", with at
- * least EMOJI_LIST_AFTER letters after the ":". Else undefined. See TabCompletion.
- */
-function typingShortcode({ typed, cursor }: TypedText): ReturnType<typeof wordAt> | undefined {
-  const at = wordAt(typed, cursor);
-  if (at.before.length + at.word.length !== cursor) return undefined;
-  return at.word.startsWith(":") && at.word.length > EMOJI_LIST_AFTER ? at : undefined;
-}
-
-/**
- * `typed` with the whole shortcode the cursor just closed turned into its emoji, as in
- * Slack: "yay :tada:" -> "yay 🎉". Undefined when the word is not one.
- */
-function closedShortcode(at: TypedText): Draft | undefined {
-  const word = typingShortcode(at);
-  if (!word || !/^:[^:]+:$/.test(word.word)) return undefined;
-  const emoji = EMOJI.get(word.word.slice(1, -1).toLowerCase());
-  if (!emoji) return undefined;
-  const head = word.before + emoji;
-  return { text: head + word.after, cursor: head.length };
 }
 
 /** True when more matches are on their way: the word is a channel name and `list` is loading. */
@@ -711,10 +683,6 @@ export function ChatPane({
   };
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
   const programmaticRef = useRef(false);
-  /** A paste went into the input since the last key press: it opens no emoji list. */
-  const pastedRef = useRef(false);
-  /** The word you closed an emoji list on with Esc, at its start: typing on in it does not open it again. */
-  const dismissedRef = useRef<{ start: number; word: string } | null>(null);
 
   /**
    * Puts `next` in the input, as no typing does: handleInput does not see it. The cursor
@@ -819,6 +787,7 @@ export function ChatPane({
         knownChannels: list?.channels,
         myNick: server?.nick ?? "",
         casemapping,
+        emoji: glyphs.emoji,
         maxLength: INPUT_MAX_LENGTH,
       },
       cursor,
@@ -826,8 +795,6 @@ export function ChatPane({
 
   useKeys((key) => {
     if (!inputFocused) return false;
-    // A key press is typing again, after a paste.
-    pastedRef.current = false;
     // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
     if (pendingPaste) {
       if (key.name === "return" || key.name === "enter") {
@@ -853,17 +820,11 @@ export function ChatPane({
       if (key.name === "escape") {
         // With no matches yet, or only shown ones, the input still holds what you typed.
         if (active.matches.length > 0 && !active.preview) putInInput(active.typed, active.cursor);
-        if (active.preview) {
-          const { before, word } = wordAt(active.typed, active.cursor);
-          dismissedRef.current = { start: before.length, word };
-        }
         setCompletion(null);
         return true;
       }
-      // Enter, and Tab in an emoji list as in Slack, keeps the match and does not send:
-      // "/q" Tab Enter must not run /quit.
-      const picks = key.name === "return" || key.name === "enter" || (active.preview && key.name === "tab" && !key.shift);
-      if (picks) {
+      if (key.name === "return" || key.name === "enter") {
+        // Keeps the match and does not send: "/q" Tab Enter must not run /quit.
         const shown = active.preview ? active.matches[active.index] : undefined;
         if (shown) setInputText(shown.line, shown.cursor);
         else setCompletion(null);
@@ -982,8 +943,6 @@ export function ChatPane({
       return;
     }
     const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n");
-    // One line goes into the input as it is: no emoji list opens for it (see handleInput).
-    pastedRef.current = true;
     if (!text.includes("\n")) return;
     event.preventDefault();
     const typed = inputRef.current?.value ?? inputValue;
@@ -1108,38 +1067,18 @@ export function ChatPane({
       : "Message or /help...";
   const placeholderShown = inputValue !== "" || !typingShown || typingFits(cellWidth(placeholder));
 
-  /**
-   * True when typing should open the emoji list: you are typing a shortcode (see
-   * typingShortcode) that you did not close the list on with Esc.
-   */
-  const opensEmojiList = (at: TypedText) => {
-    const word = typingShortcode(at);
-    if (!word) return false;
-    const dismissed = dismissedRef.current;
-    if (dismissed?.start === word.before.length && word.word.startsWith(dismissed.word)) return false;
-    dismissedRef.current = null;
-    return true;
-  };
-
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      historyIdxRef.current = -1;
-      const at = { typed: val, cursor: inputCursor(val) };
-      const converted = pastedRef.current ? undefined : closedShortcode(at);
-      if (converted) {
-        setInputText(converted.text, converted.cursor);
-        onTyped?.(converted.text);
-        return;
-      }
-      // Typing goes on from the match in the input, and the list closes. An emoji list
-      // opens, or finds its matches again for the new text, and stays open while some match.
+      // Typing goes on from the match in the input, and the list closes. A list that only
+      // shows emoji finds them again for the new text, and stays open while some match.
       const active = completionRef.current;
-      if (active?.preview || (!pastedRef.current && opensEmojiList(at))) {
+      if (active?.preview) {
+        const at = { typed: val, cursor: inputCursor(val) };
         const matches = completionsOf(at, channelList);
-        const emoji = matches[0]?.kind === "emoji";
-        setCompletion(emoji ? { ...at, matches, index: 0, bufferKey, preview: true } : null);
+        setCompletion(matches[0]?.kind === "emoji" ? { ...active, ...at, matches, index: 0 } : null);
       } else if (active) setCompletion(null);
+      historyIdxRef.current = -1;
       onTyped?.(val);
     }
   };
