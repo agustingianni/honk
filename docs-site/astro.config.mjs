@@ -35,7 +35,6 @@ export default defineConfig({
             "using/log",
             "using/image-previews",
             "using/dcc",
-            "using/irc-links",
           ],
         },
         {

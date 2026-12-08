@@ -59,13 +59,9 @@ switch (action.kind) {
     // A typo such as "honk upgarde" would otherwise start the client.
     sayError(unknownCommandText(action.word));
     process.exit(2);
-  case "badOpenLink":
-    sayError(action.text);
-    process.exit(2);
   case "run":
     break;
 }
-/** What the client reads: for "honk open-link <url>", the link alone. */
 const { args } = action;
 
 interface AppState {

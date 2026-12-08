@@ -400,8 +400,8 @@ export async function fuzzOnce(seed: number, protocol: NotificationProtocol, rou
 }
 
 /**
- * honk started `rounds` times with hostile words on its command line, as a link handler
- * passes a link: what it prints before the TUI (an unknown command, a bad link or
+ * honk started `rounds` times with hostile words on its command line, such as a pasted
+ * link: what it prints before the TUI (an unknown command, a bad link or
  * config) must not reach the terminal as control either. No link names a real host:
  * a good one goes to a closed port on 127.0.0.1.
  */

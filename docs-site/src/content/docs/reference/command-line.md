@@ -12,8 +12,6 @@ Usage:
   honk [options]          start honk
   honk [options] url      connect to the server in an irc:// or ircs:// URL,
                           such as ircs://irc.libera.chat/#libera
-  honk open-link url      the same, for a link handler: takes exactly one
-                          URL and no options
   honk upgrade            install the latest release, if the install script
                           installed honk
 
