@@ -481,39 +481,6 @@ class ServerHandle {
   ) {}
 }
 
-/**
- * A read-only view of one part of each open server, by server id, such as its state.
- * The manager had a map for each part before ServerHandle; these views keep those reads
- * working until each caller uses the handle itself (#629 to #632). They read through
- * `handles`, so they find nothing for an unknown id.
- */
-class ServerPartView<T> {
-  constructor(
-    private readonly handles: ReadonlyMap<string, ServerHandle>,
-    private readonly part: (handle: ServerHandle) => T | undefined,
-  ) {}
-
-  get(serverId: string): T | undefined {
-    const handle = this.handles.get(serverId);
-    return handle && this.part(handle);
-  }
-
-  has(serverId: string): boolean {
-    return this.get(serverId) !== undefined;
-  }
-
-  *[Symbol.iterator](): IterableIterator<[string, T]> {
-    for (const [serverId, handle] of this.handles) {
-      const value = this.part(handle);
-      if (value !== undefined) yield [serverId, value];
-    }
-  }
-
-  *values(): IterableIterator<T> {
-    for (const [, value] of this) yield value;
-  }
-}
-
 /** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
 function stopOnConnect(ctrl: { onConnectTimer?: ReturnType<typeof setTimeout> }): void {
   clearTimeout(ctrl.onConnectTimer);
@@ -588,10 +555,6 @@ export class IrcManager {
   private passwordCommands = oneAtATime();
   /** Each open server's state, bookkeeping and Session, by server id. */
   private readonly handles = new Map<string, ServerHandle>();
-  /** Views of `handles`: the Session of each server that has one, the state, the bookkeeping. */
-  private readonly conns = new ServerPartView(this.handles, (handle) => handle.conn);
-  private readonly servers = new ServerPartView(this.handles, (handle) => handle.state);
-  private readonly controls = new ServerPartView(this.handles, (handle) => handle.control);
   private serverOrder: string[] = [];
   private active: ActiveBuffer | null = null;
   /** The buffer that was on screen when honk quit, while honk waits for it. See reopen.ts. */
@@ -599,7 +562,7 @@ export class IrcManager {
     same: (serverId, a, b) => this.same(serverId, a, b),
     hasBuffer: (serverId, name) => this.hasBuffer(serverId, name),
     configChannels: (serverId) => {
-      const server = this.servers.get(serverId);
+      const server = this.handles.get(serverId)?.state;
       return server ? this.wantedChannels(serverId, server, false) : [];
     },
     showAtStart: (serverId, name) => {
@@ -620,7 +583,7 @@ export class IrcManager {
   private readonly readMarkerTracker: ReadMarkerTracker;
   /** Your lines on their way out: sent, then confirmed or failed. See outbox.ts. */
   private outbox = new Outbox({
-    server: (serverId) => this.servers.get(serverId),
+    server: (serverId) => this.handles.get(serverId)?.state,
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
     logDelivered: (serverId, lines) => this.logRecorder?.delivered(serverId, lines),
     logEchoed: (serverId, bufferName, messageId) => this.logRecorder?.echoed(serverId, bufferName, messageId),
@@ -629,7 +592,7 @@ export class IrcManager {
   });
   /** Deleted Lines (REDACT), on screen and in the Log. See redaction.ts. */
   private redactions = new Redactions({
-    server: (serverId) => this.servers.get(serverId),
+    server: (serverId) => this.handles.get(serverId)?.state,
     bufferKey: (serverId, name) => this.bufferKey(serverId, name),
     log: (serverId, line) => this.logRecorder?.redact(serverId, line),
     emit: () => this.emit(),
@@ -644,7 +607,7 @@ export class IrcManager {
   private readonly channelLists: ChannelLists;
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
-    server: (serverId) => this.servers.get(serverId),
+    server: (serverId) => this.handles.get(serverId)?.state,
     show: (serverId, buffer, message) => this.showUnlessIgnored(serverId, buffer, message),
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(this.handle(serverId), name, kind),
@@ -653,7 +616,7 @@ export class IrcManager {
       h.control.joins.parted(name);
       this.removeBuffer(h, name);
     },
-    cycling: (serverId, channel) => this.getControl(serverId).joins.isCycling(channel),
+    cycling: (serverId, channel) => this.handle(serverId).control.joins.isCycling(channel),
     kicked: (serverId, channel, key) => this.onKicked(this.handle(serverId), channel, key),
     renameBuffer: (serverId, from, to) => this.renameBuffer(this.handle(serverId), from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(this.handle(serverId), from, into),
@@ -663,14 +626,14 @@ export class IrcManager {
   });
   /** PRIVMSG, actions and NOTICE as they arrive. See chat.ts. */
   private chat = new Chat({
-    server: (serverId) => this.servers.get(serverId),
+    server: (serverId) => this.handles.get(serverId)?.state,
     show: (serverId, buffer, message) => this.showUnlessIgnored(serverId, buffer, message),
     log: (serverId, buffer, input) => this.logRecorder?.chat(serverId, buffer, input),
     renameBuffer: (serverId, from, to) => this.renameBuffer(this.handle(serverId), from, to),
-    spoke: (serverId, nick) => this.getControl(serverId).away.spoke(nick),
+    spoke: (serverId, nick) => this.handle(serverId).control.away.spoke(nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.statusmsgOf(serverId),
-    isBot: (serverId, nick) => this.conns.get(serverId)?.users.isBot(nick) === true,
+    isBot: (serverId, nick) => this.handles.get(serverId)?.conn?.users.isBot(nick) === true,
     isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
 
@@ -822,7 +785,7 @@ export class IrcManager {
     this.inEffect = settingsInEffect(this.settings);
     this.typing = new Typing(
       {
-        server: (serverId) => this.servers.get(serverId),
+        server: (serverId) => this.handles.get(serverId)?.state,
         canSend: (serverId) => this.inEffect.sendTyping && this.tagGoesThrough(serverId, "typing"),
         send: (serverId, target, state) =>
           this.clientTags.send(serverId, target, { "+typing": state }, () => this.typing.refused(serverId, target)),
@@ -833,8 +796,8 @@ export class IrcManager {
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
-        elist: (serverId) => this.conns.get(serverId)?.session.isupport.get("ELIST"),
-        network: (serverId) => this.conns.get(serverId)?.session.isupport.get("NETWORK"),
+        elist: (serverId) => this.handles.get(serverId)?.conn?.session.isupport.get("ELIST"),
+        network: (serverId) => this.handles.get(serverId)?.conn?.session.isupport.get("NETWORK"),
         emit: () => this.emit(),
       },
       undefined,
@@ -860,7 +823,7 @@ export class IrcManager {
         sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
         sendCtcpReply: (serverId, nick, text) => this.ctcpNotice(serverId, nick, `\x01${text}\x01`),
         localAddress: (serverId) => this.liveSession(serverId)?.localAddress,
-        hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+        hostOf: (serverId, nick) => this.handles.get(serverId)?.conn?.users.hostOf(nick),
         sameNick: (serverId, a, b) => this.key(serverId, a) === this.key(serverId, b),
       },
       options.dcc,
@@ -876,7 +839,7 @@ export class IrcManager {
         onScreen: () => this.active,
         newestTime: (serverId, bufferName) => this.markReadTime(serverId, bufferName),
         send: (serverId, bufferName, time) => {
-          this.conns.get(serverId)?.session.markRead(bufferName, time);
+          this.handles.get(serverId)?.conn?.session.markRead(bufferName, time);
         },
         casemapping: (serverId) => this.casemapping(serverId),
         markedRead: (serverId, bufferName) => this.markedRead(serverId, bufferName),
@@ -903,9 +866,10 @@ export class IrcManager {
 
   private handleSystemWake(): void {
     for (const id of this.serverOrder) {
-      const server = this.servers.get(id);
-      const ctrl = this.controls.get(id);
-      if (!server || !ctrl || !server.config.host) continue;
+      const h = this.handles.get(id);
+      if (!h || !h.state.config.host) continue;
+      const server = h.state;
+      const ctrl = h.control;
       if (ctrl.manualDisconnect || ctrl.fatalError) continue;
       if (
         server.status === "connected" ||
@@ -930,9 +894,10 @@ export class IrcManager {
    */
   private handleNetworkChange(online: boolean): void {
     for (const id of this.serverOrder) {
-      const server = this.servers.get(id);
-      const ctrl = this.controls.get(id);
-      if (!server || !ctrl || !server.config.host) continue;
+      const h = this.handles.get(id);
+      if (!h || !h.state.config.host) continue;
+      const server = h.state;
+      const ctrl = h.control;
       if (ctrl.manualDisconnect || ctrl.fatalError) continue;
       if (server.status === "reconnecting" && online) {
         this.pushMessage(
@@ -959,15 +924,11 @@ export class IrcManager {
     return handle;
   }
 
-  private getControl(serverId: string): ServerControl {
-    return this.handle(serverId).control;
-  }
-
   /**
    * Makes the handle of a new server: its bookkeeping, with the modules that keep its
    * state (Whois, MissedDms, Motd, Away, History), which read the handle itself.
    */
-  private addHandle(server: ServerState): void {
+  private addHandle(server: ServerState): ServerHandle {
     const serverId = server.id;
     const fold = this.foldFor(serverId);
     const whois = new Whois({
@@ -1024,21 +985,22 @@ export class IrcManager {
     const asked = new AskedReplies({ fold });
     const handle = new ServerHandle(server, createControl(whois, missed, missedDms, motd, away, history, joins, asked));
     this.handles.set(serverId, handle);
+    return handle;
   }
 
   /** The server's casemapping, which decides which names are the same. See nameKey. */
   private casemapping(serverId: string): Casemapping {
-    return casemappingOf(this.servers.get(serverId));
+    return casemappingOf(this.handles.get(serverId)?.state);
   }
 
   /** The server's CHANTYPES, which decide which names are channels. See isChannelName. */
   private chantypes(serverId: string): string {
-    return chantypesOf(this.servers.get(serverId));
+    return chantypesOf(this.handles.get(serverId)?.state);
   }
 
   /** Your highlight words on a server: the top-level ones, then the server's own (#362). */
   private highlightsOf(serverId: string): readonly string[] {
-    const own = this.servers.get(serverId)?.config.highlights;
+    const own = this.handles.get(serverId)?.state.config.highlights;
     return own ? [...this.inEffect.highlights, ...own] : this.inEffect.highlights;
   }
 
@@ -1047,7 +1009,7 @@ export class IrcManager {
    * can come after the list was first used. See ignore.ts.
    */
   private ignoreList(serverId: string): IgnoreMatcher[] {
-    const list = this.servers.get(serverId)?.config.ignore;
+    const list = this.handles.get(serverId)?.state.config.ignore;
     if (!list?.length) return [];
     const mapping = this.casemapping(serverId);
     const cached = this.ignoreMatchers.get(list);
@@ -1064,7 +1026,7 @@ export class IrcManager {
   private ignores(serverId: string, source: string | undefined, type: IgnoreType | undefined): boolean {
     const matchers = this.ignoreList(serverId);
     if (matchers.length === 0 || !source) return false;
-    if (this.same(serverId, parseSource(source).name, this.servers.get(serverId)?.nick)) return false;
+    if (this.same(serverId, parseSource(source).name, this.handles.get(serverId)?.state.nick)) return false;
     return isIgnored(matchers, source, type, this.casemapping(serverId));
   }
 
@@ -1085,7 +1047,7 @@ export class IrcManager {
 
   /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
   private isMentionIn(serverId: string, target: string, text: string): boolean {
-    return isMentionIn(this.servers.get(serverId), target, text, this.highlightsOf(serverId));
+    return isMentionIn(this.handles.get(serverId)?.state, target, text, this.highlightsOf(serverId));
   }
 
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
@@ -1111,9 +1073,8 @@ export class IrcManager {
    * rfc1459 no longer says whether the name had "[" or "{".
    */
   private settleCasemapping(serverId: string): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.getControl(serverId);
-    if (!server || server.casemapping === ctrl.keyCasemapping) return;
+    const { state: server, control: ctrl } = this.handle(serverId);
+    if (server.casemapping === ctrl.keyCasemapping) return;
     ctrl.keyCasemapping = server.casemapping;
     ctrl.joins.refold();
     this.readMarkerTracker.forget(serverId);
@@ -1125,7 +1086,7 @@ export class IrcManager {
 
   /** Remembers that you asked to join `channel`, so its JOIN moves the view there. */
   private noteRequestedJoin(serverId: string, channel: string): void {
-    this.getControl(serverId).joins.ask(channel);
+    this.handle(serverId).control.joins.ask(channel);
     // Even if the server renamed it once: the config's name means this channel again.
     const renames = this.channelRenames.get(serverId);
     if (renames) this.channelRenames.set(serverId, withoutRename(renames, channel, this.foldFor(serverId)));
@@ -1133,7 +1094,7 @@ export class IrcManager {
 
   /** Forgets the requests waiting for an answer: the connection that would answer is gone. */
   private forgetPendingRequests(serverId: string): void {
-    const ctrl = this.getControl(serverId);
+    const ctrl = this.handle(serverId).control;
     this.accountRegistrations.connectionLost(serverId);
     ctrl.motd.connectionLost();
     ctrl.away.connectionLost();
@@ -1145,7 +1106,7 @@ export class IrcManager {
    * or a /join: after a new casemapping, the names in the answers may no longer match.
    */
   private forgetRequestsByName(serverId: string): void {
-    const ctrl = this.getControl(serverId);
+    const ctrl = this.handle(serverId).control;
     ctrl.history.forgetRequests();
     ctrl.whois.clear();
     ctrl.asked.clear();
@@ -1160,7 +1121,7 @@ export class IrcManager {
   }
 
   private liveSession(serverId: string): Session | undefined {
-    const session = this.conns.get(serverId)?.session;
+    const session = this.handles.get(serverId)?.conn?.session;
     return session?.state.kind === "registered" ? session : undefined;
   }
 
@@ -1227,13 +1188,13 @@ export class IrcManager {
 
   /** Puts the user lists that changed into their channel buffers. See Membership.syncUsers. */
   private syncUsers(): void {
-    for (const [serverId, conn] of this.conns) this.membership.syncUsers(serverId, conn.users);
+    for (const [serverId, h] of this.handles) if (h.conn) this.membership.syncUsers(serverId, h.conn.users);
   }
 
   private flush(): void {
     const servers: ServerState[] = [];
     for (const id of this.serverOrder) {
-      const s = this.servers.get(id);
+      const s = this.handles.get(id)?.state;
       if (s) {
         servers.push({
           ...s,
@@ -1277,10 +1238,10 @@ export class IrcManager {
   runFromWelcome(line: string, nick: string, onLogin: (serverId: string) => void): void {
     this.chosenNick = nick;
     this.handleInput(line);
-    const server = this.active && this.servers.get(this.active.serverId);
+    const server = this.active && this.handles.get(this.active.serverId)?.state;
     if (!server) return;
     const { id } = server;
-    this.getControl(id).afterLogin = () => {
+    this.handle(id).control.afterLogin = () => {
       if (this.active?.serverId === id) onLogin(id);
     };
   }
@@ -1371,7 +1332,8 @@ export class IrcManager {
    */
   proxied(): boolean {
     if (this.inEffect.proxy !== undefined) return true;
-    return [...this.servers.values(), ...this.closedServers.values()].some((s) => s.config.proxy !== undefined);
+    const open = [...this.handles.values()].map((h) => h.state);
+    return [...open, ...this.closedServers.values()].some((s) => s.config.proxy !== undefined);
   }
 
   /**
@@ -1404,8 +1366,9 @@ export class IrcManager {
       this.loginByCommand.delete(config.id);
     }
 
-    const existing = this.servers.get(config.id);
-    if (existing) {
+    let h = this.handles.get(config.id);
+    if (h) {
+      const existing = h.state;
       setConfig(existing, config);
       existing.nick = config.nick;
     } else {
@@ -1425,14 +1388,14 @@ export class IrcManager {
         buffers: { [STATUS_BUFFER]: statusBuf },
         bufferOrder: [STATUS_BUFFER],
       };
-      this.addHandle(server);
+      h = this.addHandle(server);
       this.serverOrder.push(config.id);
       this.takeNotices();
       if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
     }
 
     if (added) {
-      const ctrl = this.getControl(config.id);
+      const ctrl = h.control;
       ctrl.added = added;
       ctrl.stayOff = added === "remembered" && config.autoConnect === false;
       if (linkOnly) ctrl.linkOnly = linkOnly;
@@ -1449,7 +1412,6 @@ export class IrcManager {
       exclude: config.logExclude ?? [],
     });
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
-    const h = this.handle(config.id);
     for (const nick of openDms) {
       if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(h, nick, "dm");
     }
@@ -1586,7 +1548,7 @@ export class IrcManager {
    * not before the first /connect, and not after /disconnect.
    */
   private isTrying(serverId: string): boolean {
-    const st = this.conns.get(serverId)?.session.state;
+    const st = this.handles.get(serverId)?.conn?.session.state;
     return st !== undefined && st.kind !== "idle" && !(st.kind === "stopped" && !st.fatal);
   }
 
@@ -1679,7 +1641,7 @@ export class IrcManager {
    * everything else out of *status.
    */
   private reportBug(serverId: string, { key, text }: { key: string; text: string }): void {
-    const conn = this.conns.get(serverId);
+    const conn = this.handles.get(serverId)?.conn;
     if (!conn || conn.reported.has(key) || conn.reported.size >= MAX_BUG_REPORTS) return;
     neverThrow(() => {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
@@ -1690,7 +1652,7 @@ export class IrcManager {
 
   /** A lag probe went, or its PONG came. The status bar shows the lag (#367). */
   private onLag(serverId: string, ms: number | undefined, waitingSince: number | undefined): void {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server) return;
     server.lagMs = ms;
     server.lagWaitingSince = waitingSince;
@@ -1950,7 +1912,7 @@ export class IrcManager {
    * a nick (#513).
    */
   private hintSasl(serverId: string, conn: Connection): void {
-    const ctrl = this.getControl(serverId);
+    const ctrl = this.handle(serverId).control;
     if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || !conn.session.offersSaslMethod) return;
     ctrl.saslHinted = true;
     this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", SASL_HINT));
@@ -1974,7 +1936,7 @@ export class IrcManager {
    * users, such as ZNC's *status, are not on the Network, so they are left out.
    */
   private openDmNicks(serverId: string): string[] {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server) return [];
     return server.bufferOrder.flatMap((key) => {
       const buf = server.buffers[key];
@@ -2030,7 +1992,7 @@ export class IrcManager {
     const renames = this.channelRenames.get(serverId) ?? {};
     const fold = this.foldFor(serverId);
     const configured = (server.config.channels ?? []).map((name) => renamedName(renames, name, fold));
-    const joins = this.getControl(serverId).joins;
+    const joins = this.handle(serverId).control.joins;
     const seen = new Set<string>();
     const opened = open
       ? server.bufferOrder.flatMap((key) => {
@@ -2048,12 +2010,13 @@ export class IrcManager {
 
   /** At login, the server refused our nick: the Session tries the next one. */
   private onNickRetry(serverId: string, conn: Connection, tried: string, next: string, numeric: string): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
+    const h = this.handles.get(serverId);
+    if (!h) return;
+    const server = h.state;
     server.nick = next;
     // Taken, maybe by your own ghost: honk may take it back later (#469). A 432 (invalid) never frees up.
     if (numeric !== "432" && this.same(serverId, tried, conn.config.nick)) conn.nickWatch.refusedAtLogin(tried);
-    this.getControl(serverId).nickRefused ??= tried;
+    h.control.nickRefused ??= tried;
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
@@ -2284,7 +2247,7 @@ export class IrcManager {
 
   /** The server's STATUSMSG, such as "@+": the prefixes of "@#honk". */
   private statusmsgOf(serverId: string): string {
-    return this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG;
+    return this.handles.get(serverId)?.conn?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG;
   }
 
   /**
@@ -2308,7 +2271,7 @@ export class IrcManager {
   typed(text: string): void {
     if (!this.inEffect.sendTyping || !this.active) return;
     const { serverId, buffer } = this.active;
-    const kind = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind;
+    const kind = this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, buffer)]?.kind;
     if ((kind !== "channel" && kind !== "dm") || this.demo.has(serverId) || this.whyNotTalk(serverId, buffer)) return;
     this.typing.typed(serverId, buffer, text);
   }
@@ -2321,21 +2284,22 @@ export class IrcManager {
     joinTags: LineTags,
     replayed: boolean,
   ): void {
-    const conn = this.conns.get(serverId);
-    if (!conn) return;
+    const h = this.handles.get(serverId);
+    if (!h?.conn) return;
+    const conn = h.conn;
     // The JOIN of a /join sent before you closed it: the PART that follows answers it,
     // and no buffer opened.
     if (!conn.session.isIn(channel)) return;
-    const joined = this.getControl(serverId).joins.joined(channel, replayed);
+    const joined = h.control.joins.joined(channel, replayed);
     if (joined === "part") {
-      this.removeBuffer(this.handle(serverId), channel);
+      this.removeBuffer(h, channel);
       this.leave(serverId, channel, "");
       return;
     }
     // Back in a channel you were kicked from, or in one from a link, however you got there.
-    const server = this.servers.get(serverId);
-    if (server) this.endInvite(server, channel);
-    if (server && (buf?.kicked || buf?.joinOnEnter)) {
+    const server = h.state;
+    this.endInvite(server, channel);
+    if (buf?.kicked || buf?.joinOnEnter) {
       putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, joinOnEnter: false });
     }
     // Switch for a /join, or from this server's *status (auto-join at startup).
@@ -2816,7 +2780,7 @@ export class IrcManager {
   /** No PONG in time: the connection is dead even though the socket looks open. See Outbox. */
   private deliveryTimedOut(serverId: string): void {
     const session = this.liveSession(serverId);
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!session || server?.status !== "connected") return;
     this.pushMessage(
       serverId,
@@ -2832,14 +2796,14 @@ export class IrcManager {
 
   /** The latest History of `target` came, or failed: it may fill its Offline time (#249). */
   private noteOfflineFill(serverId: string, target: string, reply: LatestReply | "failed"): void {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const messages = server?.buffers[this.bufferKey(serverId, target)]?.messages ?? [];
     if (server && answerOffline(server, messages, reply)) this.emit();
   }
 
   /** Nobody is in a channel while the server is offline. */
   private emptyUserLists(serverId: string): void {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server) return;
     for (const name of server.bufferOrder) {
       const buf = server.buffers[name];
@@ -2851,7 +2815,7 @@ export class IrcManager {
 
   /** The host, port and TLS setting a server connects with. */
   private endpoint(serverId: string): Endpoint & { tls: boolean } {
-    const cfg = this.servers.get(serverId)?.config;
+    const cfg = this.handles.get(serverId)?.state.config;
     return { host: cfg?.host || serverId, ...resolvePort(cfg ?? {}) };
   }
 
@@ -2895,7 +2859,7 @@ export class IrcManager {
    */
   private showInActiveFrom(serverId: string, kind: MessageKind, text: string): void {
     if (!this.active || this.active.serverId === serverId) return;
-    const name = this.servers.get(serverId)?.name ?? serverId;
+    const name = this.handles.get(serverId)?.state.name ?? serverId;
     this.pushMessage(this.active.serverId, this.active.buffer, makeMessage(kind, `${name}: ${text}`));
   }
 
@@ -3134,12 +3098,12 @@ export class IrcManager {
    * case-insensitive), or `name` itself if there is none yet.
    */
   private bufferKey(serverId: string, name: string): string {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     return server ? bufferKey(server, name) : name;
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     return server !== undefined && hasBuffer(server, name);
   }
 
@@ -3311,18 +3275,18 @@ export class IrcManager {
    * what was saved: the link, or a reconnect after sleep, connects it for this run only.
    */
   private savedStayOff(serverId: string): boolean {
-    const ctrl = this.getControl(serverId);
+    const ctrl = this.handle(serverId).control;
     return ctrl.linkOnly ? !ctrl.linkOnly.savedConnect : ctrl.stayOff;
   }
 
   /** The nick to save for a remembered server: not the one a link named. */
   private savedNick(serverId: string, server: ServerState): string {
-    return this.getControl(serverId).linkOnly?.savedNick ?? server.config.nick;
+    return this.handle(serverId).control.linkOnly?.savedNick ?? server.config.nick;
   }
 
   /** Joins these channels with these keys, by name, until honk is in them (#319). */
   private useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}): void {
-    const joins = this.getControl(serverId).joins;
+    const joins = this.handle(serverId).control.joins;
     const session = this.liveSession(serverId);
     for (const [name, key] of Object.entries(keys)) {
       // Already in it: no JOIN comes to clear the key, and the Session has its own.
@@ -3370,7 +3334,7 @@ export class IrcManager {
   private joinOnEnter(): void {
     if (!this.active) return;
     const { serverId, buffer } = this.active;
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[buffer];
     if (!server || !buf?.joinOnEnter) return;
     if (this.liveSession(serverId)) return void this.commands.run("join");
@@ -3406,9 +3370,10 @@ export class IrcManager {
    * caller's to say. It does not connect.
    */
   trust(serverId: string, fingerprint: string): Pinning {
-    const server = this.servers.get(serverId);
-    if (!server) return { kind: "refused", text: "That server is gone." };
-    const keep = pinKeep(this.getControl(serverId).added, server.config);
+    const h = this.handles.get(serverId);
+    if (!h) return { kind: "refused", text: "That server is gone." };
+    const server = h.state;
+    const keep = pinKeep(h.control.added, server.config);
     const pinning = pinByCommand(server.config, fingerprint, { fromCommand: this.pinnedByCommand.has(serverId), keep });
     if (pinning.kind === "set") {
       server.config = pinning.config;
@@ -3423,7 +3388,7 @@ export class IrcManager {
    * middle click): see canCloseSoftly. Returns false if it did not close it.
    */
   closeSoftly(serverId: string, name: string): boolean {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[this.bufferKey(serverId, name)];
     if (!server || !buf || !canCloseSoftly(server, buf, this.isPinned(serverId, buf.name))) return false;
     if (buf.kind === "status") return this.closeServer(serverId);
@@ -3437,7 +3402,7 @@ export class IrcManager {
    */
   closeActive(): void {
     const active = this.active;
-    const server = active && this.servers.get(active.serverId);
+    const server = active && this.handles.get(active.serverId)?.state;
     if (!active || !server || this.closeSoftly(active.serverId, active.buffer)) return;
     if (this.isPinned(active.serverId, active.buffer)) return;
     if (!isOnline(server)) return void this.commands.run("close"); // the welcome screen says why
@@ -3454,7 +3419,7 @@ export class IrcManager {
   private cycle(serverId: string, channel: string, reason: string): string {
     const session = this.liveSession(serverId);
     if (!session) return reason;
-    const joins = this.getControl(serverId).joins;
+    const joins = this.handle(serverId).control.joins;
     const key = session.keyOf(channel) ?? joins.key(channel);
     const sent = session.isIn(channel) ? session.part(channel, reason) : reason;
     joins.cycle(channel, key);
@@ -3464,11 +3429,12 @@ export class IrcManager {
 
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */
   private leave(serverId: string, channel: string, reason: string): void {
-    this.getControl(serverId).joins.markLeft(channel);
+    const h = this.handle(serverId);
+    h.control.joins.markLeft(channel);
     const session = this.liveSession(serverId);
     // Not in it and no JOIN on the way (kicked, or a /msg #x buffer): nothing to PART.
     if (!session?.wantsIn(channel)) {
-      this.conns.get(serverId)?.session.leave(channel);
+      h.conn?.session.leave(channel);
       return;
     }
     const fitted = session.part(channel, reason);
@@ -3486,7 +3452,7 @@ export class IrcManager {
   private leaveAll(serverId: string): void {
     const session = this.liveSession(serverId);
     if (!session) return;
-    this.getControl(serverId).joins.leaveAll();
+    this.handle(serverId).control.joins.leaveAll();
     session.send("JOIN", ["0"]);
   }
 
@@ -3498,29 +3464,29 @@ export class IrcManager {
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
       chantypes: (serverId) => this.chantypes(serverId),
-      nick: (serverId) => this.servers.get(serverId)?.nick,
+      nick: (serverId) => this.handles.get(serverId)?.state.nick,
       isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
       shownLine: (serverId, bufferName, messageId) =>
-        this.servers
+        this.handles
           .get(serverId)
-          ?.buffers[bufferName]?.messages.findLast((m) => m.id === messageId),
-      newestServerTime: (serverId) => this.controls.get(serverId)?.newestServerTime,
-      hasCap: (serverId, cap) => this.conns.get(serverId)?.session.caps.has(cap) === true,
+          ?.state.buffers[bufferName]?.messages.findLast((m) => m.id === messageId),
+      newestServerTime: (serverId) => this.handles.get(serverId)?.control.newestServerTime,
+      hasCap: (serverId, cap) => this.handles.get(serverId)?.conn?.session.caps.has(cap) === true,
       requestFill: (serverId, target, fill) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        this.getControl(serverId).history.askFill(session, target, fill);
+        this.handle(serverId).control.history.askFill(session, target, fill);
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
       requestBackfillTargets: (serverId, from, to) => {
         const session = this.liveSession(serverId);
-        if (session) this.getControl(serverId).history.askBackfillTargets(session, from, to);
+        if (session) this.handle(serverId).control.history.askBackfillTargets(session, from, to);
       },
       requestBackfill: (serverId, page) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        this.getControl(serverId).history.askBackfill(session, page);
+        this.handle(serverId).control.history.askBackfill(session, page);
       },
     }, { backfillAfterMs });
   }
@@ -3569,10 +3535,10 @@ export class IrcManager {
     // A history line that arrived while the connection was down counts as unread, and
     // as a mention if it is for you. See missed.ts. Not if your read marker is past it:
     // you read it on another client. See readMarker.ts.
-    const ctrl = this.controls.get(serverId);
+    const ctrl = h.control;
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
-      ctrl?.missed.isMissed(bufferName, message) === true && !isMarkedRead(marker, message);
+      ctrl.missed.isMissed(bufferName, message) && !isMarkedRead(marker, message);
     if (missed && this.isForYou(serverId, buf.kind, message)) {
       message = { ...message, isMention: true };
     }
@@ -3636,7 +3602,7 @@ export class IrcManager {
     if (!message.isHistory && !message.isSelf) {
       for (const listener of this.mentionListeners) listener(event);
     } else if (missed) {
-      this.getControl(serverId).missed.mention(event);
+      ctrl.missed.mention(event);
     }
     return true;
   }
@@ -3649,7 +3615,7 @@ export class IrcManager {
   private onReadMarker(serverId: string, target: string, time: number): void {
     if (!this.readMarkerTracker.onServerMarker(serverId, target, time)) return;
 
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const bufferName = this.bufferKey(serverId, target);
     const buf = server?.buffers[bufferName];
     if (!server || !buf) return;
@@ -3680,7 +3646,8 @@ export class IrcManager {
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || isPersonal(kind)) return true;
-    const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed.nick()];
+    const h = this.handles.get(serverId);
+    const nicks = [h?.state.nick, h?.control.missed.nick()];
     const mapping = this.casemapping(serverId);
     return (
       nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping)) ||
@@ -3704,8 +3671,8 @@ export class IrcManager {
    */
   private markReadTime(serverId: string, bufferName: string): number | undefined {
     const session = this.liveSession(serverId);
-    const ctrl = this.getControl(serverId);
-    const buf = this.servers.get(serverId)?.buffers[bufferName];
+    const { state: server, control: ctrl } = this.handle(serverId);
+    const buf = server.buffers[bufferName];
     if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
     if (!session.caps.has(READ_MARKER_CAP)) return undefined;
     return newestServerTime(buf.messages);
@@ -3740,7 +3707,7 @@ export class IrcManager {
    *   (pushMessage), and a marker from another client can still lower it (onReadMarker).
    */
   private markedRead(serverId: string, bufferName: string): void {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[bufferName];
     if (!server || !buf || !hasBadge(buf)) return;
     putBuffer(server, bufferName, { ...buf, unread: 0, hasMention: false });
@@ -3752,7 +3719,7 @@ export class IrcManager {
    * has a badge. See markedRead.
    */
   private clearReadDivider(serverId: string, bufferName: string): void {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[bufferName];
     if (server && buf?.firstUnreadId && !hasBadge(buf)) {
       putBuffer(server, bufferName, { ...buf, firstUnreadId: undefined });
@@ -3760,7 +3727,7 @@ export class IrcManager {
   }
 
   setActive(serverId: string, name: string): void {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server) return;
     const bufferName = this.bufferKey(serverId, name);
     if (!server.buffers[bufferName]) return;
@@ -3785,7 +3752,7 @@ export class IrcManager {
   openDms(): Record<string, string[]> {
     const result: Record<string, string[]> = {};
     for (const id of this.serverOrder) {
-      const server = this.servers.get(id);
+      const server = this.handles.get(id)?.state;
       const nicks = server ? dmNames(server) : [];
       if (nicks.length > 0) result[id] = nicks;
     }
@@ -3809,9 +3776,10 @@ export class IrcManager {
   private showFirstChannel(serverId: string): void {
     // The *status on screen is saved, unless a channel replaces it.
     this.activeChosen = true;
-    const server = this.servers.get(serverId);
-    if (!server || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
-    const session = this.conns.get(serverId)?.session;
+    const h = this.handles.get(serverId);
+    if (!h || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
+    const server = h.state;
+    const session = h.conn?.session;
     const first = channelNames(server).find((name) => session?.isIn(name));
     if (first) this.setActive(serverId, first);
   }
@@ -3858,9 +3826,9 @@ export class IrcManager {
       };
     };
     const open = this.serverOrder.flatMap((id) => {
-      const server = this.servers.get(id);
-      const ctrl = this.controls.get(id);
-      if (!server || ctrl?.added !== "remembered") return [];
+      const h = this.handles.get(id);
+      if (h?.control.added !== "remembered") return [];
+      const server = h.state;
       const config = { ...server.config, nick: this.savedNick(id, server) };
       return [entry(id, config, server.name, this.wantedChannels(id, server, true), this.savedStayOff(id))];
     });
@@ -3882,11 +3850,12 @@ export class IrcManager {
    * For a server in the config already, /save updates its entry (see saveServer).
    */
   private useLogin(serverId: string, account: string, password: string): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
+    const h = this.handles.get(serverId);
+    if (!h) return;
+    const server = h.state;
     server.config = { ...server.config, username: account, password, authMethod: "sasl" };
     this.loginByCommand.add(serverId);
-    const conn = this.conns.get(serverId);
+    const conn = h.conn;
     if (conn) {
       conn.config = server.config;
       conn.session.useLogin(account, password);
@@ -3910,7 +3879,7 @@ export class IrcManager {
    *   HonkLab in /home/goose/.config/honk/config.json is already up to date.
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server) return [{ text: "There is no server to save here.", kind: "error" }];
     if (this.demo.has(serverId)) return [{ text: "The demo's servers can't be saved.", kind: "error" }];
     const { config } = server;
@@ -3997,10 +3966,11 @@ export class IrcManager {
     const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
 
     for (const id of [...this.serverOrder]) {
-      const server = this.servers.get(id);
-      if (!server || this.demo.has(id) || wanted.has(id)) continue;
+      const h = this.handles.get(id);
+      if (!h || this.demo.has(id) || wanted.has(id)) continue;
       // Only the config's own servers: one you added is not in the file.
-      if (this.getControl(id).added !== undefined) continue;
+      if (h.control.added !== undefined) continue;
+      const server = h.state;
       if (this.closeServer(id)) done.closed.push(server.name);
     }
 
@@ -4009,7 +3979,7 @@ export class IrcManager {
       if (!h) {
         if (this.closedServers.has(entry.id)) continue;
         this.addServer(entry);
-        done.opened.push(this.servers.get(entry.id)?.name ?? entry.id);
+        done.opened.push(this.handles.get(entry.id)?.state.name ?? entry.id);
         continue;
       }
       const server = h.state;
@@ -4115,7 +4085,7 @@ export class IrcManager {
   private followProxy(): string[] {
     const moved: string[] = [];
     for (const id of this.serverOrder) {
-      const server = this.servers.get(id);
+      const server = this.handles.get(id)?.state;
       if (!server || !this.isTrying(id) || !this.proxyMoved(id, server.config)) continue;
       void this.connectServer(id);
       moved.push(server.name);
@@ -4129,19 +4099,19 @@ export class IrcManager {
    * Server, the top-level proxy.
    */
   previewRoute(serverId: string | undefined): PreviewRoute {
-    const config = serverId === undefined ? undefined : this.servers.get(serverId)?.config;
+    const config = serverId === undefined ? undefined : this.handles.get(serverId)?.state.config;
     return previewRoute(config?.host, config?.proxy ?? this.inEffect.proxy, config && serverId, config?.images?.preview);
   }
 
   /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
   private proxyMoved(serverId: string, config: ServerConfig): boolean {
-    const conn = this.conns.get(serverId);
+    const conn = this.handles.get(serverId)?.conn;
     return conn !== undefined && conn.proxy !== (config.proxy ?? this.inEffect.proxy);
   }
 
   /** The config file owns this server now, after /save or /reload: honk no longer remembers it in state.json. */
   private ownedByFile(serverId: string): void {
-    const ctrl = this.getControl(serverId);
+    const ctrl = this.handle(serverId).control;
     ctrl.added = undefined;
     ctrl.linkOnly = undefined;
   }
@@ -4169,7 +4139,7 @@ export class IrcManager {
    *   lab added by /connect -> "Until honk quits: lab is not in ....\nTo add it there, with this list, type:\n  /save"
    */
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[] {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server) return [];
     // In place: a new config object would make the next connect build a new Session
     // (see connectServer), and the Session does not read this list.
@@ -4226,7 +4196,7 @@ export class IrcManager {
    */
   pin(serverId: string, name: string): boolean {
     const key = this.bufferKey(serverId, name);
-    const buf = this.servers.get(serverId)?.buffers[key];
+    const buf = this.handles.get(serverId)?.state.buffers[key];
     if (!buf || !canPin(buf) || isPinned(this.pins, serverId, key)) return false;
     this.pins = withPin(this.pins, { serverId, buffer: key });
     this.emit();
@@ -4267,7 +4237,7 @@ export class IrcManager {
    */
   openChannel(serverId: string, channel: string): void {
     const key = this.bufferKey(serverId, channel);
-    const buf = this.servers.get(serverId)?.buffers[key];
+    const buf = this.handles.get(serverId)?.state.buffers[key];
     if (buf?.kind === "channel" && !buf.kicked) {
       this.setActive(serverId, key);
       return;
@@ -4278,7 +4248,7 @@ export class IrcManager {
 
   /** True if the sidebar shows this pin: its server is open now. */
   private isShown(pin: Pin): boolean {
-    return this.servers.get(pin.serverId)?.buffers[pin.buffer] !== undefined;
+    return this.handles.get(pin.serverId)?.state.buffers[pin.buffer] !== undefined;
   }
 
   /** The pins the sidebar shows. */
@@ -4306,7 +4276,7 @@ export class IrcManager {
 
   /** Every Buffer the sidebar shows, in its order. See sidebarRows. */
   private screenOrder(): ActiveBuffer[] {
-    const servers = this.serverOrder.flatMap((id) => this.servers.get(id) ?? []);
+    const servers = this.serverOrder.flatMap((id) => this.handles.get(id)?.state ?? []);
     return sidebarOrder(sidebarRows(servers, this.pins, this.active, this.sidebarHideRead));
   }
 
@@ -4336,7 +4306,7 @@ export class IrcManager {
 
   /** The demo: it answers for its servers, which have no connection. */
   private demo = new Demo({
-    server: (serverId) => this.servers.get(serverId),
+    server: (serverId) => this.handles.get(serverId)?.state,
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(this.handle(serverId), name, kind),
     closeBuffer: (serverId, name) => this.close(serverId, name),
@@ -4349,13 +4319,13 @@ export class IrcManager {
     active: () => this.active ?? undefined,
     cleared: (serverId, name) => {
       // Not reloaded when the connection is ready. See reloadEarlyBuffers.
-      const ctrl = this.getControl(serverId);
+      const ctrl = this.handle(serverId).control;
       ctrl.earlyBuffers = ctrl.earlyBuffers.filter((early) => !this.same(serverId, early, name));
       // A /history after /clear starts over from the latest Lines.
       ctrl.history.forgetEdge(name);
     },
-    server: (serverId) => this.servers.get(serverId),
-    servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
+    server: (serverId) => this.handles.get(serverId)?.state,
+    servers: () => this.serverOrder.flatMap((id) => this.handles.get(id)?.state ?? []),
     session: (serverId) => this.liveSession(serverId),
     isTrying: (serverId) => this.isTrying(serverId),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
@@ -4373,14 +4343,14 @@ export class IrcManager {
     setIgnoreList: (serverId, list) => this.setIgnoreList(serverId, list),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
-    joinKey: (serverId, channel) => this.getControl(serverId).joins.key(channel),
+    joinKey: (serverId, channel) => this.handle(serverId).control.joins.key(channel),
     useKeys: (serverId, keys) => this.useKeys(serverId, keys),
     reopenServer: (target) => this.reopenServer(target),
     trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
-    asking: (serverId, kind, name) => void this.getControl(serverId).asked.ask(kind, name),
-    hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+    asking: (serverId, kind, name) => void this.handle(serverId).control.asked.ask(kind, name),
+    hostOf: (serverId, nick) => this.handles.get(serverId)?.conn?.users.hostOf(nick),
     registering: (serverId, password) => this.accountRegistrations.asked(serverId, password),
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
@@ -4388,24 +4358,24 @@ export class IrcManager {
     dcc: (serverId, words, text) => this.dcc.command(serverId, words, text),
     dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     leaveAll: (serverId) => this.leaveAll(serverId),
-    askingMotd: (serverId) => this.getControl(serverId).motd.ask(),
-    askingAway: (serverId, text) => this.getControl(serverId).away.ask(text),
+    askingMotd: (serverId) => this.handle(serverId).control.motd.ask(),
+    askingAway: (serverId, text) => this.handle(serverId).control.away.ask(text),
     typedNick: (serverId) => {
-      this.conns.get(serverId)?.nickWatch.stopRegain();
+      this.handles.get(serverId)?.conn?.nickWatch.stopRegain();
     },
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
     askOlder: (serverId, session, target, messages, limit) =>
-      this.getControl(serverId).history.askOlder(session, target, messages, limit),
+      this.handle(serverId).control.history.askOlder(session, target, messages, limit),
     // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
     connect: (serverId) => {
-      this.getControl(serverId).linkOnly = undefined;
+      this.handle(serverId).control.linkOnly = undefined;
       void this.connectServer(serverId);
     },
     addServer: (config) => this.addServer(config, [], {}, "new"),
     // Only /disconnect: quitting honk leaves each server as it was, for the next start.
     disconnect: (serverId, reason) => {
-      const ctrl = this.getControl(serverId);
+      const ctrl = this.handle(serverId).control;
       ctrl.stayOff = true;
       ctrl.linkOnly = undefined;
       this.disconnectServer(serverId, reason);
@@ -4422,7 +4392,7 @@ export class IrcManager {
     // A second /demo brings back the demo servers you closed, fresh. The timeline goes on.
     const servers = demoServers(Date.now());
     for (const server of servers) {
-      if (this.servers.has(server.id)) continue;
+      if (this.handles.has(server.id)) continue;
       this.addHandle(server);
       this.serverOrder.push(server.id);
     }
@@ -4434,7 +4404,7 @@ export class IrcManager {
   /** Forgets a server and what honk keeps for it. Its connection must be closed first. */
   private removeServer(serverId: string): void {
     this.reopen.serverRemoved(serverId);
-    const ctrl = this.controls.get(serverId);
+    const ctrl = this.handles.get(serverId)?.control;
     ctrl?.missed.stop();
     if (ctrl) stopOnConnect(ctrl);
     this.handles.delete(serverId);
@@ -4460,13 +4430,14 @@ export class IrcManager {
    */
   private dccSay(serverId: string, buffer: string, text: string, action: boolean): boolean | undefined {
     const key = this.bufferKey(serverId, buffer);
-    if (this.servers.get(serverId)?.buffers[key]?.kind !== "dcc") return undefined;
+    const server = this.handles.get(serverId)?.state;
+    if (server?.buffers[key]?.kind !== "dcc") return undefined;
     const chat = this.dcc.chatIn(serverId, key);
     if (!chat?.say(text, action)) {
       this.pushMessage(serverId, key, makeMessage("error", "This DCC chat has ended. Accept a new offer to chat again."));
       return false;
     }
-    const nick = this.servers.get(serverId)?.nick;
+    const nick = server.nick;
     this.pushMessage(serverId, key, makeMessage(action ? "action" : "message", text, { from: nick, isSelf: true, dcc: true }));
     return true;
   }
@@ -4530,7 +4501,7 @@ export class IrcManager {
     const { serverId, buffer } = this.active;
     const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
     // A DCC chat and the demo take one message per line, with no server.
-    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+    if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
       return plain;
     }
     const session = this.liveSession(serverId);
@@ -4557,7 +4528,7 @@ export class IrcManager {
    * go as a batch: no cap or no connection, a DCC chat, or the demo.
    */
   private multilineTo(serverId: string, buffer: string): MultilineLimits | undefined {
-    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+    if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
       return undefined;
     }
     return this.liveSession(serverId)?.multiline;
@@ -4572,7 +4543,7 @@ export class IrcManager {
     if (!raw.trim() || !this.active) return false;
     this.commands.textSent();
     const { serverId, buffer } = this.active;
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     // A DCC chat goes straight to the peer, with or without the server.
     const said = this.dccSay(serverId, buffer, raw, false);
     if (said !== undefined) return said;
@@ -4657,7 +4628,7 @@ export class IrcManager {
    * show, or undefined. A DCC chat and the demo don't ask: they need no server.
    */
   private whyNotSend(serverId: string, buffer: string): { kind: "error" | "system"; text: string } | undefined {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     if (!server || !this.liveSession(serverId) || server.status !== "connected") {
       return { kind: "error", text: notConnectedText(server) };
     }
@@ -4672,7 +4643,7 @@ export class IrcManager {
 
   /** Why you can't talk in `target` (kicked, or you must join it first), or undefined. */
   private whyNotTalk(serverId: string, target: string): string | undefined {
-    const server = this.servers.get(serverId);
+    const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[this.bufferKey(serverId, target)];
     if (!server || !buf) return undefined;
     if (buf.kicked) return kickedText(buf.name);
@@ -4687,7 +4658,7 @@ export class IrcManager {
    * Replies go to the buffer you are in, named after the server, so you see them.
    */
   runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
-    if (!this.servers.has(serverId) || !line.startsWith("/")) return;
+    if (!this.handles.has(serverId) || !line.startsWith("/")) return;
     return this.commands.run(line.slice(1), { serverId, buffer });
   }
 
