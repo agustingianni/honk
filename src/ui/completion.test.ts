@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
-import { getCompletions, MAX_KNOWN_CHANNELS, MAX_NICKS } from "./completion.ts";
+import { getCompletions, MAX_EMOJI, MAX_KNOWN_CHANNELS, MAX_NICKS } from "./completion.ts";
 
 const from = (nick: string) => ({ from: nick }) as ChatMessage;
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "", nick }));
@@ -138,5 +138,56 @@ describe("channel completion", () => {
     const offered = complete("#c", { knownChannels: known(...many) });
     expect(offered).toHaveLength(MAX_KNOWN_CHANNELS);
     expect(offered[0]!.label).toBe(`#c${MAX_KNOWN_CHANNELS + 49}`);
+  });
+});
+
+describe("emoji shortcodes", () => {
+  test("puts the emoji in the input, the table order first", () => {
+    const matches = complete("nice :thumbs", {});
+    expect(matches.slice(0, 2).map((m) => m.line)).toEqual(["nice 👍 ", "nice 👎 "]);
+    expect(matches[0]!.label).toBe("👍 :thumbsup:");
+    expect(matches[0]!.cursor).toBe("nice 👍 ".length);
+  });
+
+  test("highlights the typed letters in the shortcode, after the emoji", () => {
+    const match = complete(":heye", {}).find((m) => m.label === "😍 :heart_eyes:");
+    const shown = match!.highlights.map((i) => match!.label[i]).join("");
+    expect(shown).toBe("heye");
+  });
+
+  test("offers only the named emoji after a closing colon", () => {
+    expect(lines(":tada:", {})).toEqual(["🎉 "]);
+    // Not a whole name: matched as usual.
+    expect(lines(":tad:", {})).toContain("🎉 ");
+  });
+
+  test("leaves out names that hold the letters only inside a word", () => {
+    const labels = complete(":thu", {}).map((m) => m.label);
+    expect(labels.slice(0, 2)).toEqual(["👍 :thumbsup:", "👎 :thumbsdown:"]);
+    expect(labels).not.toContain("🪥 :toothbrush:");
+    expect(labels).not.toContain("🇱🇹 :lithuania:");
+  });
+
+  test("ignores the case of the word", () => {
+    expect(lines(":Fire", {})[0]).toBe("🔥 ");
+    expect(lines(":TADA:", {})).toEqual(["🎉 "]);
+  });
+
+  test("offers no emoji when they are turned off, as with --ascii", () => {
+    expect(lines(":fire", { emoji: false })).toEqual([]);
+  });
+
+  test("offers nothing for a lone colon or a smiley", () => {
+    expect(lines(":", {})).toEqual([]);
+    expect(lines(":)", {})).toEqual([]);
+  });
+
+  test("keeps the text after the word", () => {
+    expect(complete(":fire now", {}, 5)[0]!.line).toBe("🔥 now");
+  });
+
+  test(`offers at most ${MAX_EMOJI}`, () => {
+    // ":s" matches 319.
+    expect(complete(":s", {}).length).toBe(MAX_EMOJI);
   });
 });

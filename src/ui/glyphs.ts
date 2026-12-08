@@ -69,6 +69,11 @@ export interface Glyphs {
    * (U+2584, U+2588) and has no option for other ones, so ASCII hides it.
    */
   scrollbar: boolean;
+  /**
+   * Whether Tab completes a ":" word to an emoji (see completion.ts). A terminal that
+   * draws only ASCII would show the emoji as boxes, so ASCII turns it off.
+   */
+  emoji: boolean;
 }
 
 export const UNICODE_GLYPHS: Readonly<Glyphs> = {
@@ -94,6 +99,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   frame: { topLeft: "┌", topRight: "┐", bottomLeft: "└", bottomRight: "┘", horizontal: "─", vertical: "│" },
   border: undefined,
   scrollbar: true,
+  emoji: true,
 };
 
 const ASCII_BORDER: BorderCharacters = {
@@ -134,6 +140,7 @@ export const ASCII_GLYPHS: Readonly<Glyphs> = {
   frame: ASCII_BORDER,
   border: ASCII_BORDER,
   scrollbar: false,
+  emoji: false,
 };
 
 // The symbols in use. Components read this object directly. applyGlyphs copies

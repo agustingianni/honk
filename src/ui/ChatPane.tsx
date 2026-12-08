@@ -19,6 +19,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, wordAt } from "./completion.ts";
+import { wholeShortcode } from "./emoji.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import type { ChatInputRenderable } from "./ChatInput.ts";
@@ -165,6 +166,13 @@ function isChannelWord({ typed, cursor }: TypedText): boolean {
  *   al<Tab>    input "alan: "    list: > alan, alice, kalle
  *   <Tab>      input "alice: "   list: alan, > alice, kalle
  *   <Esc>      input "al"
+ *
+ * An emoji list only shows the matches (see `preview`): the input keeps your text, typing
+ * filters the list again, and Enter puts the selected emoji in.
+ *
+ *   :thu<Tab>  input ":thu"      list: > thumbsup, thumbsdown
+ *   m<Down>    input ":thum"     list: thumbsup, > thumbsdown
+ *   <Enter>    input "👎 "
  */
 interface TabCompletion extends TypedText {
   /** The matches for `typed`, best first. */
@@ -177,6 +185,19 @@ interface TabCompletion extends TypedText {
   // `typed`: the input before a match went in, and `cursor` in it. Esc puts both back.
   /** The Buffer the matches came from. Another Buffer shown closes the list. */
   bufferKey: string;
+  /**
+   * The selected match is only shown, not in the input, which holds what you typed. Enter
+   * puts it in. For emoji, whose shortcode you may still be typing.
+   */
+  preview?: boolean;
+}
+
+/**
+ * True when Tab shows `matches` without putting one in (see TabCompletion.preview): they
+ * are emoji, and the word is not a whole shortcode, as ":tada:" is with its closing colon.
+ */
+function previews(matches: readonly Completion[], at: TypedText): boolean {
+  return matches[0]?.kind === "emoji" && !wholeShortcode(wordAt(at.typed, at.cursor).word);
 }
 
 /** True when more matches are on their way: the word is a channel name and `list` is loading. */
@@ -718,9 +739,13 @@ export function ChatPane({
     return true;
   };
   useImperativeHandle(ref, () => ({ putAway }));
-  /** Selects match `index` of the open list and puts it in the input. */
+  /**
+   * Selects match `index` of the open list and puts it in the input. A list that only
+   * shows its matches never changes the input (see TabCompletion.preview).
+   */
   const selectMatch = (active: TabCompletion, index: number) => {
     setCompletion({ ...active, index });
+    if (active.preview) return;
     const match = active.matches[index]!;
     putInInput(match.line, match.cursor);
   };
@@ -765,6 +790,7 @@ export function ChatPane({
         knownChannels: list?.channels,
         myNick: server?.nick ?? "",
         casemapping,
+        emoji: glyphs.emoji,
         maxLength: INPUT_MAX_LENGTH,
       },
       cursor,
@@ -795,14 +821,17 @@ export function ChatPane({
     // input as usual (see handleInput).
     if (completionShown(active, bufferKey, channelList)) {
       if (key.name === "escape") {
-        // With no matches yet, the input still holds what you typed.
-        if (active.matches.length > 0) putInInput(active.typed, active.cursor);
+        // With no matches yet, or only shown ones, the input still holds what you typed.
+        if (active.matches.length > 0 && !active.preview) putInInput(active.typed, active.cursor);
         setCompletion(null);
         return true;
       }
       if (key.name === "return" || key.name === "enter") {
-        // Keeps the match and does not send: "/q" Tab Enter must not run /quit.
-        setCompletion(null);
+        // Keeps the match and does not send: "/q" Tab Enter must not run /quit. A list that
+        // only shows its matches puts the selected one in now.
+        const shown = active.preview ? active.matches[active.index] : undefined;
+        if (shown) setInputText(shown.line, shown.cursor);
+        else setCompletion(null);
         return true;
       }
       let step = 0;
@@ -829,7 +858,9 @@ export function ChatPane({
       const list = isChannelWord(at) ? (onCompleteChannel?.() ?? channelList) : channelList;
       const matches = completionsOf(at, list);
       const coming = listComing(at, list);
-      if (matches.length === 1 && !coming) {
+      if (previews(matches, at)) {
+        setCompletion({ ...at, matches, index: 0, bufferKey, preview: true });
+      } else if (matches.length === 1 && !coming) {
         // The only match: put it in at once, with no list.
         setInputText(matches[0]!.line, matches[0]!.cursor);
       } else if (matches.length > 0) {
@@ -1040,8 +1071,15 @@ export function ChatPane({
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      // Typing goes on from the match in the input, and the list closes.
-      if (completionRef.current) setCompletion(null);
+      // Typing goes on from the match in the input, and the list closes. A list that only
+      // shows emoji finds them again for the new text. It closes when none match, and
+      // Tab opens it again.
+      const active = completionRef.current;
+      if (active?.preview) {
+        const at = { typed: val, cursor: inputCursor(val) };
+        const matches = completionsOf(at, channelList);
+        setCompletion(matches[0]?.kind === "emoji" ? { ...active, ...at, matches, index: 0 } : null);
+      } else if (active) setCompletion(null);
       historyIdxRef.current = -1;
       onTyped?.(val);
     }
