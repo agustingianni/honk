@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { reloadWith, testConfigPath } from "./reloadTesting.ts";
 
 /**
  * What honk remembers between a /join, a /part, a /cycle, a kick and a reconnect: the
@@ -11,6 +12,9 @@ import { IrcManager } from "./manager.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
+let configPath: string;
+/** Each newConnection gives the config a new realname. */
+let logins = 0;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const open = () => server().bufferOrder;
@@ -49,21 +53,24 @@ async function reconnect(): Promise<void> {
 }
 
 /**
- * Connects again with a new Session, as a changed config does. A reconnect of the same
- * Session rejoins what it is in anyway; a new Session joins what honk wants.
+ * Connects again with a new Session, as a changed config does: a /reload with a new
+ * realname, which changes the login. A reconnect of the same Session rejoins what it is
+ * in anyway; a new Session joins what honk wants.
  */
 async function newConnection(channels?: string[]): Promise<void> {
   const config = server().config;
   const from = irc.received.length;
-  m.addServer({ ...config, ...(channels ? { channels } : {}), autoConnect: false });
-  await m.connectServer("alpha");
+  logins += 1;
+  const changed = { ...config, ...(channels ? { channels } : {}), realname: `goose ${logins}` };
+  expect(reloadWith(m, configPath, [changed])).toBe(`Reloaded ${configPath}: reconnected alpha.`);
   await until(() => connected() && joinedSince(from).includes("#honk"));
   await marker();
 }
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  m = new IrcManager({ protocol: FAST_RECONNECT });
+  configPath = testConfigPath();
+  m = new IrcManager({ protocol: FAST_RECONNECT, configPath });
   m.addServer({
     id: "alpha",
     name: "alpha",

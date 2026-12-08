@@ -1,0 +1,26 @@
+/**
+ * For a test that changes a server's config while honk runs: it writes the config file
+ * and runs /reload, as you would by hand. Give the IrcManager a `configPath` first:
+ *
+ *   const configPath = testConfigPath();
+ *   m = new IrcManager({ configPath });
+ *   ...
+ *   reloadWith(m, configPath, [{ ...server().config, realname: "new" }]);
+ *   // -> "Reloaded .../config.json: reconnected alpha."
+ */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "../testTempDir.ts";
+import type { ServerConfig } from "../types.ts";
+import { type IrcManager, NO_CLIENT_CHANGES } from "./manager.ts";
+
+/** A config file path in a new temp folder, deleted after the current test. */
+export function testConfigPath(): string {
+  return join(tempDir("reload"), "config.json");
+}
+
+/** Writes `servers` as the config file and runs /reload. Returns the first line /reload says. */
+export function reloadWith(m: IrcManager, configPath: string, servers: ServerConfig[]): string | undefined {
+  writeFileSync(configPath, JSON.stringify({ servers }, null, 2));
+  return m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text;
+}
