@@ -25,7 +25,7 @@ export type Scope = "app" | "main" | "channelList";
 
 export interface Binding {
   /**
-   * Keys such as "alt+w", "ctrl+k" or "<leader>w" (the leader key, then W). The first
+   * Keys such as "alt+w", "ctrl+o" or "<leader>w" (the leader key, then W). The first
    * one is the one hints name, but on macOS a key after the leader goes first (hintSpec).
    */
   keys: readonly string[];

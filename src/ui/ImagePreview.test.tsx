@@ -392,7 +392,7 @@ test("the caption drops the hint, then the size, then the host, and never cuts a
 });
 
 test("/preview alone opens the newest of seven image links, each in its own message from the same nick", async () => {
-  // The setup of a report from testing in Ghostty: Ctrl+O, the key /preview alone had then, opened animated.gif there.
+  // The setup of a report from testing in Ghostty, where the newest-link pick opened animated.gif.
   const irc = await FakeIrcd.start({ network: "alpha" });
   const manager = new IrcManager();
   const opened: string[] = [];

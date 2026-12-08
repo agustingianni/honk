@@ -123,6 +123,17 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | `reloadChannels` | Ctrl+R | In the channel list: ask the server for the list again |
 | `smallChannels` | Ctrl+S | In the channel list: show or hide the small channels |
 
+## Zellij
+
+Zellij's default keys take Ctrl+O (session mode), Ctrl+B, Ctrl+P and Ctrl+N
+before honk sees them, so in Zellij Ctrl+O does not open the omnibox. Pick
+Zellij's "Unlock-First" preset, which leaves these keys to the program in the
+pane, or give the omnibox a key after the leader in honk (Ctrl+X O):
+
+```json
+"keys": { "omnibox": ["ctrl+o", "<leader>o"] }
+```
+
 ## Option on macOS
 
 Mac keyboards have Option where other keyboards have Alt, so on macOS honk

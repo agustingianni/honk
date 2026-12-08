@@ -8,6 +8,7 @@ import {
   checkKey,
   applyBindings,
   applyPlatform,
+  type Binding,
   type Bindings,
   DEFAULT_BINDINGS,
   FIXED_KEYS,
@@ -205,8 +206,11 @@ test("the config refuses every key opentui's input uses, but the two honk's acti
 test("the Keys page names every default key", () => {
   const readme = docsPage("using/keys");
   const pins = new Set<string>(PIN_ACTIONS);
-  // An action with no default key, such as preview, has its slash command instead.
-  const missing = ACTIONS.filter((action) => !pins.has(action) && keyName(action) !== undefined && !readme.includes(keyName(action)!));
+  // An action with no default key, such as preview, is named by its slash command.
+  const missing = ACTIONS.filter((action) => {
+    const name = keyName(action) ?? (DEFAULT_BINDINGS[action] as Binding).command;
+    return !pins.has(action) && (name === undefined || !readme.includes(name));
+  });
   expect(missing).toEqual([]);
   expect(readme).toContain(`${keyName("pin1")} to ${keyName("pin9")}`);
 });
