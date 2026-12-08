@@ -261,11 +261,13 @@ test("a remembered server with a config server's id is left out, also when --ser
   const saved = [remembered("irc.oftc.net", "irc.oftc.net", 6697)];
   // honk ircs://irc.oftc.net:6697: loadConfig gave the link an id of its own.
   const url = { id: "irc.oftc.net:6697", host: "irc.oftc.net", port: 6697, tls: true, nick: "goose", channels: [], autoConnect: true };
-  for (const link of [false, true]) {
-    expect(startServers([config, url], { id: url.id, nickGiven: false, link }, saved)).toEqual([
-      { config },
-      { config: url, added: link ? "link" : "new" },
-    ]);
+  // --server, an ircs:// link, and an irc:// link, which takes a remembered server on any port (serversFor).
+  for (const added of [
+    { id: url.id, nickGiven: false, link: false },
+    { id: url.id, nickGiven: false, link: true },
+    { id: url.id, nickGiven: false, link: true, plainLink: {} },
+  ]) {
+    expect(startServers([config, url], added, saved)).toEqual([{ config }, { config: url, added: added.link ? "link" : "new" }]);
   }
 });
 
