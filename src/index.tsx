@@ -6,7 +6,7 @@ import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { configNotice, defaultConfigPath, loadConfig, settingsOf } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
-import { appDisplay, settingsInEffect } from "./settings.ts";
+import { settingsInEffect } from "./settings.ts";
 import { type ClientSettings, type SettingsAccess, settingsAccess, startClientSettings } from "./clientSettings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
@@ -68,51 +68,37 @@ switch (action.kind) {
 /** What the client reads: for "honk open-link <url>", the link alone. */
 const { args } = action;
 
-interface HotState {
+interface AppState {
   renderer: CliRenderer;
   root: Root;
   manager: IrcManager;
-  version: number;
   themes: ThemeEntry[];
-  /** The theme in use. Kept here so a hot reload, which resets src/theme.ts, keeps it. */
+  /** The theme in use. */
   themeId: string;
   /**
-   * The client's settings, such as "density", "ascii", the time format and the "keys":
-   * kept here, since a hot reload resets src/ui/glyphs.ts, src/ui/timeFormat.ts and
-   * src/keys.ts. /reload and the settings screen change them. Optional: a hot reload may
-   * keep a HotState from before it was here (see clientOf).
+   * The client's settings, such as "density", "ascii", the time format and the "keys".
+   * /reload and the settings screen change them.
    */
-  client?: ClientSettings;
+  client: ClientSettings;
   /** The config file honk read, or the one it creates: the settings screen and /reload use it. */
-  configPath?: string;
+  configPath: string;
   /** Goes up when /reload changed "ascii", "timestamps" or "theme": App draws its rows again. */
   styleVersion: number;
   saveTheme: (id: string) => void;
   /** One clipboard for the life of the program. See src/clipboard.ts. */
   copyText: CopyText;
-  /** The omnibox actions used last (see state.ts), kept here across hot reloads too. */
+  /** The omnibox actions used last (see state.ts), as saved at start: App keeps them after that. */
   recentActions: Record<string, number>;
   saveRecentActions: (recent: Record<string, number>) => void;
-  /** The sidebar shows only the Pinned and unread Buffers (see state.ts), kept here across hot reloads too. */
-  sidebarHideRead?: boolean;
-  saveSidebarHideRead?: (on: boolean) => void;
+  /** The sidebar shows only the Pinned and unread Buffers (see state.ts), as saved at start: App keeps it after that. */
+  sidebarHideRead: boolean;
+  saveSidebarHideRead: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
-  dcc?: boolean;
-  /** Draws App: renderApp of the newest module, so /reload never draws an App from before a hot reload. */
-  render?: (hot: HotState) => void;
-}
-
-/**
- * The client's settings in `hot`. A hot reload may keep a HotState from before they
- * were in one field: then they are read from the config file again.
- */
-function clientOf(hot: HotState): ClientSettings {
-  hot.client ??= orExit(() => startClientSettings(loadConfig(args), process.env));
-  return hot.client;
+  dcc: boolean;
 }
 
 /**
@@ -120,31 +106,29 @@ function clientOf(hot: HotState): ClientSettings {
  * "timestamps" or "theme" changes the text and colors of rows App keeps, so App draws
  * them again, as the theme picker makes it do. `warnings` go to *status.
  */
-function useClientSettings(hot: HotState, next: ClientSettings, warnings: string[]): void {
-  const now = clientOf(hot).live;
-  const theme = selectTheme(next.live.theme, hot.themes);
+function useClientSettings(app: AppState, next: ClientSettings, warnings: string[]): void {
+  const now = app.client.live;
+  const theme = selectTheme(next.live.theme, app.themes);
   if (next.live.theme !== now.theme && theme.warning) warnings = [...warnings, theme.warning];
-  for (const warning of warnings) hot.manager.addAppNotice(warning);
-  if (next.live.ascii !== now.ascii || next.live.timeFormat !== now.timeFormat || theme.entry.id !== hot.themeId) hot.styleVersion += 1;
-  hot.client = next;
-  hot.themeId = theme.entry.id;
-  hot.renderer.useMouse = next.live.mouse;
-  (hot.render ?? renderApp)(hot);
+  for (const warning of warnings) app.manager.addAppNotice(warning);
+  if (next.live.ascii !== now.ascii || next.live.timeFormat !== now.timeFormat || theme.entry.id !== app.themeId) app.styleVersion += 1;
+  app.client = next;
+  app.themeId = theme.entry.id;
+  app.renderer.useMouse = next.live.mouse;
+  renderApp(app);
 }
 
-/** The settings App and the settings screen use, kept in `hot`. */
-function clientSettingsAccess(hot: HotState): SettingsAccess {
+/** The settings App and the settings screen use, kept in `app`. */
+function clientSettingsAccess(app: AppState): SettingsAccess {
   return settingsAccess({
-    configPath: hot.configPath ?? defaultConfigPath(),
+    configPath: app.configPath,
     startArgs: args,
     env: process.env,
-    core: hot.manager,
-    now: () => clientOf(hot),
-    use: (next, warnings) => useClientSettings(hot, next, warnings),
+    core: app.manager,
+    now: () => app.client,
+    use: (next, warnings) => useClientSettings(app, next, warnings),
   });
 }
-
-const g = globalThis as unknown as { __ircHot?: HotState };
 
 /**
  * What `read` returns, or an error and exit 1: one line for a config file honk can't
@@ -161,7 +145,8 @@ function orExit<T>(read: () => T): T {
   }
 }
 
-if (!g.__ircHot) {
+/** Reads the config, opens the Log, connects and starts the renderer. */
+async function start(): Promise<AppState> {
   const config = orExit(() => loadConfig(args));
   // Checks the "keys" too, before honk opens anything.
   const client = orExit(() => startClientSettings(config, process.env));
@@ -334,7 +319,7 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  startBell(renderer, manager, () => g.__ircHot?.client?.live.bell ?? inEffect.bell);
+  startBell(renderer, manager, () => app.client.live.bell);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
@@ -357,27 +342,23 @@ if (!g.__ircHot) {
   // at the next start.
   const saveTheme = (id: string) => {
     // The pick holds for this run, also when --theme wins over the file or the file
-    // can't be written: the save draws with hot.themeId.
-    hot.themeId = id;
-    const client = clientOf(hot);
-    hot.client = { ...client, live: { ...client.live, theme: id } };
-    const error = clientSettingsAccess(hot).saveSetting("theme", id);
+    // can't be written: the save draws with app.themeId.
+    app.themeId = id;
+    app.client = { ...app.client, live: { ...app.client.live, theme: id } };
+    const error = clientSettingsAccess(app).saveSetting("theme", id);
     if (error) manager.addAppNotice(`could not save the theme: ${error}`);
   };
   // The actions used last, saved after each use.
   const saveRecentActions = (recent: Record<string, number>) => {
-    hot.recentActions = recent;
     saveChange({ recentActions: recent });
   };
   const saveSidebarHideRead = (on: boolean) => {
-    hot.sidebarHideRead = on;
     saveChange({ sidebarHideRead: on });
   };
-  const hot: HotState = {
+  const app: AppState = {
     renderer,
     root,
     manager,
-    version: 0,
     themes,
     themeId: selected.entry.id,
     client,
@@ -394,45 +375,40 @@ if (!g.__ircHot) {
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
   };
-  g.__ircHot = hot;
+  return app;
 }
 
-const hot = g.__ircHot;
-hot.version += 1;
-hot.render = renderApp;
-/** New with each hot reload, as App is: it runs the newest code. */
-const appSettings = clientSettingsAccess(hot);
-renderApp(hot);
+const app = await start();
+applyPlatform(process.platform);
+const appSettings = clientSettingsAccess(app);
+renderApp(app);
 
-/** Draws App with what `hot` holds. A new hot.version starts App over. */
-function renderApp(hot: HotState): void {
-  applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
-  const { live, keys } = clientOf(hot);
+/** Draws App with what `app` holds. */
+function renderApp(app: AppState): void {
+  applyTheme(app.themes.find((t) => t.id === app.themeId)!.theme);
+  const { live, keys } = app.client;
   applyGlyphs(live.ascii);
-  applyPlatform(process.platform);
   applyBindings(resolveBindings(keys));
   applyTimeFormat(live.timeFormat);
-  // appDisplay below: a hot reload may keep a HotState from before one of its keys was in it.
-  hot.root.render(
+  app.root.render(
     <App
-      key={hot.version}
-      manager={hot.manager}
+      manager={app.manager}
       settings={appSettings}
-      themes={hot.themes}
-      initialThemeId={hot.themeId}
-      onThemeChosen={hot.saveTheme}
-      initialRecentActions={hot.recentActions}
-      onRecentActionsChanged={hot.saveRecentActions}
-      initialHideRead={hot.sidebarHideRead ?? false}
-      onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
-      logSearch={hot.logSearch}
-      display={appDisplay(live.display)}
-      styleVersion={hot.styleVersion}
-      imageProtocol={hot.imageProtocol}
-      dcc={hot.dcc}
-      openLink={linkOpener(live.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
-      copyText={hot.copyText}
+      themes={app.themes}
+      initialThemeId={app.themeId}
+      onThemeChosen={app.saveTheme}
+      initialRecentActions={app.recentActions}
+      onRecentActionsChanged={app.saveRecentActions}
+      initialHideRead={app.sidebarHideRead}
+      onHideReadChanged={app.saveSidebarHideRead}
+      logSearch={app.logSearch}
+      display={live.display}
+      styleVersion={app.styleVersion}
+      imageProtocol={app.imageProtocol}
+      dcc={app.dcc}
+      openLink={linkOpener(live.linkCommand, { onFail: (text) => app.manager.addNoticeHere(text, "error") })}
+      copyText={app.copyText}
     />,
   );
-  hot.renderer.requestRender();
+  app.renderer.requestRender();
 }
