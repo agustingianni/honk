@@ -1339,7 +1339,8 @@ export class IrcManager {
   }
 
   /**
-   * Adds a server from the config, and connects unless `autoConnect` is false.
+   * Adds a server from the config, and connects unless `autoConnect` is false. The server
+   * must not be open: /reload changes an open one (see reloadConfig).
    * `openDms` are the nicks of the DMs that were open when honk quit (see state.ts):
    * they open again with their Lines from the Log. On connect they ask for their read
    * marker and History (see missedDms.ts). Its Pinned buffers (see restorePins) open
@@ -1362,6 +1363,7 @@ export class IrcManager {
     added?: ServerControl["added"],
     linkOnly?: LinkOnly,
   ): ServerState {
+    if (this.handles.has(config.id)) throw new Error(`addServer: ${config.id} is open already`);
     // Another server takes the id of one closed in this run: the closed one's pins are not its own.
     if (this.closedServers.delete(config.id)) {
       this.pins = this.pins.filter((p) => p.serverId !== config.id);
@@ -1370,32 +1372,25 @@ export class IrcManager {
       this.loginByCommand.delete(config.id);
     }
 
-    let h = this.handles.get(config.id);
-    if (h) {
-      const existing = h.state;
-      setConfig(existing, config);
-      existing.nick = config.nick;
-    } else {
-      const statusBuf = createBuffer(STATUS_BUFFER, "status");
-      const server: ServerState = {
-        id: config.id,
-        name: config.name || config.host,
-        config,
-        status: "disconnected",
-        nick: config.nick,
-        casemapping: DEFAULT_CASEMAPPING,
-        chantypes: DEFAULT_CHANTYPES,
-        // What the Network's mode lines meant at its last 005, so the Lines from the Log
-        // read right before the next one comes.
-        modeSyntax: this.log?.modeSyntax(config.id),
-        tls: resolvePort(config).tls,
-        buffers: { [STATUS_BUFFER]: statusBuf },
-        bufferOrder: [STATUS_BUFFER],
-      };
-      h = this.addHandle(server);
-      this.takeNotices();
-      if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
-    }
+    const statusBuf = createBuffer(STATUS_BUFFER, "status");
+    const server: ServerState = {
+      id: config.id,
+      name: config.name || config.host,
+      config,
+      status: "disconnected",
+      nick: config.nick,
+      casemapping: DEFAULT_CASEMAPPING,
+      chantypes: DEFAULT_CHANTYPES,
+      // What the Network's mode lines meant at its last 005, so the Lines from the Log
+      // read right before the next one comes.
+      modeSyntax: this.log?.modeSyntax(config.id),
+      tls: resolvePort(config).tls,
+      buffers: { [STATUS_BUFFER]: statusBuf },
+      bufferOrder: [STATUS_BUFFER],
+    };
+    const h = this.addHandle(server);
+    this.takeNotices();
+    if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
 
     if (added) {
       const ctrl = h.control;

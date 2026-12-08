@@ -5,9 +5,11 @@ import type { ServerConfig } from "../types.ts";
 import { serverVia } from "../ui/display.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { reloadWith, testConfigPath } from "./testReload.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
+let configPath: string;
 
 const alpha = () => m.getSnapshot().servers.find((s) => s.id === "alpha");
 
@@ -21,7 +23,8 @@ async function connect(): Promise<void> {
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
   irc.motd = ["Welcome to alpha."];
-  m = new IrcManager();
+  configPath = testConfigPath();
+  m = new IrcManager({ configPath });
 });
 
 afterEach(async () => {
@@ -60,7 +63,7 @@ test("a new host in the config forgets the Bouncer: the next connection says", a
   await connect();
   await until(() => alpha()?.bouncer === "soju");
   m.disconnectServer("alpha");
-  m.addServer({ id: "alpha", host: "irc.example.net", nick: "goose", autoConnect: false });
+  expect(reloadWith(m, configPath, [{ ...alpha()!.config, host: "irc.example.net" }])).toBe(`Reloaded ${configPath}: updated alpha.`);
   await until(() => alpha()?.config.host === "irc.example.net");
   expect(alpha()?.bouncer).toBeUndefined();
 });

@@ -3,11 +3,13 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { reloadWith, testConfigPath } from "./testReload.ts";
 
 /** Being kicked: the channel stays open, dimmed, until you /join it again or close it. */
 
 let irc: FakeIrcd;
 let m: IrcManager;
+let configPath: string;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const rust = () => server().buffers["#rust"];
@@ -16,7 +18,8 @@ const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  m = new IrcManager();
+  configPath = testConfigPath();
+  m = new IrcManager({ configPath });
   m.addServer({
     id: "alpha",
     name: "alpha",
@@ -169,10 +172,10 @@ test("/join #locked, named, rejoins a kicked channel with its key too", async ()
 
 test("a kicked channel keeps its key when honk makes a new connection for a changed config", async () => {
   await kickedFromLocked();
-  const config = server().config;
-  m.addServer({ ...config, autoConnect: false });
-  await m.connectServer("alpha");
-  await until(() => server().status === "connected" && inChannel("#honk"));
+  // A new realname changes the login, so honk makes a new connection.
+  const rejoined = irc.waitFor((l) => l.command === "JOIN" && l.params[0]?.split(",").includes("#honk") === true);
+  expect(reloadWith(m, configPath, [{ ...server().config, realname: "goose again" }])).toBe(`Reloaded ${configPath}: reconnected alpha.`);
+  await rejoined;
   const join = irc.waitFor((l) => l.command === "JOIN" && l.params[0] === "#locked");
   m.setActive("alpha", "#locked");
   m.handleInput("/join");
