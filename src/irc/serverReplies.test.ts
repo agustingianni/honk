@@ -764,8 +764,8 @@ test("a bug in showing a line is shown once in *status, and the connection goes 
 
 test("another listener on the session that throws is shown in *status, and the connection goes on", async () => {
   await inHonk();
-  type Session = { subscribe(fn: (ev: { kind: string; line?: { msg: { params: string[] } } }) => void): void };
-  const handles = (m as unknown as { handles: Map<string, { conn?: { session: Session } }> }).handles;
+  type Subscribable = { subscribe(fn: (ev: { kind: string; line?: { msg: { params: string[] } } }) => void): void };
+  const handles = (m as unknown as { handles: Map<string, { conn?: { session: Subscribable } }> }).handles;
   handles.get("alpha")!.conn!.session.subscribe((ev) => {
     if (ev.kind === "message" && ev.line?.msg.params[1] === "trigger") throw new Error("listener broke");
   });
