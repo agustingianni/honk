@@ -348,6 +348,8 @@ interface ClosedServer {
   /** /close forgot it (a remembered server): nothing of it is saved. */
   forgotten: boolean;
   stayOff: boolean;
+  /** /reload closed it, as its entry was gone: the entry back opens it again. */
+  byReload?: boolean;
 }
 
 function createControl(whois: Whois, missed: MissedLines, missedDms: MissedDms, motd: Motd, away: Away, history: History, joins: Joins, asked: AskedReplies): ServerControl {
@@ -3940,7 +3942,7 @@ export class IrcManager {
    *   host, port, login...  -> a connected server connects again (see needsReconnect)
    *   name, channels...     -> taken as they are; a new channel is joined
    *
-   * Servers added with /connect, and ones closed in this run, stay as they are, unless the
+   * Servers added with /connect, and ones you closed in this run, stay as they are, unless the
    * file now has their id: then the file owns them, as after /save. A login from /register
    * and a pin from /trust are kept over the file's until /save writes them. A file honk
    * can't read changes nothing. The settings whose scope is "core" apply here, and `client`
@@ -3970,14 +3972,21 @@ export class IrcManager {
       // Only the config's own servers: one you added is not in the file.
       if (h.control.added !== undefined) continue;
       const server = h.state;
-      if (this.closeServer(id)) done.closed.push(server.name);
+      if (!this.closeServer(id)) continue;
+      done.closed.push(server.name);
+      this.closedServers.get(id)!.byReload = true;
     }
 
     for (const entry of entries) {
       const h = this.handles.get(entry.id);
       if (!h) {
-        if (this.closedServers.has(entry.id)) continue;
-        done.opened.push(this.addServer(entry).name);
+        const closed = this.closedServers.get(entry.id);
+        // One you closed stays closed. One /reload closed comes back as /connect brings it
+        // back (see reopenServer), with its DMs and pins, and the file's config.
+        if (closed && !closed.byReload) continue;
+        this.closedServers.delete(entry.id);
+        const config = closed ? this.keepFromCommands(entry.id, closed.config, entry) : entry;
+        done.opened.push(this.addServer(config, closed?.dms).name);
         continue;
       }
       const server = h.state;
