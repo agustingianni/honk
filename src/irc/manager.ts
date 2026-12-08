@@ -126,6 +126,7 @@ import {
   parseMarkRead,
   ReadMarkerTracker,
   unreadAfter,
+  type UnreadState,
 } from "./readMarker.ts";
 import { describeEventError, describeLineError, neverThrow } from "./runtime.ts";
 import {
@@ -2918,7 +2919,8 @@ export class IrcManager {
       const buf = server.buffers[name];
       if (!buf) continue;
       const others = buf.messages.filter((m) => m.logId === undefined);
-      putBuffer(server, name, { ...buf, messages: [...this.logScrollback(h, name), ...others] });
+      const reloaded = { ...buf, messages: [...this.logScrollback(h, name), ...others] };
+      putBuffer(server, name, { ...reloaded, ...this.localUnread(serverId, reloaded) });
     }
     this.emit();
   }
@@ -2976,6 +2978,7 @@ export class IrcManager {
     // A new Buffer starts with its last Lines from the Log, from before this run.
     if (this.log && viaServer(kind)) {
       buf.messages = this.logScrollback(h, name);
+      Object.assign(buf, this.localUnread(serverId, buf));
       const ctrl = h.control;
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
@@ -3683,6 +3686,40 @@ export class IrcManager {
   }
 
   /**
+   * Writes the local read marker of a Buffer you just read to the Log, for a Server
+   * without draft/read-marker (#706): the time markReadTime would send. With the cap,
+   * the server keeps the marker. See localUnread for where honk reads it.
+   */
+  private saveLocalMarker(serverId: string, bufferName: string): void {
+    const session = this.liveSession(serverId);
+    const buf = this.handles.get(serverId)?.state.buffers[bufferName];
+    if (!this.log || !session || !buf || !viaServer(buf.kind) || session.caps.has(READ_MARKER_CAP)) return;
+    const time = newestServerTime(buf.messages);
+    if (time === undefined) return;
+    this.log.setReadAt(serverId, { name: buf.name, kind: buf.kind === "channel" ? "channel" : "dm" }, time);
+  }
+
+  /**
+   * The badge and divider of a Buffer that just got its Lines from the Log, from its
+   * local read marker (see saveLocalMarker). None without a local marker, or once the
+   * server sent its own: a server marker that comes later replaces this (onReadMarker).
+   *
+   *   local marker 10:00, Log lines [alice 09:59, bob 10:01 "goose: hi"]
+   *   -> { unread: 1, hasMention: true, firstUnreadId: <bob's line> }
+   */
+  private localUnread(serverId: string, buf: BufferState): Partial<UnreadState> {
+    if (this.readMarkerTracker.serverMarker(serverId, buf.name) !== undefined) return {};
+    const time = this.log?.readAt(serverId, buf.name);
+    if (time === undefined) return {};
+    return unreadAfter(
+      buf.messages,
+      time,
+      (m) => this.isForYou(serverId, buf.kind, m),
+      (m) => this.countsInUnread(m),
+    );
+  }
+
+  /**
    * Remembers what honk knew when a registered connection is lost: the start of its
    * offline time, which the chat pane shows as a marker in each channel and DM (#248),
    * and what it may miss (see missed.ts).
@@ -3711,6 +3748,7 @@ export class IrcManager {
    *   (pushMessage), and a marker from another client can still lower it (onReadMarker).
    */
   private markedRead(serverId: string, bufferName: string): void {
+    this.saveLocalMarker(serverId, bufferName);
     const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[bufferName];
     if (!server || !buf || !hasBadge(buf)) return;

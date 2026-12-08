@@ -15,7 +15,7 @@ import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../version.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -316,6 +316,15 @@ WHEN old.redacted_at IS NULL AND new.redacted_at IS NULL AND old.${IS_CHAT} BEGI
 END;
 `;
 
+/**
+ * Version 8: how far you have read each Buffer, in ms, for a Server without
+ * draft/read-marker (#706). With the cap, the server keeps the marker and honk writes
+ * none here. NULL: no marker, so the Lines loaded from the Log count as read, as before.
+ */
+const SCHEMA_V8 = `
+ALTER TABLE buffer ADD COLUMN read_at INTEGER;
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
@@ -328,6 +337,7 @@ const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V5),
   (db) => db.run(SCHEMA_V6),
   (db) => db.run(SCHEMA_V7),
+  (db) => db.run(SCHEMA_V8),
 ];
 
 /** The migrations that build the message table again: MIGRATIONS[6], to version 7. */

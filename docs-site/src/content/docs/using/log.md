@@ -17,6 +17,13 @@ the newest 500 lines as they arrive, and up to 5000 as you scroll back; search
 (Ctrl+F) finds the older ones. A deleted message
 shows as `[message deleted by alice]`.
 
+The log also remembers how far you read each channel and DM, so the lines you
+had not read still show as unread after a restart, with the "new messages"
+divider and the red name for a mention. A bouncer such as soju keeps this for
+you and shares it with your other clients; honk keeps it in the log only for a
+server without one, such as Libera on its own. A buffer you never read since
+this honk version starts with all its lines read.
+
 After a reconnect, or when honk starts again, honk asks for the lines it
 missed, if the network or bouncer keeps chat history (such as Ergo or soju).
 It asks only for the lines after the last ones in the log, and adds each line

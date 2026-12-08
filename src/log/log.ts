@@ -211,6 +211,7 @@ type Op =
   | { type: "rename"; net: NetworkSnapshot; fromKey: string; toKey: string; toDisplay: string }
   | { type: "sync"; net: NetworkSnapshot; time: number }
   | { type: "backfilled"; net: NetworkSnapshot; time: number }
+  | { type: "readAt"; net: NetworkSnapshot; buffer: LogBuffer & { key: string }; time: number }
   | { type: "network"; net: NetworkSnapshot };
 
 interface KeptRow {
@@ -520,6 +521,34 @@ export class Log {
     this.push({ type: "line", net, buffer: { ...buffer, key }, line, batch });
   }
 
+  /**
+   * How far you have read Buffer `name` on the Server's Network, in ms: the local read
+   * marker, for a Server without draft/read-marker (#706). Undefined when honk never
+   * marked it read, and on a failed read.
+   */
+  readAt(serverId: string, name: string): number | undefined {
+    const net = this.networkOf(serverId);
+    const result = this.read(
+      () =>
+        this.db
+          .query(
+            `SELECT b.read_at AS t FROM buffer b JOIN network n ON n.id = b.network_id
+             WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
+          )
+          .get(serverId, net.bouncerNetId, nameKey(name, net.casemapping)) as { t: number | null } | null,
+    );
+    return result && !("error" in result) && result.t !== null ? result.t : undefined;
+  }
+
+  /** Moves the local read marker of Buffer `buffer` to `time`. It only moves forward. */
+  setReadAt(serverId: string, buffer: LogBuffer, time: number): void {
+    if (!this.writable) return;
+    const net = this.networkOf(serverId);
+    const key = nameKey(buffer.name, net.casemapping);
+    if (net.excludeKeys.has(key)) return;
+    this.push({ type: "readAt", net, buffer: { ...buffer, key }, time });
+  }
+
   /** Marks the Line with `msgid` on this Server as redacted by `by`. It stays in the Log. */
   redact(serverId: string, msgid: string, by: string, time: number): void {
     this.push({ type: "redact", net: this.networkOf(serverId), msgid, by, time });
@@ -754,15 +783,17 @@ export class Log {
   /**
    * While writes fail, a full queue drops the oldest tenth of its Lines. The Sync markers
    * of the Servers those Lines came from stop for this run (see apply), so the next start
-   * asks for that History again. A "network" or "rename" op stays: History can't bring
-   * it back.
+   * asks for that History again. A "network", "rename", "backfilled" or "readAt" op
+   * stays: History can't bring it back, and it is no Line.
    */
   private trimQueue(): void {
     if (this.queue.length <= MAX_QUEUE) return;
     // Whole tenths, oldest first.
     let drop = Math.ceil((this.queue.length - MAX_QUEUE) / (MAX_QUEUE / 10)) * (MAX_QUEUE / 10);
     this.queue = this.queue.filter((op) => {
-      if (drop === 0 || op.type === "network" || op.type === "rename" || op.type === "backfilled") return true;
+      if (drop === 0 || op.type === "network" || op.type === "rename" || op.type === "backfilled" || op.type === "readAt") {
+        return true;
+      }
       drop--;
       const time = op.type === "line" ? op.line.time : op.time;
       this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
@@ -927,6 +958,10 @@ export class Log {
       // Lines of this Server were lost: the next start pages for them again.
       if (this.lostLines.has(op.net.serverId)) return;
       this.db.query("UPDATE network SET backfilled_at = ? WHERE id = ?").run(op.time, networkId);
+    } else if (op.type === "readAt") {
+      this.db
+        .query("UPDATE buffer SET read_at = max(coalesce(read_at, 0), ?) WHERE id = ?")
+        .run(op.time, this.bufferId(networkId, op.buffer));
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);
     } else if (op.type === "rename") {
