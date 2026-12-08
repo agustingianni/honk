@@ -255,6 +255,20 @@ test("--server for a remembered server keeps what honk remembered, and adds its 
   expect(startServers([url], { id: "x.example", nickGiven: true, link: false }, saved)[0]?.config.nick).toBe("goose");
 });
 
+test("a remembered server with a config server's id is left out, also when --server or a link is on its host and port", () => {
+  // /connect irc.oftc.net remembered it on 6697. Then the config got its own irc.oftc.net, on 6667.
+  const config = { id: "irc.oftc.net", host: "irc.oftc.net", port: 6667, tls: false, nick: "goose" };
+  const saved = [remembered("irc.oftc.net", "irc.oftc.net", 6697)];
+  // honk ircs://irc.oftc.net:6697: loadConfig gave the link an id of its own.
+  const url = { id: "irc.oftc.net:6697", host: "irc.oftc.net", port: 6697, tls: true, nick: "goose", channels: [], autoConnect: true };
+  for (const link of [false, true]) {
+    expect(startServers([config, url], { id: url.id, nickGiven: false, link }, saved)).toEqual([
+      { config },
+      { config: url, added: link ? "link" : "new" },
+    ]);
+  }
+});
+
 describe("a server a link opened, which honk never remembers", () => {
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
   const link = (nickGiven: boolean, linkNick = nickGiven) => ({ id: "x.example", nickGiven, link: true, linkNick });
