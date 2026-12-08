@@ -79,6 +79,33 @@ test("a new entry opens and connects; a removed one closes", async () => {
   expect(ids()).toEqual(["lab"]);
 });
 
+test("an entry put back opens its server again, with its DMs and pins, after /reload closed it", async () => {
+  await startOnAlpha();
+  m.setActive("otw", "#honk");
+  m.handleInput("/query bob");
+  await until(() => Boolean(server("otw")?.buffers["bob"]));
+  m.pin("otw", "#honk");
+  writeConfig([]);
+  expect(reload()).toBe(`Reloaded ${configPath}: closed alpha.`);
+  await until(() => !inChannel(alpha, "#honk"));
+  writeConfig([entry("otw", alpha)]);
+  expect(reload()).toBe(`Reloaded ${configPath}: opened otw.`);
+  await until(() => inChannel(alpha, "#honk"));
+  expect(ids()).toEqual(["otw"]);
+  expect(server("otw")?.buffers["bob"]?.kind).toBe("dm");
+  expect(m.getSnapshot().pins.map((p) => [p.serverId, p.buffer])).toEqual([["otw", "#honk"]]);
+});
+
+test("a server you closed stays closed at /reload, also with its entry still there", async () => {
+  await startOnAlpha();
+  m.closeServer("otw");
+  await until(() => !inChannel(alpha, "#honk"));
+  writeConfig([entry("otw", alpha, ["#honk", "#more"])]);
+  expect(reload()).toBe(`Nothing changed in ${configPath}.`);
+  await settle();
+  expect(ids()).toEqual([]);
+});
+
 test("a new entry is named by its name, not its id", async () => {
   await startOnAlpha();
   writeConfig([entry("otw", alpha), { ...entry("lab", beta, ["#lab"]), name: "Lab Net" }]);
