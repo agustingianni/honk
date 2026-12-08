@@ -153,12 +153,19 @@ the **Log**, read markers and the open **Buffers**. See ADR 0008.
 _Avoid_: server (a **Server** is an IRC server), daemon, backend
 
 **Client**:
-A honk process or web page attached to the **Core**: the TUI over a Unix
-socket, or the web UI over a WebSocket. Each has its own active **Buffer**.
+A honk process, web page or phone app attached to the **Core**: the TUI over
+a Unix socket, the web UI or the iOS and Android apps over a WebSocket. Each
+has its own active **Buffer**.
 _Avoid_: client (when you mean another IRC client of the same **Bouncer**;
 say "your other IRC clients")
 
 **Device**:
-A browser that logged in to the web UI by pairing. `honk devices` lists them.
-See ADR 0009.
-_Avoid_: session (a Device's cookie is its session), user
+A browser or phone app that logged in by pairing. `honk devices` lists them.
+See ADR 0009 and ADR 0011.
+_Avoid_: session (a Device's cookie or token is its session), user
+
+**Push relay**:
+The service the honk project runs that takes Web Push from a **Core** and
+passes it to Apple's or Google's push service for the phone apps. It cannot
+read the text. See ADR 0011.
+_Avoid_: push server, gateway

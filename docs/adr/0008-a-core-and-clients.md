@@ -50,12 +50,31 @@ know which one it has.
 
 ## Versions
 
-The first message from the Core carries a protocol version. A Client with a
-different version does not attach, and the message says which side to
-restart:
+A phone app (ADR 0011) updates from its store on its own schedule, so it can
+be older or newer than the Core it attaches to. One rule serves every Client:
+a protocol number for breaking changes, and feature lists in both directions,
+as IRCv3 `CAP LS 302` does.
 
 ```
-honk: the running core is version 0.4.0 and this honk is 0.5.0.
+Core   -> {"t":"welcome","protocol":3,"minClient":2,"features":["search","read-markers"],...}
+Client -> {"t":"hello","protocols":[2,3],"features":["read-markers"]}
+```
+
+- The protocol number goes up only for a breaking change, which should be
+  rare. The Core speaks the highest number both sides list, and refuses a
+  Client below `minClient`.
+- A new field needs no feature. Every Client ignores fields it does not know.
+- A new message type, or a new meaning for an old one, needs a feature. The
+  Core sends it only to a Client that listed that feature. A Client that
+  dropped an unknown message would show state the Core no longer has.
+- A Client offers a command only when the Core listed its feature, because an
+  app can be newer than a self-hosted Core.
+
+When the two sides share no protocol number, the Client does not attach, and
+the message says which side to update:
+
+```
+honk: the running core speaks protocol 2 and this honk needs 3 or newer.
 Restart it with: honk serve --restart
 ```
 
@@ -141,7 +160,7 @@ over `ws+unix://`. The Core sends one full state when a Client attaches, then
 numbered changes, per Client:
 
 ```json
-{"t":"welcome","version":1,"seq":0,"servers":[...],"lines":{"libera\n#rust":[/* last 200 */]}}
+{"t":"welcome","protocol":1,"seq":0,"servers":[...],"lines":{"libera\n#rust":[/* last 200 */]}}
 {"t":"lines","seq":41,"buf":"libera\n#rust","add":[{"id":"m812","from":"erin","text":"hi","ts":1764432000000}]}
 {"t":"buffer","seq":42,"buf":"libera\n#rust","unread":3,"hasMention":true}
 {"t":"buffer-rename","seq":43,"from":"libera\nbob","to":"libera\nbobby"}
@@ -162,6 +181,61 @@ numbered changes, per Client:
   sent only for the Buffers a Client shows.
 - Commands go from a Client to the Core as calls that name their target:
   `{"t":"input","server":"libera","buf":"#rust","text":"/join #bun"}`.
+
+### One source for the protocol
+
+Every message is defined once, in `src/core/protocol.ts`, with TypeBox. Its
+schemas already are JSON Schema, and `Static<typeof X>` gives the TypeScript
+type, so the Core, the TUI and the web UI share one definition.
+
+- The Core checks every message from a Client against that schema. The
+  WebSocket is a trust boundary, and phone apps run older versions. A message
+  that fails gets an error reply, and the connection stays open.
+- A small script made for honk writes the Swift and Kotlin types from the
+  schema. Each tagged union keeps its `t` tag and gets a case for tags it does
+  not know:
+
+  ```swift
+  enum ServerMessage: Decodable { case welcome(Welcome), lines(Lines), unknown(String) }
+  ```
+
+  ```kotlin
+  @JsonClassDiscriminator("t") sealed interface ServerMessage
+  ```
+
+- Each field is either "may be absent" or "may be null", never both.
+- The TypeScript side writes JSON fixtures, such as `welcome.v3.json` and a
+  message with an unknown tag. The Swift and Kotlin tests decode them. CI
+  fails when the generated files or the fixtures are out of date.
+
+### Formatted text
+
+The Core parses mIRC formatting and finds links, so no Client has its own
+parser. A Line carries its raw `text`, for copying and search, and, when it
+has any formatting or link, `spans`:
+
+```json
+{"id":"m812","from":"erin","text":"see www.x.com \u0002now","fmt":1,
+ "spans":[{"text":"see "},{"text":"www.x.com","link":"https://www.x.com"},{"text":" "},{"text":"now","bold":true}]}
+```
+
+- A plain Line sends no `spans`. A Client shows `text` as one run.
+- `link` holds the URL to open, so the Core alone decides that `www.x.com`
+  opens `https://www.x.com`. A link that crosses a format change becomes
+  several spans with the same `link`.
+- `fmt` versions the span format. A Client ignores span keys it does not
+  know and still shows the text.
+- Colors stay mIRC numbers (`"fg":4`). Each Client maps them through its
+  theme, and picks nick colors itself.
+- One link rule, kept as JSON test vectors in the repo, together with the
+  formatting cases of the ircdocs "IRC Formatting" page:
+
+  | Input | Link found |
+  |---|---|
+  | `https://bun.sh.` | `https://bun.sh` |
+  | `(https://bun.sh)` | `https://bun.sh` |
+  | `https://x.org/a_(b)` | `https://x.org/a_(b)` |
+  | `<https://x.org>` | `https://x.org` |
 
 ## Why
 
@@ -189,6 +263,20 @@ numbered changes, per Client:
   would stay silent after you typed at the desk.
 - **The lock as `flock` through `bun:ffi`.** It works, but `bun:ffi` is
   experimental and calls libc directly.
+- **One protocol version that must match exactly.** It works while every
+  Client ships with the Core, but a store app would stop working each time
+  its user upgrades the Core.
+- **quicktype for the Swift and Kotlin types.** It merges a union of object
+  types into one class with every field optional, so the `t` tag is lost
+  (quicktype issues #493 and #1392).
+- **Protobuf.** It handles unknown values best, but it changes the wire format
+  for every Client, and its JSON form has no tag field for a oneof.
+- **Raw text, and each Client parses it.** Smallest messages, but IRCCloud
+  keeps three parsers (web, iOS, Android) in step, and every change to the
+  link rule would wait for store reviews.
+- **Text plus style ranges by offset, as Telegram does.** Smaller than spans,
+  but every Client slices strings by UTF-16 offset, a common source of bugs
+  around emoji, and Swift does not index strings by UTF-16 natively.
 - **Server changes apply at the next Core start.** It would take `/reload` and
   live `/connect` away from users, and leave a user who only has a phone with
   no way to add a network.
@@ -205,7 +293,8 @@ numbered changes, per Client:
   state, sessions, lock. A container mounts that one folder.
 - The Core exits cleanly on SIGTERM within 10 s: QUIT to each server, write
   the Log, tell Clients `bye`.
-- The web UI and its login are in ADR 0009.
+- The web UI and its login are in ADR 0009. The iOS and Android apps, and
+  push, are in ADR 0011.
 - Research: `docs/research/server-and-clients.md` (written against 8036fe2;
   where it differs from this ADR, this ADR wins) and
   `docs/research/deploy-and-hosting.md`.
