@@ -87,6 +87,17 @@ describe("CtcpQueries", () => {
     ]);
   });
 
+  test("forget drops a server's queries and its wait between replies nobody asked for, not another server's", () => {
+    const { shown, queries, reply } = setup();
+    const sent = queries.ask("lab", "bob", "PING", "");
+    queries.ask("other", "bob", "VERSION", "");
+    reply("n1", "\x01VERSION spam\x01");
+    queries.forget("lab");
+    reply("bob", `\x01${sent}\x01`);
+    reply("bob", "\x01VERSION x\x01", { serverId: "other" });
+    expect(shown).toEqual(["status: n1: VERSION spam", `status: bob: ${sent}`, "asked: bob: VERSION x"]);
+  });
+
   test("an ACTION, a plain notice, one to a channel, your own, or one from a server shows nothing here", () => {
     const { shown, reply } = setup();
     reply("bob", "\x01ACTION waves\x01");
@@ -168,6 +179,22 @@ describe("/ctcp and /ping over a connection", () => {
     irc.say("bob", "goose", "surprise", { notice: true, ctcp: "VERSION" });
     await until(() => texts("*status").includes("bob: VERSION surprise"));
     expect(texts("#rust")).not.toContain("bob: VERSION surprise");
+  });
+
+  test("closing a server forgets its /ping: a reply after it comes back was not asked for", async () => {
+    const sent = irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "bob");
+    m.handleInput("/ping bob");
+    const ping = (await sent).params[1]!;
+    m.closeServer("alpha");
+    // The same server, brought back in this run (see reopenServer).
+    const joined = irc.waitFor((l) => l.command === "JOIN");
+    m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+    await joined;
+    irc.sendRaw(`:bob!b@host NOTICE goose :${ping}`);
+    irc.sendRaw(":bob!b@host PRIVMSG #rust :done");
+    await until(() => texts("#rust").includes("done"));
+    const all = server().bufferOrder.flatMap((name) => texts(name).map((t) => `${name} ${t}`));
+    expect(all.filter((t) => t.includes(" bob: "))).toEqual([`*status bob: ${ping.slice(1, -1)}`]);
   });
 
   test("/me still sends an action", async () => {

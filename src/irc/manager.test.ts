@@ -350,3 +350,13 @@ test("with CASEMAPPING=ascii, dan[ and the open DM dan{ are two people, and each
   await until(() => latestAsked().length === 2);
   expect(latestAsked().sort()).toEqual(["dan[", "dan{"]);
 });
+
+test("after the computer sleeps, a connected server reconnects", async () => {
+  const first = irc.received.find((l) => l.command === "JOIN")!.client;
+  // As if the wake check last ran 20 s ago: its next run, within 5 s, sees the jump.
+  (m as unknown as { lastWakeTick: number }).lastWakeTick -= 20_000;
+  await irc.waitFor((l) => l.command === "JOIN" && l.client !== first, 10_000);
+  irc.sendRaw(":bob!b@h PRIVMSG #honk :done");
+  await until(() => texts("#honk").includes("done"));
+  expect(texts(STATUS_BUFFER)).toContain("The computer woke from sleep. Reconnecting...");
+}, 15_000);

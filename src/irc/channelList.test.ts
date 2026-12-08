@@ -196,6 +196,30 @@ test("a dropped connection ends the LIST: the old list stays, and a pending retr
   expect(list()?.state).toBe("failed");
 });
 
+test("forget, for a closed server: its retry and timeout stop, its list goes, and restore reads the saved one again", () => {
+  const { lists, list, sent, clock } = setup();
+  lists.request("s");
+  lists.entry("s", "#saved", 3, "");
+  lists.end("s");
+  // The picker opened: restore found this run's list, and reads the store no more.
+  lists.restore("s");
+  lists.request("s");
+  lists.refused("s");
+  lists.end("s");
+  expect(list()?.state).toBe("retrying");
+  lists.forget("s");
+  expect(list()).toBeUndefined();
+  clock.advance(60_000);
+  expect(sent).toEqual(["LIST", "LIST"]);
+  // A LIST cut off by the close: its 60 s timeout never fires.
+  lists.request("s");
+  lists.forget("s");
+  clock.advance(60_000);
+  expect(list()).toBeUndefined();
+  lists.restore("s");
+  expect(list()?.channels.map((c) => c.name)).toEqual(["#saved"]);
+});
+
 test("includeSmall sends LIST >0 only when ELIST has U, and the list remembers it", () => {
   const withU = setup({ elist: "CMNTU" });
   withU.lists.request("s", { includeSmall: true });
