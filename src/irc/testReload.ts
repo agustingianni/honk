@@ -19,7 +19,10 @@ export function testConfigPath(): string {
   return join(tempDir("reload"), "config.json");
 }
 
-/** Writes `servers` as the config file and runs /reload. Returns the first line /reload says. */
+/**
+ * Writes `servers` as the config file and runs /reload. Returns the first line /reload says.
+ * The file has no settings, so /reload puts each core setting back to its default.
+ */
 export function reloadWith(m: IrcManager, configPath: string, servers: ServerConfig[]): string | undefined {
   writeFileSync(configPath, JSON.stringify({ servers }, null, 2));
   return m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text;
