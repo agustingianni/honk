@@ -31,8 +31,9 @@ The same settings can come from the environment: `HONK_WEB_LISTEN`,
 
 ## Logging in
 
-A **Device** is a browser that logged in. It logs in with a one-time pairing
-code, never with a password at first:
+A **Device** is a browser or a phone app that logged in. It logs in with a
+one-time pairing code, never with a password at first. This ADR covers
+browsers; the phone apps get tokens instead of a cookie (ADR 0011).
 
 ```
 $ honk pair
@@ -60,6 +61,21 @@ The code works once, for 5 minutes.
   CORS to WebSockets, so without the Origin check any web page could connect
   with your cookie.
 
+### Pairing the installed web app
+
+On iOS, a web app added to the Home Screen shares no cookies with Safari.
+WebKit made it so on purpose (WebKit bug 181849), and no source says that iOS
+copies cookies when the app is added. So a phone that pairs in Safari and then
+installs the app is not logged in inside the app.
+
+- The pair page also takes a code typed by hand. When
+  `matchMedia('(display-mode: standalone)')` matches, the web UI shows "Pair
+  this app" with a field for a code such as `4821-7730`.
+- On iOS Safari, the pair page says to add the app to the Home Screen first
+  and pair inside it.
+- The cookie has a `Max-Age` of 90 days. iOS 17 had a bug that dropped
+  session cookies in Home Screen apps (WebKit bug 272325).
+
 ## What a Device may run
 
 A web Device runs the chat and Buffer commands: `/join`, `/part`, `/msg`,
@@ -72,11 +88,17 @@ home network.
 ## Later, each off by default with one key
 
 - **Passkeys**, so a phone can log in again without a terminal. They need the
-  domain of `publicUrl`.
+  domain of `publicUrl`. They are an extra way to log in again, never the
+  first login: a passkey needs a Device that exists, and they are reported
+  to fail in Home Screen apps on iOS 18.6.
 - **Web Push**, so a phone is notified while its tab is closed. It needs a
   service worker and VAPID keys. The messages travel, encrypted, through
   Apple's or Google's push servers. On an iPhone it works only after "Add to
-  Home Screen".
+  Home Screen". What a push holds, and when it is sent, is in ADR 0011. Push
+  to the web uses the Declarative Web Push format (Safari 18.4 and later):
+  the notification is in the JSON, with `"web_push": 8030` and `app_badge`,
+  so Safari shows it even when the service worker fails. Other browsers
+  still use the service worker.
 - **A password**, only if users ask for one. `Bun.password` (argon2id), with
   rate limits.
 
@@ -86,8 +108,28 @@ Phone first: one column with the chat, the Buffer list as a drawer from the
 left, and the nick list from the right. On a wide screen it shows the TUI's
 three panes. It is React DOM with plain CSS. honk's themes become CSS
 variables. Bun bundles it into the honk binary. It reuses the pure helpers in
-`src/ui/` (fuzzy matching, completion, folded runs, the parser half of
-`format.tsx`).
+`src/ui/` (fuzzy matching, completion, folded runs). It parses no mIRC
+formatting: Lines arrive as spans (ADR 0008).
+
+### Installing it
+
+The web UI can be added to a phone's Home Screen and opens like an app. None
+of this costs anything until `web` is set, so it needs no config key of its
+own.
+
+- The Core serves a manifest with `"display": "standalone"` and icons at 192
+  and 512 pixels.
+- A service worker caches only the app shell: HTML, JS, CSS and icons. It
+  never stores a Line. Lines live in memory and come from the Core again at
+  each attach, so a lost phone holds no messages, and logging out leaves
+  nothing behind. With no network, the app says "not connected".
+- `index.html` always comes from the network first, and the JS and CSS file
+  names carry a hash of their content (`app-3f9a1c.js`). Otherwise a cached
+  old bundle could load against a new Core after an upgrade.
+- `navigator.setAppBadge(n)` shows the unread count on the icon where the
+  browser supports it: iOS 16.4 and later for Home Screen apps, and desktop
+  Chrome. Android Chrome has no badge; there, the notification dot does that
+  job.
 
 ## Why
 
@@ -106,6 +148,10 @@ variables. Bun bundles it into the honk binary. It reuses the pure helpers in
   history and screenshots.
 - **HTTP Basic auth.** The browser sends the password on every request, and
   there is no clean logout.
+- **Pair in Safari, then install.** The installed app on iOS would not have
+  the cookie.
+- **Cache Lines in the service worker for offline reading.** Faster on a bad
+  network, but the phone would keep DMs on disk.
 - **TLS inside honk with ACME.** Bun's `server.reload()` cannot change TLS
   settings, so a renewed certificate needs a restart, and the ACME libraries
   do not describe running on Bun.
