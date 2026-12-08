@@ -151,6 +151,16 @@ test("an invite for your new nick after /nick says you were invited", async () =
 const said = (buffer: string) =>
   server().buffers[buffer]?.messages.filter((x) => x.kind !== "join" && x.kind !== "system") ?? [];
 
+test("a NICK onto the nick of an open DM merges the two, and the screen follows", async () => {
+  irc.sendRaw(":robert!r@h PRIVMSG $NICK :hi from robert");
+  irc.sendRaw(":bob!b@h PRIVMSG $NICK :hi from bob");
+  await until(() => texts("bob").includes("hi from bob") && texts("robert").includes("hi from robert"));
+  m.setActive("alpha", "bob");
+  irc.sendRaw(":bob!b@h NICK robert");
+  await until(() => !server().buffers["bob"]);
+  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "robert" });
+});
+
 test("a draft/multiline message shows as one Line with the BATCH msgid", async () => {
   irc.sendRaw("@msgid=ml1 :alice!a@h BATCH +m draft/multiline #honk");
   irc.sendRaw("@batch=m :alice!a@h PRIVMSG #honk :one");

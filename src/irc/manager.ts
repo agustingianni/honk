@@ -647,16 +647,17 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message) => this.showUnlessIgnored(serverId, buffer, message),
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
-    openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
+    openBuffer: (serverId, name, kind) => this.ensureBuffer(this.handle(serverId), name, kind),
     closeBuffer: (serverId, name) => {
-      this.getControl(serverId).joins.parted(name);
-      this.removeBuffer(serverId, name);
+      const h = this.handle(serverId);
+      h.control.joins.parted(name);
+      this.removeBuffer(h, name);
     },
     cycling: (serverId, channel) => this.getControl(serverId).joins.isCycling(channel),
-    kicked: (serverId, channel, key) => this.onKicked(serverId, channel, key),
-    renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
-    mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
-    renameChannel: (serverId, from, to) => this.onChannelRenamed(serverId, from, to),
+    kicked: (serverId, channel, key) => this.onKicked(this.handle(serverId), channel, key),
+    renameBuffer: (serverId, from, to) => this.renameBuffer(this.handle(serverId), from, to),
+    mergeBuffer: (serverId, from, into) => this.mergeBuffer(this.handle(serverId), from, into),
+    renameChannel: (serverId, from, to) => this.onChannelRenamed(this.handle(serverId), from, to),
     ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
     emit: () => this.emit(),
   });
@@ -665,7 +666,7 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message) => this.showUnlessIgnored(serverId, buffer, message),
     log: (serverId, buffer, input) => this.logRecorder?.chat(serverId, buffer, input),
-    renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
+    renameBuffer: (serverId, from, to) => this.renameBuffer(this.handle(serverId), from, to),
     spoke: (serverId, nick) => this.getControl(serverId).away.spoke(nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.statusmsgOf(serverId),
@@ -1448,13 +1449,14 @@ export class IrcManager {
       exclude: config.logExclude ?? [],
     });
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
+    const h = this.handle(config.id);
     for (const nick of openDms) {
-      if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(config.id, nick, "dm");
+      if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(h, nick, "dm");
     }
     for (const pin of this.pins) {
       // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
       // pinned "!chan" is a channel, which honk rejoins.
-      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
+      if (pin.serverId === config.id) this.ensureBuffer(h, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
     }
     this.reopen.serverAdded(config.id);
     this.emit();
@@ -1927,7 +1929,7 @@ export class IrcManager {
     h.control.ready = true;
     this.settleCasemapping(serverId);
     this.logRecorder?.ready(serverId);
-    this.reloadEarlyBuffers(serverId);
+    this.reloadEarlyBuffers(h);
     if (restored.length > 0) {
       this.pushMessage(
         serverId,
@@ -2326,7 +2328,7 @@ export class IrcManager {
     if (!conn.session.isIn(channel)) return;
     const joined = this.getControl(serverId).joins.joined(channel, replayed);
     if (joined === "part") {
-      this.removeBuffer(serverId, channel);
+      this.removeBuffer(this.handle(serverId), channel);
       this.leave(serverId, channel, "");
       return;
     }
@@ -2870,7 +2872,7 @@ export class IrcManager {
       // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
       if (joins.isCycling(joining)) {
         h.conn?.users.forget(joining);
-        this.onKicked(serverId, joining, joins.key(joining));
+        this.onKicked(h, joining, joins.key(joining));
       }
       this.reopen.joinFailed(serverId, joining);
     }
@@ -2937,27 +2939,28 @@ export class IrcManager {
    * 005 the Log did not know a bouncer's network (BOUNCER_NETID) or the casemapping, so
    * a reopened DM read another Network, and came up empty. Other Lines stay after them.
    */
-  private reloadEarlyBuffers(serverId: string): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.getControl(serverId);
+  private reloadEarlyBuffers(h: ServerHandle): void {
+    const serverId = h.state.id;
+    const server = h.state;
+    const ctrl = h.control;
     if (ctrl.wasReady) return;
     ctrl.wasReady = true;
     const names = ctrl.earlyBuffers;
     ctrl.earlyBuffers = [];
-    if (!server || names.length === 0) return;
+    if (names.length === 0) return;
     for (const early of names) {
       const name = this.bufferKey(serverId, early);
       const buf = server.buffers[name];
       if (!buf) continue;
       const others = buf.messages.filter((m) => m.logId === undefined);
-      putBuffer(server, name, { ...buf, messages: [...this.logScrollback(serverId, name), ...others] });
+      putBuffer(server, name, { ...buf, messages: [...this.logScrollback(h, name), ...others] });
     }
     this.emit();
   }
 
   /** The last Lines of Buffer `name` in the Log, from before this run, as a new Buffer starts. */
-  private logScrollback(serverId: string, name: string): ChatMessage[] {
-    return this.log ? storedMessages(name, this.shownScrollback(this.log, serverId, name)) : [];
+  private logScrollback(h: ServerHandle, name: string): ChatMessage[] {
+    return this.log ? storedMessages(name, this.shownScrollback(this.log, h, name)) : [];
   }
 
   /**
@@ -2966,7 +2969,8 @@ export class IrcManager {
    * entry for a host hides nothing here. Older pages are read until `limit` Lines are
    * found or the Log has no more, so a run of ignored Lines does not end the scrollback.
    */
-  private shownScrollback(log: Log, serverId: string, name: string, before?: LineCursor, limit = SCROLLBACK_LINES): StoredLine[] {
+  private shownScrollback(log: Log, h: ServerHandle, name: string, before?: LineCursor, limit = SCROLLBACK_LINES): StoredLine[] {
+    const serverId = h.state.id;
     const first = log.scrollback(serverId, name, before, limit);
     if (this.ignoreList(serverId).length === 0) return first;
     // A Line of yours under an older nick is still yours.
@@ -2989,16 +2993,16 @@ export class IrcManager {
    * after you closed it does not bring it back. `asked`: you asked for it (/msg #rust).
    */
   private ensureBuffer(
-    serverId: string,
+    h: ServerHandle,
     name: string,
-    kind: BufferKind = bufferKindFor(name, this.chantypes(serverId)),
+    kind: BufferKind = bufferKindFor(name, this.chantypes(h.state.id)),
     asked = false,
   ): BufferState | null {
-    const server = this.servers.get(serverId);
-    if (!server) return null;
+    const serverId = h.state.id;
+    const server = h.state;
     const existing = server.buffers[this.bufferKey(serverId, name)];
     if (existing) return existing;
-    const session = this.conns.get(serverId)?.session;
+    const session = h.conn?.session;
     if (kind === "channel" && !asked && session && !session.isIn(name)) return null;
     // Only an accepted DCC chat opens one (openDccChat), never a line from the server.
     if (kind === "dcc" && !asked) return null;
@@ -3006,12 +3010,12 @@ export class IrcManager {
     const buf = createBuffer(name, kind);
     // A new Buffer starts with its last Lines from the Log, from before this run.
     if (this.log && viaServer(kind)) {
-      buf.messages = this.logScrollback(serverId, name);
-      const ctrl = this.getControl(serverId);
+      buf.messages = this.logScrollback(h, name);
+      const ctrl = h.control;
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
     addBuffer(server, buf);
-    if (kind === "dm") this.conns.get(serverId)?.nickWatch.sync();
+    if (kind === "dm") h.conn?.nickWatch.sync();
     return buf;
   }
 
@@ -3023,13 +3027,13 @@ export class IrcManager {
    *   screen: z (live, 21:35:07)     Log: x, y, z (21:35:07)     -> x, y
    */
   private olderFromLog(
-    serverId: string,
+    h: ServerHandle,
     name: string,
     messages: ChatMessage[],
     limit: number,
   ): ChatMessage[] {
     const before = oldestCursor(messages)!;
-    const older = storedMessages(name, this.shownScrollback(this.log!, serverId, name, before, limit));
+    const older = storedMessages(name, this.shownScrollback(this.log!, h, name, before, limit));
     if (messages[0]!.logId !== undefined) return older;
     // Only Lines near that time can match.
     const kept = messages.filter((m) => m.timestamp <= before.time + LOCAL_CLOCK_WINDOW_MS);
@@ -3051,7 +3055,9 @@ export class IrcManager {
    *   hit in #rust, 9000 Lines after it  -> undefined, the Buffer as it was
    */
   openLogLine(serverId: string, bufferName: string, line: StoredLine): { buffer: string; lineId: string } | undefined {
-    const at = this.logBuffer(serverId, bufferName);
+    const h = this.handles.get(serverId);
+    if (!h) return undefined;
+    const at = this.logBuffer(h, bufferName);
     if (!at) return undefined;
     const { log, server, name } = at;
     const hit = storedMessages(name, [line])[0]!;
@@ -3071,7 +3077,7 @@ export class IrcManager {
         return undefined;
       }
       do {
-        if (this.loadOlder(serverId, name) === 0) break;
+        if (this.loadOlderIn(h, name) === 0) break;
         id = find();
       } while (id === undefined && olderThanBuffer());
     }
@@ -3081,11 +3087,11 @@ export class IrcManager {
   }
 
   /** The open Buffer `bufferName` when honk keeps a Log and the Buffer can load from it. */
-  private logBuffer(serverId: string, bufferName: string) {
-    const server = this.servers.get(serverId);
-    const name = this.bufferKey(serverId, bufferName);
-    const buf = server?.buffers[name];
-    if (!this.log || !server || !buf || !viaServer(buf.kind)) return undefined;
+  private logBuffer(h: ServerHandle, bufferName: string) {
+    const server = h.state;
+    const name = this.bufferKey(server.id, bufferName);
+    const buf = server.buffers[name];
+    if (!this.log || !buf || !viaServer(buf.kind)) return undefined;
     return { log: this.log, server, name, buf };
   }
 
@@ -3096,7 +3102,13 @@ export class IrcManager {
    * MAX_MESSAGES_WITH_HISTORY Lines: the limit is on memory, and the Log keeps the rest.
    */
   loadOlder(serverId: string, bufferName: string): number {
-    const at = this.logBuffer(serverId, bufferName);
+    const h = this.handles.get(serverId);
+    return h ? this.loadOlderIn(h, bufferName) : 0;
+  }
+
+  /** loadOlder, for the server `h`. */
+  private loadOlderIn(h: ServerHandle, bufferName: string): number {
+    const at = this.logBuffer(h, bufferName);
     // An empty Buffer was cleared with /clear, or has nothing to scroll.
     if (!at || at.buf.messages.length === 0) return 0;
     const { server, name, buf } = at;
@@ -3108,7 +3120,7 @@ export class IrcManager {
       }
       return 0;
     }
-    const older = this.olderFromLog(serverId, name, buf.messages, room);
+    const older = this.olderFromLog(h, name, buf.messages, room);
     if (older.length === 0) return 0;
     const messages = [...older, ...buf.messages];
     const messageLimit = Math.max(buf.messageLimit ?? MAX_MESSAGES, messages.length);
@@ -3132,7 +3144,8 @@ export class IrcManager {
   }
 
   /** If Buffer `from` of this server is on screen, `to` is now. */
-  private moveActive(serverId: string, from: string, to: string): void {
+  private moveActive(h: ServerHandle, from: string, to: string): void {
+    const serverId = h.state.id;
     if (this.active?.serverId === serverId && this.active.buffer === from) {
       this.active = { serverId, buffer: to };
     }
@@ -3143,16 +3156,17 @@ export class IrcManager {
    * (`to` undefined): what names it by its key follows. The screen goes to *status for
    * a gone one, and its pin goes away.
    */
-  private bufferKeyChanged(serverId: string, from: string, to: string | undefined): void {
-    this.moveActive(serverId, from, to ?? STATUS_BUFFER);
+  private bufferKeyChanged(h: ServerHandle, from: string, to: string | undefined): void {
+    const serverId = h.state.id;
+    this.moveActive(h, from, to ?? STATUS_BUFFER);
     // A renamed Buffer copied its typing list, which Typing knows under the old key.
     this.typing.clearBuffer(serverId, from);
     if (to !== undefined) this.typing.clearBuffer(serverId, to);
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
-    this.getControl(serverId).history.forgetEdge(from);
-    this.conns.get(serverId)?.nickWatch.sync();
+    h.control.history.forgetEdge(from);
+    h.conn?.nickWatch.sync();
   }
 
   /**
@@ -3160,11 +3174,12 @@ export class IrcManager {
    * config names `from` (or a name that became `from`), honk joins `to` in its place from
    * now on, also after a restart.
    */
-  private onChannelRenamed(serverId: string, from: string, to: string): void {
+  private onChannelRenamed(h: ServerHandle, from: string, to: string): void {
+    const serverId = h.state.id;
     // You are in `to` now, even if you closed a channel of that name before.
-    this.getControl(serverId).joins.forgetLeft(to);
+    h.control.joins.forgetLeft(to);
     const fold = this.foldFor(serverId);
-    const configured = this.servers.get(serverId)?.config.channels ?? [];
+    const configured = h.state.config.channels ?? [];
     const before = this.channelRenames.get(serverId) ?? {};
     let renames = withRename(before, from, to, fold);
     if (!configured.some((name) => fold(name) === fold(from))) renames = withoutRename(renames, from, fold);
@@ -3183,42 +3198,39 @@ export class IrcManager {
    * already exists.
    * A pin follows it and keeps its place.
    */
-  private renameBuffer(serverId: string, from: string, to: string): void {
+  private renameBuffer(h: ServerHandle, from: string, to: string): void {
     // A nick can't become a DCC chat's name ("=bob"), nor a DCC chat a DM.
     if (isDccName(from) || isDccName(to)) return;
-    const server = this.servers.get(serverId);
-    const old = server && renameBuffer(server, from, to);
+    const old = renameBuffer(h.state, from, to);
     if (old === undefined) return;
-    this.bufferKeyChanged(serverId, old, to);
+    this.bufferKeyChanged(h, old, to);
     this.emit();
   }
 
   /** Merges Buffer `from` into Buffer `into` and removes `from`. See mergeBuffers. */
-  private mergeBuffer(serverId: string, from: string, into: string): void {
+  private mergeBuffer(h: ServerHandle, from: string, into: string): void {
     if (isDccName(from) || isDccName(into)) return;
-    const server = this.servers.get(serverId);
-    const merged = server && mergeBuffers(server, from, into);
+    const merged = mergeBuffers(h.state, from, into);
     if (!merged) return;
-    this.bufferKeyChanged(serverId, merged.from, merged.into);
+    this.bufferKeyChanged(h, merged.from, merged.into);
     this.emit();
   }
 
   /** Removes a buffer, and its pin: a channel you left or closed is no longer pinned. */
-  private removeBuffer(serverId: string, bufferName: string): void {
-    const server = this.servers.get(serverId);
-    const removed = server && removeBuffer(server, bufferName);
+  private removeBuffer(h: ServerHandle, bufferName: string): void {
+    const removed = removeBuffer(h.state, bufferName);
     if (removed === undefined) return;
-    this.bufferKeyChanged(serverId, removed, undefined);
+    this.bufferKeyChanged(h, removed, undefined);
     this.emit();
   }
 
   /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
-  private onKicked(serverId: string, channel: string, joinKeyword: string | undefined): void {
-    this.getControl(serverId).joins.kicked(channel, joinKeyword);
-    const server = this.servers.get(serverId);
-    const key = this.bufferKey(serverId, channel);
-    const buf = server?.buffers[key];
-    if (!server || !buf) return;
+  private onKicked(h: ServerHandle, channel: string, joinKeyword: string | undefined): void {
+    h.control.joins.kicked(channel, joinKeyword);
+    const server = h.state;
+    const key = this.bufferKey(server.id, channel);
+    const buf = server.buffers[key];
+    if (!buf) return;
     putBuffer(server, key, { ...buf, kicked: true });
     this.emit();
   }
@@ -3234,10 +3246,10 @@ export class IrcManager {
    * that person opens it again. A pinned one is no longer pinned. *status never closes.
    */
   close(serverId: string, name: string, reason = ""): void {
-    const server = this.servers.get(serverId);
+    const h = this.handles.get(serverId);
     const key = this.bufferKey(serverId, name);
-    const buf = server?.buffers[key];
-    if (!server || !buf || buf.kind === "status") return;
+    const buf = h?.state.buffers[key];
+    if (!h || !buf || buf.kind === "status") return;
     if (buf.kind === "channel") this.leave(serverId, buf.name, reason);
     if (buf.kind === "dcc") this.dcc.chatIn(serverId, key)?.close();
     // Switch first, as a click would: the buffer you land on is read, and loses its badge.
@@ -3247,7 +3259,7 @@ export class IrcManager {
       const next = order[at - 1] ?? order[at + 1] ?? { serverId, buffer: STATUS_BUFFER };
       this.setActive(next.serverId, next.buffer);
     }
-    this.removeBuffer(serverId, key);
+    this.removeBuffer(h, key);
   }
 
   /**
@@ -3326,8 +3338,9 @@ export class IrcManager {
    *   honk ircs://irc.libera.chat/#trap -> #trap: "Press Enter to join #trap on Libera."
    */
   waitToJoin(serverId: string, channels: readonly string[], keys?: Readonly<Record<string, string>>): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
+    const h = this.handles.get(serverId);
+    if (!h) return;
+    const server = h.state;
     this.useKeys(serverId, keys);
     const joinsAnyway = new Set(this.wantedChannels(serverId, server, true).map((name) => this.key(serverId, name)));
     const waiting: string[] = [];
@@ -3339,7 +3352,7 @@ export class IrcManager {
       waiting.push(name);
     }
     for (const name of waiting) {
-      const buf = this.ensureBuffer(serverId, name, "channel", true);
+      const buf = this.ensureBuffer(h, name, "channel", true);
       if (!buf) continue;
       putBuffer(server, this.bufferKey(serverId, name), { ...buf, joinOnEnter: true });
       this.pushMessage(serverId, name, makeMessage("system", joinOnEnterText(name, server.name)));
@@ -3524,10 +3537,12 @@ export class IrcManager {
     batch?: HistoryBatch,
     beforeLineId?: string,
   ): boolean {
-    const server = this.servers.get(serverId);
+    const h = this.handles.get(serverId);
+    if (!h) return false;
+    const server = h.state;
     const bufferName = this.bufferKey(serverId, targetName);
-    const buf = this.ensureBuffer(serverId, bufferName);
-    if (!server || !buf) return false;
+    const buf = this.ensureBuffer(h, bufferName);
+    if (!buf) return false;
     // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
     // server: a server could send one "from =bob" to fake the chat.
     if (buf.kind === "dcc" && !message.dcc && message.kind !== "system" && message.kind !== "error") return false;
@@ -4237,7 +4252,8 @@ export class IrcManager {
   }
 
   openDm(serverId: string, nick: string): void {
-    this.ensureBuffer(serverId, nick, "dm");
+    const h = this.handles.get(serverId);
+    if (h) this.ensureBuffer(h, nick, "dm");
     this.setActive(serverId, nick);
   }
 
@@ -4322,7 +4338,7 @@ export class IrcManager {
   private demo = new Demo({
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
-    openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
+    openBuffer: (serverId, name, kind) => this.ensureBuffer(this.handle(serverId), name, kind),
     closeBuffer: (serverId, name) => this.close(serverId, name),
     focus: (serverId, name) => this.setActive(serverId, name),
     clearReadDivider: (serverId, name) => this.clearReadDivider(serverId, name),
@@ -4348,7 +4364,7 @@ export class IrcManager {
     welcomeNick: () => this.welcomeNick(),
     clearNotices: () => this.clearNotices(),
     // A buffer you ask for (/msg #rust) opens, even for a channel you are not in.
-    openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
+    openBuffer: (serverId, name) => void this.ensureBuffer(this.handle(serverId), name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),
@@ -4432,7 +4448,8 @@ export class IrcManager {
    */
   private openDccChat(serverId: string, nick: string): string {
     const key = this.bufferKey(serverId, `=${nick}`);
-    this.ensureBuffer(serverId, key, "dcc", true);
+    const h = this.handles.get(serverId);
+    if (h) this.ensureBuffer(h, key, "dcc", true);
     this.setActive(serverId, key);
     return key;
   }
