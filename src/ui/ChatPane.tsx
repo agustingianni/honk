@@ -1193,6 +1193,7 @@ export function ChatPane({
           {...inputColors()}
           onInput={handleInput}
           onSubmit={handleSubmit}
+          holdsSecret={holdsPassword}
         />
         {typingShown ? <text fg={theme.fgMuted}>{typingLabel}</text> : null}
       </box>

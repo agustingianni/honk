@@ -30,7 +30,7 @@ description: honk's keys, how to change them, and the Option key on macOS.
 | Alt+A, Alt+E | Move to the start or end of the row in a long line that wraps. In a line on one row, the same as Ctrl+A and Ctrl+E |
 | Ctrl+K | Delete from the cursor to the end of the input |
 | Ctrl+W, Alt+D, Ctrl+U | Delete a word back, a word forward, or to the start of the input |
-| Ctrl+Y | Paste the text deleted last. Ctrl+W, Alt+D, Ctrl+U, Ctrl+K and Ctrl+Shift+D save what they delete, as in a shell, and deletes in a row add up: Ctrl+W twice saves two words. Backspace, Delete and Ctrl+D save nothing. The saved text is the same in every buffer, and is not the clipboard |
+| Ctrl+Y | Paste the text deleted last. In the chat input, every key that deletes a word or to the start or end saves what it deletes, as in a shell: Ctrl+W, Alt+D, Ctrl+U, Ctrl+K, Ctrl+Shift+D, and Ctrl or Alt with Backspace or Delete. Deletes in a row add up: Ctrl+W twice saves two words. Backspace, Delete and Ctrl+D save nothing, and neither does a line with a password, such as one of `/oper`. The saved text is the same in every buffer, and is not the clipboard. The omnibox's input does not save |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
 | Shift+Left, Shift+Right | With chat text selected and nothing typed in the input, move the end of the selection one character left or right, and copy it again. After a double-click, one word |

@@ -90,6 +90,39 @@ test("a typed letter ends a run of deletes: the next delete saves only its own t
   await inputIs(app, "one two x");
 });
 
+test("a key honk takes before the input, such as PageUp, also ends a run of deletes", async () => {
+  const app = await start();
+  await type(app, "one two three");
+  await ctrl(app, "w");
+  await act(async () => app.mockInput.pressKey("\x1b[5~"));
+  await ctrl(app, "w");
+  await inputIs(app, "one");
+  await ctrl(app, "a");
+  await ctrl(app, "y");
+  await inputIs(app, "two one");
+});
+
+test("a delete that takes nothing keeps the run going", async () => {
+  const app = await start();
+  await type(app, "one two three");
+  await ctrl(app, "w");
+  // The cursor is at the end: Ctrl+K takes nothing.
+  await ctrl(app, "k");
+  await ctrl(app, "w");
+  await ctrl(app, "y");
+  await inputIs(app, "one two three");
+});
+
+test("a line with a password is not saved", async () => {
+  const app = await start();
+  await type(app, "keep");
+  await ctrl(app, "u");
+  await type(app, "/oper admin hunter2");
+  await ctrl(app, "u");
+  await ctrl(app, "y");
+  await inputIs(app, "keep");
+});
+
 test("Ctrl+U and Ctrl+Shift+D save what they delete", async () => {
   const app = await start(oneServer(), true);
   await type(app, "hello world");

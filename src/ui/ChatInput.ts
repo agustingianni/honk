@@ -2,16 +2,29 @@ import { InputRenderable, type InputRenderableOptions, type KeyEvent, type Rende
 import { extend } from "@opentui/react";
 
 /**
- * The text the delete keys saved last, for Ctrl+Y: one per renderer, so all buffers of a
- * honk share it, and a hosted honk keeps each user's own. It can't live in the chat
- * input, which is made again when a Context view closes.
+ * What the delete keys saved, for Ctrl+Y: one per renderer, so all buffers of a honk share
+ * it, and a hosted honk keeps each user's own. It can't live in the chat input, which is
+ * made again when a Context view closes.
  */
-const killSlots = new WeakMap<RenderContext, { text: string }>();
-
-/** The text and the cursor (a UTF-16 index) right after a delete that saved its text. */
-interface AfterKill {
+interface Killed {
+  /** The text saved last, or "" before the first delete. */
   text: string;
-  cursor: number;
+  /** Key presses so far, counted also when a handler before the input takes the key. */
+  keys: number;
+  /** The last delete: the key it came on, and the text and cursor (a UTF-16 index) it left. */
+  last?: { key: number; text: string; cursor: number };
+}
+
+const killed = new WeakMap<RenderContext, Killed>();
+
+function killedFor(ctx: RenderContext): Killed {
+  let k = killed.get(ctx);
+  if (!k) {
+    const fresh: Killed = { text: "", keys: 0 };
+    ctx.keyInput.on("keypress", () => fresh.keys++);
+    killed.set(ctx, (k = fresh));
+  }
+  return k;
 }
 
 /**
@@ -28,6 +41,8 @@ export interface ChatInputOptions extends InputRenderableOptions {
   onSubmit?: (value: string) => void;
   /** Whether it has the keys. */
   focused?: boolean;
+  /** Whether a text holds a password: the delete keys don't save from such a text. */
+  holdsSecret?: (text: string) => boolean;
 }
 
 /**
@@ -53,24 +68,19 @@ export class ChatInputRenderable extends InputRenderable {
     this.flexBasis = options.flexBasis ?? 0;
     this.flexShrink = options.flexShrink ?? 1;
     this.maxRows = options.maxRows ?? 1;
+    this.holdsSecret = options.holdsSecret;
+    // Counts keys from now on, before this input listens for any.
+    killedFor(ctx);
     this.on("line-info-change", () => this.fitText());
   }
 
-  /** Where the last key's delete left the text, or undefined when the last key was another. */
-  private afterKill: AfterKill | undefined;
-  /** afterKill as it was when the key being handled now arrived. */
-  private killBefore: AfterKill | undefined;
+  /** See ChatInputOptions.holdsSecret. */
+  holdsSecret: ((text: string) => boolean) | undefined;
 
-  /**
-   * Ctrl+Y pastes the text saved last, as in a shell. Each key also ends a run of
-   * deletes, unless it deletes too (see kill).
-   */
+  /** Ctrl+Y pastes the text saved last, as in a shell. */
   override handleKeyPress(key: KeyEvent): boolean {
-    this.killBefore = this.afterKill;
-    this.afterKill = undefined;
     if (key.ctrl && key.name === "y" && !key.meta && !key.shift && !key.super && !key.hyper) {
-      const slot = killSlots.get(this.ctx);
-      if (slot) this.insertText(slot.text);
+      this.insertText(killedFor(this.ctx).text);
       return true;
     }
     return super.handleKeyPress(key);
@@ -97,16 +107,26 @@ export class ChatInputRenderable extends InputRenderable {
   /**
    * Runs `remove`, a delete, and saves what it took. Deletes in a row join, as in Emacs:
    * in "one two three|", Ctrl+W Ctrl+W saves "two three". A backward delete goes in front
-   * of the saved text, a forward one after it. A row ends at any other key, or when the
-   * text or the cursor changed since the last delete.
+   * of the saved text, a forward one after it. A row ends at any other key, also one honk
+   * takes before the input, such as PageUp, and when the text or the cursor changed since
+   * the last delete. A delete that takes nothing keeps the row going.
    */
   private kill(direction: "backward" | "forward", remove: () => boolean): boolean {
+    const k = killedFor(this.ctx);
     const before = this.plainText;
     const cursorBefore = this.cursorIndex;
+    const joins = k.last !== undefined && k.last.key === k.keys - 1 && k.last.text === before && k.last.cursor === cursorBefore;
     const result = remove();
     const after = this.plainText;
     const taken = before.length - after.length;
-    if (taken <= 0) return result;
+    if (this.holdsSecret?.(before)) {
+      k.last = undefined;
+      return result;
+    }
+    if (taken <= 0) {
+      if (joins) k.last = { ...k.last!, key: k.keys };
+      return result;
+    }
     // Each delete leaves the cursor where the deleted text started. Where the text says
     // otherwise, the deleted text starts where `before` and `after` first differ.
     const cursor = this.cursorIndex;
@@ -116,12 +136,9 @@ export class ChatInputRenderable extends InputRenderable {
       while (start < after.length && before[start] === after[start]) start++;
     }
     const text = before.slice(start, start + taken);
-    const last = this.killBefore;
-    const joins = last !== undefined && last.text === before && last.cursor === cursorBefore;
-    const slot = killSlots.get(this.ctx);
-    if (joins && slot) slot.text = direction === "backward" ? text + slot.text : slot.text + text;
-    else killSlots.set(this.ctx, { text });
-    this.afterKill = { text: after, cursor };
+    if (!joins) k.text = text;
+    else k.text = direction === "backward" ? text + k.text : k.text + text;
+    k.last = { key: k.keys, text: after, cursor };
     return result;
   }
 
