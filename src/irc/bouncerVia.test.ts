@@ -5,7 +5,7 @@ import type { ServerConfig } from "../types.ts";
 import { serverVia } from "../ui/display.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import { reloadWith, testConfigPath } from "./reloadTesting.ts";
+import { reloadWith, testConfigPath } from "./testReload.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;

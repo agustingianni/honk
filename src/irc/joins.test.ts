@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
-import { reloadWith, testConfigPath } from "./reloadTesting.ts";
+import { reloadWith, testConfigPath } from "./testReload.ts";
 
 /**
  * What honk remembers between a /join, a /part, a /cycle, a kick and a reconnect: the

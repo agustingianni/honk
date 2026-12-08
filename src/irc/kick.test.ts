@@ -3,7 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import { reloadWith, testConfigPath } from "./reloadTesting.ts";
+import { reloadWith, testConfigPath } from "./testReload.ts";
 
 /** Being kicked: the channel stays open, dimmed, until you /join it again or close it. */
 
