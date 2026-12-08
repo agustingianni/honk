@@ -79,6 +79,12 @@ test("a new entry opens and connects; a removed one closes", async () => {
   expect(ids()).toEqual(["lab"]);
 });
 
+test("a new entry is named by its name, not its id", async () => {
+  await startOnAlpha();
+  writeConfig([entry("otw", alpha), { ...entry("lab", beta, ["#lab"]), name: "Lab Net" }]);
+  expect(reload()).toBe(`Reloaded ${configPath}: opened Lab Net.`);
+});
+
 test("a new channel is joined without a new connection", async () => {
   await startOnAlpha();
   const clients = alpha.clientList().map((c) => c.id);
