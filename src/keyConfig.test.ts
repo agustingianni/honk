@@ -64,6 +64,7 @@ test("each refusal says what is wrong", () => {
   expect(refusal({ omnibox: "ctrl+k" })).toBe('"keys.omnibox" has "ctrl+k", which deletes to the end of the input');
   expect(refusal({ closeBuffer: "alt+shift+1" })).toContain('write the character it types, such as "alt+!"');
   expect(refusal({ closeBuffer: "ctrl+w" })).toBe('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
+  expect(refusal({ closeBuffer: "ctrl+y" })).toBe('"keys.closeBuffer" has "ctrl+y", which pastes the text deleted last in the input');
   expect(refusal({ closeBuffer: "ctrl+h" })).toContain("is Backspace in most terminals");
   expect(refusal({ closeBuffer: "ctrl+g", nextBuffer: "ctrl+g" })).toBe('"keys.nextBuffer" has "ctrl+g", which "keys.closeBuffer" has too');
 });

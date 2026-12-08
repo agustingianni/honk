@@ -66,7 +66,7 @@ export const InputHint = memo(function InputHint({
   const hint = commandHint(line);
   if (!hint || !input) return null;
   // At the end by the input's own count, so a wide character can't make two counts disagree.
-  if (input.editBuffer.cellOffsetToStringIndex(input.cursorOffset) < input.plainText.length) return null;
+  if (input.cursorIndex < input.plainText.length) return null;
   const start = input.visualCursor.visualCol + (/\s$/.test(line) ? 0 : 1);
   const room = input.width - start;
   if (room < MIN_ROOM) return null;

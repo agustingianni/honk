@@ -70,7 +70,7 @@ export async function renderApp(
   logSearch: LogSearch,
   manager = welcome(),
   props: Partial<ComponentProps<typeof App>> = {},
-  size = { width: 100, height: 30 },
+  size: { width: number; height: number; kittyKeyboard?: boolean } = { width: 100, height: 30 },
 ) {
   const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer, resize } = await testRender(
     <App
