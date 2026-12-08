@@ -772,6 +772,11 @@ export function ChatPane({
     const next = { ...active, matches };
     const selected = active.matches[active.index]?.label;
     const index = matches.findIndex((m) => m.label === selected);
+    // A list that only shows its matches never changes the input (see TabCompletion).
+    if (active.preview) {
+      setCompletion({ ...next, index: Math.max(0, index) });
+      return;
+    }
     // The selected match is still there, and the input already holds it.
     if (index >= 0 || matches.length === 0) setCompletion({ ...next, index: Math.max(0, index) });
     else selectMatch(next, 0);
@@ -1071,7 +1076,8 @@ export function ChatPane({
     setInputValue(val);
     if (!programmaticRef.current) {
       // Typing goes on from the match in the input, and the list closes. A list that only
-      // shows emoji finds them again for the new text, and stays open while some match.
+      // shows emoji finds them again for the new text. It closes when none match, and
+      // Tab opens it again.
       const active = completionRef.current;
       if (active?.preview) {
         const at = { typed: val, cursor: inputCursor(val) };

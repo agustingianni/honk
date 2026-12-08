@@ -11,6 +11,9 @@ export const EMOJI: ReadonlyMap<string, string> = (() => {
 /** The rank of each emoji in POPULAR_EMOJI, by the emoji: "+1" and "thumbsup" share one. */
 const POPULARITY = new Map(POPULAR_EMOJI.map((name, rank) => [EMOJI.get(name), rank] as const));
 
+/** True for the characters between the words of a shortcode: "heart_eyes", "t-rex". */
+const isSeparator = (c: string | undefined) => c === "_" || c === "-";
+
 /** A shortcode that matched, and the indexes in it of the letters that matched. */
 export interface EmojiMatch {
   name: string;
@@ -18,9 +21,10 @@ export interface EmojiMatch {
 }
 
 /**
- * Where `query` matches `name` at the start of its parts, the words between "_". The
- * query is cut into pieces, and each piece must start a part, in order. Parts may be
- * skipped. An "_" in the query only ends a piece. Returns the matched indexes, or null:
+ * Where `query` matches `name` at the start of its parts, the words between "_" or "-"
+ * ("t-rex"). The query is cut into pieces, and each piece must start a part, in order.
+ * Parts may be skipped. An "_" or "-" in the query only ends a piece. Returns the
+ * matched indexes, or null:
  *
  *   "hee"   in "heart_eyes"  -> [0, 1, 6]      ("he" + "e")
  *   "heart" in "heartpulse"  -> [0, 1, 2, 3, 4]
@@ -30,15 +34,15 @@ export interface EmojiMatch {
  */
 export function matchWordStarts(query: string, name: string): number[] | null {
   const starts = [0];
-  for (let i = 0; i < name.length; i++) if (name[i] === "_") starts.push(i + 1);
+  for (let i = 0; i < name.length; i++) if (isSeparator(name[i])) starts.push(i + 1);
 
   const from = (q: number, part: number): number[] | null => {
-    while (query[q] === "_") q++;
+    while (isSeparator(query[q])) q++;
     if (q === query.length) return [];
     for (let p = part; p < starts.length; p++) {
       const start = starts[p]!;
       let length = 0;
-      while (q + length < query.length && query[q + length] === name[start + length] && name[start + length] !== "_") {
+      while (q + length < query.length && query[q + length] === name[start + length] && !isSeparator(name[start + length])) {
         length++;
       }
       for (let take = length; take > 0; take--) {
@@ -56,15 +60,16 @@ export function matchWordStarts(query: string, name: string): number[] | null {
  * with it, then the rest. In each group the most used emoji come first (see
  * POPULAR_EMOJI), and the others keep the order of the table, which is Unicode's: faces
  * and hands first, flags last. The case of the query does not matter, since all
- * shortcodes are lowercase.
+ * shortcodes are lowercase. An emoji with several names shows once, by its best one:
+ * "+1" and "thumbsup" are both 👍.
  *
  *   "fir" -> fire, firefighter, fire_engine, ...
  *   "ok"  -> ok_hand, ok_person, ...      (the exact name "ok" is a rare one, 🆗, and comes later)
  */
 export function searchEmoji(query: string): EmojiMatch[] {
   const q = query.toLowerCase();
-  // Underscores only end pieces (see matchWordStarts): with nothing else, all would match.
-  if (!q.replace(/_/g, "")) return [];
+  // Separators only end pieces (see matchWordStarts): with nothing else, all would match.
+  if ([...q].every(isSeparator)) return [];
   const prefix: EmojiMatch[] = [];
   const rest: EmojiMatch[] = [];
   for (const name of EMOJI.keys()) {
@@ -78,5 +83,11 @@ export function searchEmoji(query: string): EmojiMatch[] {
   const rank = (m: EmojiMatch) => POPULARITY.get(EMOJI.get(m.name)) ?? POPULAR_EMOJI.length;
   // A stable sort, so the others keep the table order of EMOJI.keys().
   const byUse = (a: EmojiMatch, b: EmojiMatch) => rank(a) - rank(b);
-  return [...prefix.sort(byUse), ...rest.sort(byUse)];
+  const seen = new Set<string>();
+  return [...prefix.sort(byUse), ...rest.sort(byUse)].filter((m) => {
+    const emoji = EMOJI.get(m.name)!;
+    if (seen.has(emoji)) return false;
+    seen.add(emoji);
+    return true;
+  });
 }

@@ -53,9 +53,24 @@ describe("searchEmoji", () => {
     expect(searchEmoji("sw").slice(0, 2).map((m) => m.name)).toEqual(["sweat_smile", "sweat"]);
   });
 
-  test("finds nothing for underscores alone", () => {
+  test("finds nothing for separators alone", () => {
     expect(searchEmoji("_")).toEqual([]);
     expect(searchEmoji("__")).toEqual([]);
+    expect(searchEmoji("-")).toEqual([]);
+  });
+
+  test("splits words at a hyphen too", () => {
+    expect(matchWordStarts("rex", "t-rex")).toEqual([2, 3, 4]);
+    expect(searchEmoji("potable").map((m) => m.name)).toContain("non-potable_water");
+  });
+
+  test("shows an emoji with several names once, by its best name", () => {
+    // "shoe" and "mans_shoe" are both 👞, and both match "s".
+    expect(EMOJI.get("shoe")).toBe(EMOJI.get("mans_shoe")!);
+    for (const query of ["s", "f", "b", "la"]) {
+      const emoji = searchEmoji(query).map((m) => EMOJI.get(m.name));
+      expect(emoji.length).toBe(new Set(emoji).size);
+    }
   });
 
   test("finds signs such as +1", () => {
