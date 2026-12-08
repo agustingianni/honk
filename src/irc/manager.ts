@@ -988,7 +988,7 @@ export class IrcManager {
     });
     const joins = new Joins({ fold });
     const asked = new AskedReplies({ fold });
-    const handle = new ServerHandle(server, createControl(whois, missed, missedDms, motd, away, history, joins, asked));
+    const handle: ServerHandle = new ServerHandle(server, createControl(whois, missed, missedDms, motd, away, history, joins, asked));
     this.handles.set(serverId, handle);
     return handle;
   }
@@ -1352,6 +1352,8 @@ export class IrcManager {
    * remembered server a link opened: the link's nick and connect are for this run only,
    * and honk saves what it remembered. The link's channels wait for Enter (see
    * waitToJoin), and one you join is saved, as after any /join.
+   *
+   * Returns the server's state.
    */
   addServer(
     config: ServerConfig,
@@ -1359,7 +1361,7 @@ export class IrcManager {
     renames: ChannelRenames = {},
     added?: ServerControl["added"],
     linkOnly?: LinkOnly,
-  ): void {
+  ): ServerState {
     // Another server takes the id of one closed in this run: the closed one's pins are not its own.
     if (this.closedServers.delete(config.id)) {
       this.pins = this.pins.filter((p) => p.serverId !== config.id);
@@ -1427,6 +1429,7 @@ export class IrcManager {
     if (config.autoConnect !== false && config.host) {
       void this.connectServer(config.id);
     }
+    return h.state;
   }
 
   /**
@@ -3979,8 +3982,7 @@ export class IrcManager {
       const h = this.handles.get(entry.id);
       if (!h) {
         if (this.closedServers.has(entry.id)) continue;
-        this.addServer(entry);
-        done.opened.push(this.handles.get(entry.id)?.state.name ?? entry.id);
+        done.opened.push(this.addServer(entry).name);
         continue;
       }
       const server = h.state;
