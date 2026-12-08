@@ -127,7 +127,7 @@ export const DEMO_NETWORKS: DemoNetwork[] = [
           { mins: 24, kind: "message", from: "robin", text: "is there a way to load older messages?" },
           { mins: 23, kind: "message", from: "alice", text: "/history, if the network supports chathistory. libera does" },
           { mins: 22, kind: "message", from: "gander", text: "[@] heads up ops: I'm away this weekend, alice has the keys" },
-          { mins: 9, kind: "message", from: "mallard", text: "goose: the new omnibox is great, ctrl+k and type", unread: true },
+          { mins: 9, kind: "message", from: "mallard", text: "goose: the new omnibox is great, ctrl+o and type", unread: true },
           { mins: 8, kind: "message", from: "mallard", text: "it finds channels, DMs and people", unread: true },
           { mins: 6, kind: "message", from: "pip", text: "and alt+up / alt+down to walk through channels", unread: true },
           { mins: 2, kind: "action", from: "quill", text: "honks approvingly", unread: true },

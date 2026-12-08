@@ -6,7 +6,7 @@ description: Pin channels and DMs to the top of the sidebar and reach them with 
 Type `/pin` in a channel or DM to keep it in the Pinned section at the top of
 the sidebar, above all servers. It leaves its server's group, and pins keep the
 order you pinned them in. `/unpin` puts it back in its server's group. In the
-omnibox (Ctrl+K, then `>`), "Sidebar: Pin" and "Sidebar: Unpin" work on any
+omnibox (Ctrl+O, then `>`), "Sidebar: Pin" and "Sidebar: Unpin" work on any
 channel or DM of any server (type part of its name, such as `>pin rust`), and
 "Sidebar: Move Pin Up" and "Sidebar: Move Pin Down" change the order.
 
@@ -73,6 +73,6 @@ The last row says how many buffers are hidden, and a click on it shows them
 all again. Alt+H again does the same. In the omnibox, the actions are
 "Sidebar: Show Only Pinned and Unread" and "Sidebar: Show All". Alt+Up and
 Alt+Down walk only the buffers that are not hidden, also with the sidebar
-closed (Ctrl+B), and closing the buffer on screen goes to one of them. Ctrl+K
+closed (Ctrl+B), and closing the buffer on screen goes to one of them. Ctrl+O
 still finds the hidden ones. honk saves the choice in its state file, so it stays on after a
 restart.

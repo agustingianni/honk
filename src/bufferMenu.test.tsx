@@ -139,7 +139,7 @@ test("a left-click on a channel name in a message still goes to it", async () =>
 
 test("the > list takes the channel's rows from the same place: it offers Channel: Ban List", async () => {
   const app = await inRust();
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText(">ban"));
   expect(await app.screenUntil((s) => s.includes("Channel: Ban List"))).toContain("Channel: Ban List");
 });
@@ -153,9 +153,9 @@ async function sidebarCell(app: App, text: string): Promise<{ x: number; y: numb
   return cellOf((await app.screenUntil((s) => s.includes(text))).split("\n"), text);
 }
 
-/** Opens the omnibox with Ctrl+K, and waits `wait` ms: until then a click on the backdrop does nothing. */
+/** Opens the omnibox with Ctrl+O, and waits `wait` ms: until then a click on the backdrop does nothing. */
 async function openOmnibox(app: App, wait = DOUBLE_CLICK_MS + 50): Promise<string[]> {
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => {
     await Bun.sleep(wait);
   });

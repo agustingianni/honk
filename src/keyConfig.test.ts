@@ -60,7 +60,8 @@ test("each refusal says what is wrong", () => {
   expect(refusal({ closeBuffer: "shift+tab" })).toContain("steps back in the completion list");
   expect(refusal({ closeBuffer: "alt+constructor" })).toContain("is not a key");
   expect(refusal({ closeBuffer: "tostring+w" })).toContain("is not a key");
-  expect(refusal({ pin1: "ctrl+k" })).toBe('"keys.pin1" has "ctrl+k", which opens the omnibox. Give "keys.omnibox" another key too');
+  expect(refusal({ pin1: "ctrl+o" })).toBe('"keys.pin1" has "ctrl+o", which opens the omnibox. Give "keys.omnibox" another key too');
+  expect(refusal({ omnibox: "ctrl+k" })).toBe('"keys.omnibox" has "ctrl+k", which deletes to the end of the input');
   expect(refusal({ closeBuffer: "alt+shift+1" })).toContain('write the character it types, such as "alt+!"');
   expect(refusal({ closeBuffer: "ctrl+w" })).toBe('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
   expect(refusal({ closeBuffer: "ctrl+h" })).toContain("is Backspace in most terminals");
@@ -90,7 +91,7 @@ test("the leader key can change, and keys after it may be plain keys", () => {
 });
 
 test("the omnibox's key can move when the config gives the omnibox another one", () => {
-  expect(readKeys("honk.json", { pin1: "ctrl+k", omnibox: "alt+o" })).toEqual({ pin1: ["ctrl+k"], omnibox: ["alt+o"] });
+  expect(readKeys("honk.json", { pin1: "ctrl+o", omnibox: "alt+o" })).toEqual({ pin1: ["ctrl+o"], omnibox: ["alt+o"] });
 });
 
 test("Alt+Shift+W reaches honk as \"W\" with Shift, and is \"alt+shift+w\"", () => {

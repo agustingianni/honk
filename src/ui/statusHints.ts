@@ -2,7 +2,7 @@ import type { UpdateNotice } from "../types.ts";
 import { type Action, keyName, pinRangeName, switchBufferName } from "../keys.ts";
 
 export interface Hint {
-  /** Drawn in the accent color, such as "^K", or the new version "v0.3.0". */
+  /** Drawn in the accent color, such as "^O", or the new version "v0.3.0". */
   key: string;
   label: string;
   /** Lower stays longer when space runs out. */
@@ -72,7 +72,7 @@ function hint(action: Action, priority: number, shown = true, afterLeader = fals
  * The right side of the status bar. The keys people need most stay longest, and the
  * panel keys drop first: the panels are on screen already. A newer release shows
  * first, as "v0.3.0 available: honk upgrade". It stays longer than every key hint but
- * ^K omnibox and ^C quit, and when the long form does not fit, it shortens to
+ * ^O omnibox and ^C quit, and when the long form does not fit, it shortens to
  * "v0.3.0 available".
  */
 export function statusHints(o: StatusHintOptions, room: number): Hint[] {

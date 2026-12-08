@@ -105,7 +105,7 @@ check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set, in
 `--demo`, and when the config sets a [proxy](/honk/docs/guides/proxy-and-tor/).
 
 To check now, type `/update`, or pick `App: Check for Updates` in the omnibox
-(Ctrl+K, then `>`). It asks GitHub at once, and answers in the buffer on screen,
+(Ctrl+O, then `>`). It asks GitHub at once, and answers in the buffer on screen,
 also when you have the latest release:
 
 ```

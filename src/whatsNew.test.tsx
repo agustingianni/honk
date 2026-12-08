@@ -18,7 +18,7 @@ async function omnibox(query: string, opts: { update?: boolean; openLink?: (url:
   manager.setActive("alpha", "*status");
   if (opts.update) manager.showUpdate({ latest: "v0.3.0", upgradeable: true }, []);
   const app = await renderApp(NO_LOG, manager, opts.openLink ? { openLink: opts.openLink } : {});
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText(query));
   return app;
 }

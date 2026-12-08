@@ -9,7 +9,7 @@
 //   b  back to the previous theme, to change the answer
 //   q  quit. Every answer is saved at once, so the next run continues here.
 //
-// All other keys go to honk, so Ctrl+K opens the omnibox in the theme under
+// All other keys go to honk, so Ctrl+O opens the omnibox in the theme under
 // review. While the omnibox is open, y, n, b and q still answer the review.
 //
 // Answers go to scripts/theme-review.json. Kept themes go to

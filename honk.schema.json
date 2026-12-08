@@ -733,7 +733,7 @@
                   "const": false
                 }
               ],
-              "description": "Keys that open the omnibox. Default: \"ctrl+k\". [], \"none\" or false: no key."
+              "description": "Keys that open the omnibox. Default: \"ctrl+o\". [], \"none\" or false: no key."
             },
             "search": {
               "anyOf": [
@@ -767,7 +767,7 @@
                   "const": false
                 }
               ],
-              "description": "Keys that show the newest image link. Default: \"ctrl+o\". [], \"none\" or false: no key."
+              "description": "Keys that show the newest image link. Default: no key. [], \"none\" or false: no key."
             },
             "toggleSidebar": {
               "anyOf": [

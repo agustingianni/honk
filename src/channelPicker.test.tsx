@@ -115,7 +115,7 @@ test("Enter on a channel you are in goes to its Buffer, with no second JOIN", as
 
 test("Alt+L does nothing while the omnibox is open", async () => {
   const p = await picker();
-  await act(async () => p.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => p.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => p.mockInput.pressKey("l", { meta: true }));
   await p.screen();
   expect(p.lists()).toHaveLength(0);
@@ -132,7 +132,7 @@ test("on a server that is not connected, the picker says so", async () => {
 
 test("the omnibox action opens the picker", async () => {
   const p = await picker();
-  await act(async () => p.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => p.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => p.mockInput.typeText(">list chan"));
   await p.screenUntil((x) => x.includes("Server: List Channels on alpha"));
   await act(async () => p.mockInput.pressEnter());

@@ -72,7 +72,7 @@ test("typing filters, Esc clears the filter, then goes back to the chat", async 
 test("a jump to a buffer goes back to the chat", async () => {
   const { app, manager } = await openSettings({ servers: [] });
   await act(async () => manager.setActive("alpha", "*status"));
-  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText("status"));
   await app.screenUntil((s) => s.includes("*status"));
   await act(async () => app.mockInput.pressEnter());

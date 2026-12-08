@@ -1,7 +1,7 @@
 /**
  * Image previews in the chat (#31): a dim placeholder line under each image link, and
  * an overlay that shows the image. Nothing is downloaded until you ask: a click on the
- * placeholder, Ctrl+O, or /preview. See src/images/fetchImage.ts for the checks on the
+ * placeholder, the preview key, or /preview. See src/images/fetchImage.ts for the checks on the
  * download.
  *
  *   12:04 olaf | look at this https://i.example.com/cat.png
@@ -74,10 +74,10 @@ export function ImagePreviewProvider({
   return <ImagePreviewContext.Provider value={value}>{children}</ImagePreviewContext.Provider>;
 }
 
-/** What /preview and Ctrl+O say when "images.preview" is "off". */
+/** What /preview and the preview key say when "images.preview" is "off". */
 export const PREVIEWS_OFF_TEXT =
   'Image previews are off. To turn them on, set "images": {"preview": "click"} in the config.';
-/** What /preview alone and Ctrl+O say when the buffer has no image link. */
+/** What /preview alone and the preview key say when the buffer has no image link. */
 export const NO_IMAGE_LINK_TEXT = "No image link in this buffer. Type /preview <url> to show one.";
 
 /** The image links a chat line gets placeholders for, from its parsed `segments`. None when previews are off. */
@@ -86,7 +86,7 @@ export function useImageLinks(text: string, segments: readonly { href?: string }
   return previewsOn && segments && mayHaveImageLink(text) ? imageLinks(segments) : [];
 }
 
-/** The last image link in these chat lines, newest first, or undefined. For Ctrl+O and /preview alone. */
+/** The last image link in these chat lines, newest first, or undefined. For /preview alone and the preview key. */
 export function newestImageLink(messages: readonly ChatMessage[]): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const { kind, text } = messages[i]!;
@@ -302,7 +302,7 @@ export function ImageOverlay({
   load = loadImage,
 }: {
   href: string;
-  /** honk picked the link, not you (Ctrl+O, /preview alone): ask before loading it. */
+  /** honk picked the link, not you (/preview alone, the preview key): ask before loading it. */
   ask?: boolean;
   protocol: ImageProtocol;
   screenWidth: number;

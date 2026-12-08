@@ -46,7 +46,7 @@ To look around first, without connecting anywhere, run `honk --demo`.
 
 | Key | Does |
 |---|---|
-| Ctrl+K | Open the omnibox: jump to a channel, DM or nick, or run a command |
+| Ctrl+O | Open the omnibox: jump to a channel, DM or nick, or run a command |
 | Alt+Up, Alt+Down | Previous or next channel or DM |
 | Tab | Complete a nick, channel or command |
 | Ctrl+F | Search your chat logs |

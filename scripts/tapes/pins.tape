@@ -6,7 +6,7 @@ Source scripts/tapes/setup.tape
 Sleep 1s
 
 # Pin #bun and #birds.
-Ctrl+K
+Ctrl+O
 Sleep 500ms
 Type "bun"
 Sleep 600ms
@@ -16,7 +16,7 @@ Type "/pin"
 Sleep 400ms
 Enter
 Sleep 1.2s
-Ctrl+K
+Ctrl+O
 Sleep 500ms
 Type "birds"
 Sleep 600ms
@@ -29,7 +29,7 @@ Sleep 1.2s
 
 # Go to #honk, then jump to pin 1 and pin 2. VHS can't send Alt with a digit,
 # so this uses Ctrl+X 1 and Ctrl+X 2, the same keys through the leader key.
-Ctrl+K
+Ctrl+O
 Sleep 500ms
 Type "honk"
 Sleep 600ms

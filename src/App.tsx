@@ -164,17 +164,17 @@ export function App({
   }, []);
   const [hit, setHit] = useState<HitOpen | null>(null);
   // The image link shown in the preview overlay. Nothing is downloaded until this is set.
-  // `ask`: honk picked the link (Ctrl+O, /preview alone), so the box asks before it loads.
+  // `ask`: honk picked the link (/preview alone, or the preview key), so the box asks before it loads.
   // `proxy`: the proxy of the Server the link came from, so the image loads through it (#512).
   const [preview, setPreview] = useState<{ href: string; ask: boolean; proxy?: PreviewProxy } | null>(null);
   const previewOpen = preview !== null;
   const previewsOn = imageProtocol !== undefined;
-  // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
+  // The Lines of the Buffer on screen, for /preview alone. Set while rendering, below.
   const activeMessages = useRef<readonly ChatMessage[]>([]);
   // The Server whose Lines are on screen, for openPreview. Set while rendering, below.
   const shownServer = useRef<string | undefined>(undefined);
   /**
-   * /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link
+   * /preview, the preview key and a click on a placeholder: shows `href`, or the newest image link
    * here. The newest link may be anyone's, such as a flooder's, so the box then shows its
    * name and host and loads it only after Enter. The link belongs to the Server whose
    * Lines are on screen, also in a Context view of another Server's Log: the image loads
