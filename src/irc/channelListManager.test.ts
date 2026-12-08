@@ -93,6 +93,25 @@ test("a dropped connection during LIST fails it", async () => {
   expect(listOf(m)?.note).toBe("The connection dropped before the list was complete.");
 });
 
+test("a LIST on its way when you close the server is over: after /connect, the picker asks again", async () => {
+  const m = await connected();
+  irc.failList("stall");
+  irc.addChannels(10);
+  m.requestChannelList("alpha");
+  await until(() => listOf(m)?.received === 5);
+  m.closeServer("alpha");
+  // The same server, brought back in this run (see reopenServer).
+  const first = irc.received.find((l) => l.command === "NICK")!.client;
+  const registered = irc.waitFor((l) => l.command === "USER" && l.client !== first);
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+  await registered;
+  await until(() => m.getSnapshot().servers[0]?.status === "connected");
+  m.requestChannelList("alpha");
+  await until(() => listOf(m)?.state === "idle");
+  expect(listOf(m)?.channels).toHaveLength(10);
+  expect(irc.received.filter((l) => l.command === "LIST")).toHaveLength(2);
+});
+
 test("the next run shows the list at once, before it connects, from the store", async () => {
   const store = memoryChannelListStore();
   const m = await connected(store);
