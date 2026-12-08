@@ -4,7 +4,8 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { isReloadCommand, isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
+import { isMentionsCommand, isReloadCommand, isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
+import type { MentionRow } from "./irc/mentions.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -105,17 +106,20 @@ interface OmniboxOpen {
   menu?: ContextMenu;
   /** Open on the color themes: Enter on "theme" in the settings. */
   themes?: boolean;
+  /** Open on the Mentions list (Alt+M, /mentions), with row `mentionId` selected (#707). */
+  mentions?: boolean;
+  mentionId?: string;
 }
 
 /** How long after Ctrl+C on an empty input a second press quits, as in opencode. */
 const QUIT_PRESS_MS = 5000;
 
 /**
- * A search hit opened from the results, and the search to go back to with Esc: in a
- * Context view, or in its real Buffer (#119), where its Line on screen is highlighted.
- * A jump ends when you send a line or go to another Buffer.
+ * A search hit or a Mention opened from its list, and the list to go back to with Esc
+ * (`back`): in a Context view, or in its real Buffer (#119), where its Line on screen is
+ * highlighted. A jump ends when you send a line or go to another Buffer.
  */
-type HitOpen = { query: string; hitId: number } & (
+type HitOpen = { back: Omit<OmniboxOpen, "key"> } & (
   | { kind: "context"; view: LogContext }
   | { kind: "jump"; serverId: string; buffer: string; lineId: string }
 );
@@ -222,6 +226,12 @@ export function App({
     },
     [openOmnibox],
   );
+  /** Alt+M and /mentions: the Mentions list (#707). */
+  const openMentions = useCallback(() => {
+    setHit(null);
+    setSettingsOpen(false);
+    openOmnibox({ mentions: true });
+  }, [openOmnibox]);
   const requestChannels = useCallback(
     (serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean }) => manager.requestChannelList(serverId, opts),
     [manager],
@@ -348,6 +358,7 @@ export function App({
     (value: string): "refused" | void => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
+      if (isMentionsCommand(value)) return openMentions();
       if (isSettingsCommand(value)) return openSettings();
       const previewUrl = previewCommand(value);
       if (previewUrl !== undefined) return openPreview(previewUrl || undefined);
@@ -364,7 +375,7 @@ export function App({
       if (result === "quit") return quit();
       return result;
     },
-    [manager, reload, quit, openSearch, openChannels, openPreview, openSettings],
+    [manager, reload, quit, openSearch, openMentions, openChannels, openPreview, openSettings],
   );
   // A server picked on the welcome screen opens its channel list once it logs in, unless
   // the omnibox is open by then.
@@ -410,28 +421,45 @@ export function App({
     },
     [manager],
   );
-  // A hit in an open Buffer shows in that Buffer; any other hit, in a Context view.
-  const openHit = useCallback(
-    (id: number, query: string) => {
+  // A Log Line in an open Buffer shows in that Buffer; any other, in a Context view.
+  const openLogHit = useCallback(
+    (id: number, back: Omit<OmniboxOpen, "key">) => {
       const view = "off" in logSearch ? undefined : logSearch.context(id);
       if (!view) return;
       const line = view.lines[view.match];
       const opened = line && manager.openLogLine(view.serverId, view.buffer, line);
       setSettingsOpen(false);
-      setHit(
-        opened
-          ? { kind: "jump", serverId: view.serverId, ...opened, query, hitId: id }
-          : { kind: "context", view, query, hitId: id },
-      );
+      setHit(opened ? { kind: "jump", serverId: view.serverId, ...opened, back } : { kind: "context", view, back });
     },
     [logSearch, manager],
   );
-  // Esc in a Context view or after a jump: the results again, the hit still selected.
+  const openHit = useCallback((id: number, query: string) => openLogHit(id, { search: query, hitId: id }), [openLogHit]);
+  const listMentions = useCallback(() => manager.mentions(), [manager]);
+  /**
+   * Enter on a Mention: a DM opens with its unread lines under the divider. A Mention
+   * shows in its open Buffer when it is there, and otherwise as a search hit does.
+   */
+  const openMention = useCallback(
+    (row: MentionRow) => {
+      const back = { mentions: true, mentionId: row.id };
+      if (row.kind === "dm") return selectBuffer(row.serverId, row.buffer);
+      const shown = manager.getSnapshot().servers.find((s) => s.id === row.serverId)?.buffers[row.buffer];
+      if (row.lineId && shown?.messages.some((m) => m.id === row.lineId)) {
+        setSettingsOpen(false);
+        manager.setActive(row.serverId, row.buffer);
+        setHit({ kind: "jump", serverId: row.serverId, buffer: row.buffer, lineId: row.lineId, back });
+      } else if (row.logId !== undefined) {
+        openLogHit(row.logId, back);
+      }
+    },
+    [manager, openLogHit, selectBuffer],
+  );
+  // Esc in a Context view or after a jump: the list again, the row still selected.
   const closeHit = useCallback(() => {
     if (!hit) return;
     setHit(null);
     setSettingsOpen(false);
-    openOmnibox({ search: hit.query, hitId: hit.hitId });
+    openOmnibox(hit.back);
   }, [hit, openOmnibox]);
   const typed = useCallback((text: string) => manager.typed(text), [manager]);
   const pasteLines = useCallback(
@@ -549,6 +577,10 @@ export function App({
     }
     if (is("toggleHideRead")) {
       toggleHideRead();
+      return true;
+    }
+    if (is("mentions")) {
+      openMentions();
       return true;
     }
     if (is("listChannels")) {
@@ -744,6 +776,7 @@ export function App({
                   focused={!omniboxOpen && !previewOpen}
                   paneWidth={chatWidth}
                   onBack={closeHit}
+                  backTo={context.back.mentions ? "mentions" : "results"}
                   nickColumnMax={nickColumnMax}
                   server={snapshot.servers.find((s) => s.id === context.view.serverId)}
                 />
@@ -811,6 +844,10 @@ export function App({
             initialChannels={omnibox.channels}
             initialMenu={omnibox.menu}
             initialThemes={omnibox.themes}
+            initialMentions={omnibox.mentions}
+            initialMentionId={omnibox.mentionId}
+            mentions={listMentions}
+            onOpenMention={openMention}
             dcc={dcc}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}

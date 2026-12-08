@@ -52,6 +52,7 @@ export const DEFAULT_BINDINGS = {
   toggleHideRead: { keys: ["alt+h", "<leader>h"], scope: "main", does: "show only the pinned and unread buffers in the sidebar, or all of them" },
   settings: { keys: ["<leader>,"], scope: "main", does: "open the settings", command: "/settings" },
   listChannels: { keys: ["alt+l", "<leader>l"], scope: "main", does: "open the channel list", command: "/list" },
+  mentions: { keys: ["alt+m", "<leader>m"], scope: "main", does: "list your unread mentions", command: "/mentions" },
   closeBuffer: { keys: ["alt+w", "<leader>w"], scope: "main", does: "close this buffer", command: "/close" },
   previousBuffer: { keys: ["alt+up", "<leader>up"], scope: "main", does: "go to the buffer above" },
   nextBuffer: { keys: ["alt+down", "<leader>down"], scope: "main", does: "go to the buffer below" },

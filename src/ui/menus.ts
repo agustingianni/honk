@@ -38,6 +38,8 @@ export interface OmniboxItem {
    * "cmd-reconnect", so the active server's row still comes first.
    */
   historyKey?: string;
+  /** A line between groups of rows, such as "read" in the Mentions list: never selected. */
+  divider?: boolean;
 }
 
 /** What a right-click opened the omnibox on. */

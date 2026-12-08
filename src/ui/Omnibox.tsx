@@ -30,6 +30,8 @@ import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, tr
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
+import { mentionView } from "./mentionList.ts";
+import type { MentionList, MentionRow } from "../irc/mentions.ts";
 import {
   activeFirst,
   bufferActions,
@@ -111,6 +113,13 @@ interface OmniboxProps {
   initialMenu?: ContextMenu;
   /** DCC is on: the nick actions offer to send a file. */
   dcc?: boolean;
+  /** Open on the Mentions list (#707), with row `initialMentionId` selected. */
+  initialMentions?: boolean;
+  initialMentionId?: string;
+  /** Reads the Mentions list. Read once, when the mode opens. See IrcManager.mentions. */
+  mentions?: () => MentionList;
+  /** Enter on a Mention or a DM row. */
+  onOpenMention?: (row: MentionRow) => void;
   /** The newer release the update check found, such as "v0.3.0": a row opens its release notes. */
   newRelease?: string;
   /** Opens the release notes of a release, by its tag. */
@@ -139,9 +148,10 @@ interface ListView {
 /**
  * "main": buffers and the prefix modes. "theme": the color theme list. "search": search
  * the Log (Ctrl+F, /search). "channels": the Channel list of a Server (Alt+L, /list).
- * "menu": the actions for what was right-clicked (see menus.ts).
+ * "menu": the actions for what was right-clicked (see menus.ts). "mentions": your Mentions
+ * (Alt+M, /mentions; see mentionList.ts).
  */
-type OmniboxMode = "main" | "theme" | "search" | "channels" | "menu";
+type OmniboxMode = "main" | "theme" | "search" | "channels" | "menu" | "mentions";
 
 const MAX_RESULTS = 10;
 
@@ -429,12 +439,26 @@ export function Omnibox({
   onJoinChannel,
   initialChannels,
   initialMenu,
+  initialMentions,
+  initialMentionId,
+  mentions,
+  onOpenMention,
   dcc = false,
   newRelease,
   onOpenReleaseNotes,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
-    initialMenu ? "menu" : initialChannels ? "channels" : initialThemes ? "theme" : initialSearch === undefined ? "main" : "search",
+    initialMenu
+      ? "menu"
+      : initialMentions
+        ? "mentions"
+        : initialChannels
+          ? "channels"
+          : initialThemes
+            ? "theme"
+            : initialSearch === undefined
+              ? "main"
+              : "search",
   );
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
@@ -449,7 +473,7 @@ export function Omnibox({
   // The selected item's id, not its row: the list is rebuilt when buffers or unread
   // counts change, and a row number would then point at another item or past the end.
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialHitId === undefined ? null : hitItemId(initialHitId),
+    initialMentionId ?? (initialHitId === undefined ? null : hitItemId(initialHitId)),
   );
   // The selection at once, before React draws it: several keys can come in one input
   // chunk, and Down then Enter must run the row Down moved to (#593).
@@ -494,12 +518,17 @@ export function Omnibox({
     setQuery(words);
     onRequestChannels(serverId, { ifStale: true });
   };
+  const openMentions = () => {
+    setMode("mentions");
+    setQuery("");
+  };
   /**
    * What choosing a slash command does: one that needs arguments fills the query, so the
-   * user types them next; /search and /list open their mode; any other runs.
+   * user types them next; /search, /mentions and /list open their mode; any other runs.
    */
   const slashAction = (cmd: SlashCommand): Pick<OmniboxItem, "onSelect" | "keepOpen"> => {
     if (cmd.name === "search") return { onSelect: () => openSearch(""), keepOpen: true };
+    if (cmd.name === "mentions" && mentions) return { onSelect: openMentions, keepOpen: true };
     if (cmd.name === "list" && listable) return { onSelect: () => openChannels(listable.id, ""), keepOpen: true };
     if (needsArgs(cmd)) return { onSelect: () => setQuery(`/${cmd.name} `), keepOpen: true };
     return { onSelect: () => onRunCommand(`/${cmd.name}`) };
@@ -606,6 +635,17 @@ export function Omnibox({
     // minuteTick: the header's age is read again every 30 s.
   }, [channelServerId, channelServerName, channelServerDown, channelList, channelHits, onJoinChannel, minuteTick]);
 
+  /** The Mentions list, read once when the mode opens: one that comes later shows next time. */
+  const mentionList = useMemo(() => (mode === "mentions" ? mentions?.() : undefined), [mode]);
+  const mentionRows = useMemo<ListView | undefined>(() => {
+    if (!mentionList) return undefined;
+    const name = (id: string) => (servers.length > 1 ? servers.find((s) => s.id === id)?.name : undefined);
+    const view = mentionView(mentionList, query, new Date(), name, (row) => onOpenMention?.(row));
+    const items = view.items.map((i) => (i.divider ? { ...i, labelColor: theme.fgMuted } : i));
+    return { items, header: view.header, more: 0, note: [view.empty] };
+    // themeVersion: the divider carries a theme color.
+  }, [mentionList, query, servers, onOpenMention, themeVersion]);
+
   const searchOn = !("off" in logSearch);
   /** What the rows of a menu, and the > list's rows from menus.ts, do. */
   const menuCtx = useMemo<MenuContext>(() => ({
@@ -643,7 +683,7 @@ export function Omnibox({
   );
 
   const mainList = useMemo<ListView | undefined>(() => {
-    if (mode === "search" || mode === "channels" || mode === "menu") return undefined;
+    if (mode === "search" || mode === "channels" || mode === "menu" || mode === "mentions") return undefined;
     const trimmed = query.trimStart();
     const top = (list: OmniboxItem[]) => ({
       items: list.slice(0, MAX_RESULTS),
@@ -833,6 +873,9 @@ export function Omnibox({
         }
       }
       add(searchRow("cmd-search", "Chat: Search the Log...", keyName("search", "short")));
+      if (mentions) {
+        add({ id: "cmd-mentions", label: "Chat: Mentions...", hint: keyName("mentions", "short"), onSelect: openMentions, keepOpen: true });
+      }
       add(
         themeAction("cmd-theme"),
         { id: "cmd-settings", label: "Preferences: Settings", hint: keyName("settings", "short"), onSelect: onOpenSettings },
@@ -1020,7 +1063,8 @@ export function Omnibox({
     newRelease,
     onOpenReleaseNotes,
   ]);
-  const { items, more, note, moreHits, header } = searchList ?? channelView ?? menuView ?? mainList ?? { items: [], more: 0 };
+  const { items, more, note, moreHits, header } =
+    searchList ?? channelView ?? menuView ?? mentionRows ?? mainList ?? { items: [], more: 0 };
 
   // The theme list opens on the theme in use.
   const startIndex =
@@ -1055,7 +1099,10 @@ export function Omnibox({
   const moveSelection = (delta: 1 | -1) => {
     const { list, at } = selectedRow();
     if (list.length === 0) return;
-    selectId(list[(at + delta + list.length) % list.length]?.id ?? null);
+    let next = (at + delta + list.length) % list.length;
+    // A divider is never selected: step over it.
+    if (list[next]?.divider) next = (next + delta + list.length) % list.length;
+    selectId(list[next]?.id ?? null);
   };
 
   // A click outside the box, with any button, closes it and does nothing else, as a
@@ -1094,6 +1141,7 @@ export function Omnibox({
   });
 
   const select = (item: OmniboxItem | undefined) => {
+    if (item?.divider) return;
     if (item?.historyKey) onActionUsed(item.historyKey);
     item?.onSelect();
     if (!item?.keepOpen) onClose();
@@ -1165,6 +1213,8 @@ export function Omnibox({
                     ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
                   : mode === "menu" && initialMenu
                     ? `Actions for ${menuTitle(initialMenu, servers)}${glyphs.ellipsis}`
+                  : mode === "mentions"
+                    ? `Filter your mentions${glyphs.ellipsis} (Enter opens, Esc closes)`
                   : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
             }
             {...inputColors()}

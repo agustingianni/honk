@@ -87,6 +87,7 @@ test("while the leader key waits, the status bar lists the keys that can come ne
     "1-3 pins",
     "U users",
     "L channels",
+    "M mentions",
     "W close",
     "Esc cancel",
   ]);

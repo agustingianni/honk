@@ -854,6 +854,23 @@
               ],
               "description": "Keys that open the channel list. Default: \"alt+l\", \"<leader>l\". [], \"none\" or false: no key."
             },
+            "mentions": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that list your unread mentions. Default: \"alt+m\", \"<leader>m\". [], \"none\" or false: no key."
+            },
             "closeBuffer": {
               "anyOf": [
                 {

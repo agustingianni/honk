@@ -56,6 +56,7 @@ const LABELS: Partial<Record<Action, string>> = {
   toggleSidebar: "sidebar",
   toggleUserList: "users",
   listChannels: "channels",
+  mentions: "mentions",
   closeBuffer: "close",
 };
 
@@ -117,6 +118,8 @@ export function leaderHints(o: Omit<StatusHintOptions, "update">, room: number):
       ...hint("toggleSidebar", 3, o.sidebarFits, true),
       ...hint("toggleUserList", 3, o.nicklistFits, true),
       ...hint("listChannels", 3, o.canListChannels, true),
+      // A newer key: it drops first when the bar is short.
+      ...hint("mentions", 3.5, true, true),
       ...hint("closeBuffer", 3, true, true),
       { key: "Esc", label: "cancel", priority: 1.5 },
     ],

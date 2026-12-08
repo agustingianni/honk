@@ -21,6 +21,7 @@ description: honk's keys, how to change them, and the Option key on macOS.
 | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them (see [Show only pinned and unread](/honk/docs/using/pins/#show-only-pinned-and-unread)) |
 | Ctrl+X , | Open the settings (see [Settings](/honk/docs/config/settings/)) |
 | Alt+L, Ctrl+X L | List and search the channels on this server (see [Channel list](/honk/docs/using/channel-list/)) |
+| Alt+M, Ctrl+X M | List your unread mentions on every server (see [Mentions](/honk/docs/using/mentions/)) |
 | Alt+W, Ctrl+X W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down, Ctrl+X Up, Ctrl+X Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th [pinned buffer](/honk/docs/using/pins/) |
@@ -116,6 +117,7 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | `toggleHideRead` | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them |
 | `settings` | Ctrl+X , | Open the settings |
 | `listChannels` | Alt+L, Ctrl+X L | List the channels on this server |
+| `mentions` | Alt+M, Ctrl+X M | List your unread mentions |
 | `closeBuffer` | Alt+W, Ctrl+X W | Close this channel or DM |
 | `previousBuffer` | Alt+Up, Ctrl+X Up | Go to the buffer above |
 | `nextBuffer` | Alt+Down, Ctrl+X Down | Go to the buffer below |
