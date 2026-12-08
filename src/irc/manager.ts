@@ -54,6 +54,7 @@ import {
   killText,
   offlineText,
   selfJoinText,
+  selfKickText,
   userModesReplyText,
   wallopsText,
 } from "./eventText.ts";
@@ -62,6 +63,18 @@ import type { PresenceChange } from "./monitor.ts";
 import { NickWatch } from "./nickWatch.ts";
 import { Reopen } from "./reopen.ts";
 import { Chat, isLineForYou, isMentionIn } from "./chat.ts";
+import {
+  channelRow,
+  dmRow,
+  isMentionLine,
+  MENTION_DAYS,
+  MENTION_ROWS,
+  type MentionList,
+  type MentionRow,
+  newestFirst,
+  NO_LOG_NOTE,
+  unreadMentionIds,
+} from "./mentions.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { numericTable, type NumericHandler } from "./numericTable.ts";
 import { Whois } from "./whois.ts";
@@ -3008,6 +3021,61 @@ export class IrcManager {
     return older.filter(
       (m) => checkReplay(kept, { ...m, isHistory: true }, batch).type === "new",
     );
+  }
+
+  /**
+   * The Mentions list (#707): the unread Mentions of every Server and the DMs with
+   * unread lines, then the Mentions you read in the last MENTION_DAYS, up to
+   * MENTION_ROWS rows. Unread ones come from the open Buffers, read ones from the Log,
+   * or from memory without a Log. Lines of people you ignore are left out. See mentions.ts.
+   */
+  mentions(now = Date.now()): MentionList {
+    const since = now - MENTION_DAYS * 86_400_000;
+    const unread: MentionRow[] = [];
+    const read: MentionRow[] = [];
+    /** The unread Lines, so their copies in the Log are not listed again as read. */
+    const listed = new Set<string>();
+    const sameLine = (serverId: string, buffer: string, time: number, nick: string) =>
+      `${serverId}\n${this.key(serverId, buffer)}\n${time}\n${this.key(serverId, nick)}`;
+    for (const { state: server } of this.handles.values()) {
+      for (const buf of Object.values(server.buffers)) {
+        if (buf.kind === "dm") {
+          const row = dmRow(server.id, buf);
+          if (row) unread.push(row);
+          continue;
+        }
+        if (buf.kind !== "channel") continue;
+        const fresh = unreadMentionIds(buf);
+        for (const m of buf.messages) {
+          if (!isMentionLine(m)) continue;
+          if (fresh.has(m.id)) {
+            unread.push(channelRow(server.id, buf, m, true));
+            listed.add(m.logId !== undefined ? `log-${m.logId}` : sameLine(server.id, buf.name, m.timestamp, m.from ?? ""));
+          } else if (!this.log && m.timestamp >= since) {
+            read.push(channelRow(server.id, buf, m, false));
+          }
+        }
+      }
+    }
+    for (const line of this.log?.mentions(since, MENTION_ROWS + listed.size) ?? []) {
+      if (listed.has(`log-${line.id}`) || listed.has(sameLine(line.serverId, line.buffer, line.time, line.nick))) continue;
+      if (this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind))) continue;
+      const kick = line.kind === "kick";
+      read.push({
+        id: `log-${line.id}`,
+        serverId: line.serverId,
+        buffer: line.buffer,
+        kind: "channel",
+        lineKind: line.kind,
+        time: line.time,
+        nick: line.nick,
+        text: kick ? selfKickText(line.nick, line.buffer, line.text || undefined) : line.text,
+        unread: false,
+        logId: line.id,
+      });
+    }
+    const rows = [...unread.sort(newestFirst), ...read.sort(newestFirst)].slice(0, MENTION_ROWS);
+    return this.log ? { rows } : { rows, note: NO_LOG_NOTE };
   }
 
   /**
