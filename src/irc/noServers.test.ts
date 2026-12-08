@@ -105,3 +105,45 @@ test("a /connect error from the welcome screen leaves no servers", async () => {
   expect(notices().join("\n")).toContain("Unknown option -x.");
   expect(loggedIn).toBe(false);
 });
+
+/** Adds servers that never connect, in this order. */
+function addServers(...ids: string[]): void {
+  for (const id of ids) {
+    m.addServer({ id, name: id, host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
+  }
+}
+
+test("a notice from honk with several servers goes to the first one's *status", async () => {
+  m = new IrcManager();
+  addServers("alpha", "beta");
+  m.addAppNotice("A new honk is out.");
+  await settle();
+  expect(statusOf("alpha")).toContain("A new honk is out.");
+  expect(statusOf("beta")).not.toContain("A new honk is out.");
+});
+
+test("/demo moves the notices to the *status of its first server", async () => {
+  m = new IrcManager();
+  m.addAppNotice("honk keeps a log of your chats.");
+  m.startDemo();
+  await settle();
+  const [first, ...others] = m.getSnapshot().servers.map((s) => s.id);
+  expect(others.length).toBeGreaterThan(0);
+  expect(statusOf(first!)).toContain("honk keeps a log of your chats.");
+  for (const id of others) expect(statusOf(id)).not.toContain("honk keeps a log of your chats.");
+});
+
+test("closing the server on screen shows the *status of the one above it, or below it for the first", async () => {
+  m = new IrcManager();
+  addServers("alpha", "beta", "gamma");
+  m.setActive("beta", STATUS_BUFFER);
+  m.closeServer("beta");
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: STATUS_BUFFER });
+  m.closeServer("alpha");
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "gamma", buffer: STATUS_BUFFER });
+  m.closeServer("gamma");
+  await settle();
+  expect(m.getSnapshot().active).toBeNull();
+});
