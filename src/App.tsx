@@ -570,12 +570,12 @@ export function App({
     // Ctrl+X Up, then Up alone for a moment: see repeatAfterLeader.
     if (is("previousBuffer")) {
       manager.cycleBuffer(-1);
-      if (afterLeader) repeatAfterLeader("previousBuffer", key);
+      if (afterLeader) repeatAfterLeader(key);
       return true;
     }
     if (is("nextBuffer")) {
       manager.cycleBuffer(1);
-      if (afterLeader) repeatAfterLeader("nextBuffer", key);
+      if (afterLeader) repeatAfterLeader(key);
       return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).

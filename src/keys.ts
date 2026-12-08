@@ -222,6 +222,11 @@ function clash(a: ScopedKey, b: ScopedKey): boolean {
 
 const FIXED_SPECS = FIXED_KEYS.map((f) => ({ ...f, spec: parseKey(f.key)! }));
 
+/** Whether the key named `name`, with no Ctrl or Alt, types into the input: "w", "!", "space". */
+export function typesText(name: string): boolean {
+  return [...name].length === 1 || name === "space";
+}
+
 /**
  * Reads `text` as a key for an action that works in `scope`. Gives the key, or the
  * end of a sentence that says why it can't be bound: a terminal can't send it to
@@ -246,7 +251,7 @@ export function checkKey(text: string, scope: Scope): { spec: KeySpec } | { prob
   // After the leader key, a plain key types nothing: honk takes it.
   if (spec.leader && spec.name === "escape") return { problem: "cancels the leader key" };
   if (spec.leader && scope === "channelList") return { problem: "can't work: the leader key works only in the chat view, not in the channel list" };
-  if (!spec.leader && (char || spec.name === "space") && !spec.ctrl && !spec.alt) {
+  if (!spec.leader && typesText(spec.name) && !spec.ctrl && !spec.alt) {
     return { problem: "types a character: add ctrl or alt, or start it with <leader>" };
   }
   if (spec.ctrl && char && !letter) return { problem: "most terminals can't send Ctrl with a digit or a symbol" };

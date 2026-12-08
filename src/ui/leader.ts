@@ -15,7 +15,7 @@
 
 import type { KeyEvent } from "@opentui/core";
 import { useSyncExternalStore } from "react";
-import { type Action, LEADER_TIMEOUT_MS, matches, REPEAT_TIMEOUT_MS } from "../keys.ts";
+import { type Action, LEADER_TIMEOUT_MS, matches, REPEAT_TIMEOUT_MS, typesText } from "../keys.ts";
 
 /** The actions whose key after the leader repeats without the leader. */
 const REPEATABLE: Action[] = ["previousBuffer", "nextBuffer"];
@@ -38,13 +38,13 @@ export function isLeaderWaiting(): boolean {
 }
 
 /**
- * Whether `key` alone runs `action` again during the repeat: a repeatable action's key
- * after the leader, but not a letter or other character, which must still type, also
- * when the config binds one, such as "<leader>n".
+ * Whether `key` alone switches the buffer again during the repeat: the key after the
+ * leader of a repeatable action, but not one that types, such as "<leader>n" in the
+ * config: N must still type.
  */
-function repeats(key: KeyEvent, action: Action): boolean {
-  const character = key.name.length === 1 && !key.ctrl && !key.meta;
-  return REPEATABLE.includes(action) && !character && matches(key, action, true);
+function isRepeatKey(key: KeyEvent): boolean {
+  if (typesText(key.name) && !key.ctrl && !key.meta) return false;
+  return REPEATABLE.some((action) => matches(key, action, true));
 }
 
 /** Whether a repeatable key after the leader came, and its key alone repeats it. */
@@ -59,8 +59,8 @@ export function isRepeating(): boolean {
  */
 export function cameAfterLeader(key: KeyEvent): boolean {
   if (isLeaderWaiting()) afterLeader.add(key);
-  else if (isRepeating() && !afterLeader.has(key)) {
-    if (REPEATABLE.some((action) => repeats(key, action))) afterLeader.add(key);
+  else if (isRepeating()) {
+    if (isRepeatKey(key)) afterLeader.add(key);
     else stopRepeat();
   }
   return afterLeader.has(key);
@@ -86,11 +86,11 @@ export function stopLeader(): void {
 }
 
 /**
- * Starts or restarts the repeat, for REPEAT_TIMEOUT_MS, when `action` repeats: the key
- * after the leader that ran it then runs it again alone.
+ * Starts or restarts the repeat, for REPEAT_TIMEOUT_MS, when `key`, the key after the
+ * leader that just ran, repeats: then it runs again alone.
  */
-export function repeatAfterLeader(action: Action, key: KeyEvent): void {
-  if (!repeats(key, action)) return;
+export function repeatAfterLeader(key: KeyEvent): void {
+  if (!isRepeatKey(key)) return;
   clearTimeout(repeatTimer);
   repeatTimer = setTimeout(stopRepeat, REPEAT_TIMEOUT_MS);
   changed();
