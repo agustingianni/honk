@@ -79,11 +79,12 @@ test("a new entry opens and connects; a removed one closes", async () => {
   expect(ids()).toEqual(["lab"]);
 });
 
-test("an entry put back opens its server again, with its DMs, after /reload closed it", async () => {
+test("an entry put back opens its server again, with its DMs and pins, after /reload closed it", async () => {
   await startOnAlpha();
   m.setActive("otw", "#honk");
   m.handleInput("/query bob");
   await until(() => Boolean(server("otw")?.buffers["bob"]));
+  m.pin("otw", "#honk");
   writeConfig([]);
   expect(reload()).toBe(`Reloaded ${configPath}: closed alpha.`);
   await until(() => !inChannel(alpha, "#honk"));
@@ -92,6 +93,7 @@ test("an entry put back opens its server again, with its DMs, after /reload clos
   await until(() => inChannel(alpha, "#honk"));
   expect(ids()).toEqual(["otw"]);
   expect(server("otw")?.buffers["bob"]?.kind).toBe("dm");
+  expect(m.getSnapshot().pins.map((p) => [p.serverId, p.buffer])).toEqual([["otw", "#honk"]]);
 });
 
 test("a server you closed stays closed at /reload, also with its entry still there", async () => {
