@@ -802,6 +802,7 @@ export function ChatPane({
         casemapping,
         emoji: glyphs.emoji,
         maxLength: INPUT_MAX_LENGTH,
+        rejectedFingerprint: server?.rejectedFingerprint,
       },
       cursor,
     );

@@ -191,3 +191,18 @@ describe("emoji shortcodes", () => {
     expect(complete(":s", {}).length).toBe(MAX_EMOJI);
   });
 });
+
+describe("the fingerprint after /trust", () => {
+  const fp = "1D:B1:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+
+  test("completes to the certificate honk just rejected, with or without a start typed", () => {
+    expect(lines("/trust ", { rejectedFingerprint: fp })).toEqual([`/trust ${fp} `]);
+    expect(lines("/TRUST 1d:b", { rejectedFingerprint: fp })).toEqual([`/TRUST ${fp} `]);
+  });
+
+  test("offers nothing when honk rejected no certificate, or the word is another one", () => {
+    expect(lines("/trust ", {})).toEqual([]);
+    expect(lines("/trust 6C", { rejectedFingerprint: fp })).toEqual([]);
+    expect(lines("/join ", { rejectedFingerprint: fp })).toEqual([]);
+  });
+});

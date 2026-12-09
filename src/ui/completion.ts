@@ -26,6 +26,8 @@ interface CompletionContext {
    * the input would cut the line, and in its middle the cut takes your text.
    */
   maxLength?: number;
+  /** The certificate honk just rejected on this server, which "/trust " completes to (ServerState.rejectedFingerprint). */
+  rejectedFingerprint?: string;
 }
 
 /** One match for the word at the cursor, as it goes in the input and as the list shows it. */
@@ -38,7 +40,7 @@ export interface Completion {
   label: string;
   /** The UTF-16 indexes in `label` of the characters the typed word matched. */
   highlights: number[];
-  kind: "command" | "channel" | "nick" | "emoji";
+  kind: "command" | "channel" | "nick" | "emoji" | "fingerprint";
   /** Shown muted on the right of the list: a channel's user count. */
   detail?: string;
 }
@@ -182,12 +184,19 @@ export function getCompletions(
 /** getCompletions, before the matches too long for the input are left out. */
 function allCompletions(input: string, ctx: CompletionContext, cursor: number): Completion[] {
   const { before, word: token, after } = wordAt(input, cursor);
-  if (!token) return [];
   /** The line with `text` in place of the word, and a space after it unless one follows. */
   const put = (text: string) => {
     const head = `${before}${text}${after.startsWith(" ") ? "" : " "}`;
     return { line: head + after, cursor: head.length };
   };
+
+  // 0. "/trust " -> "/trust 1D:B1:...": the fingerprint is too long to type, and the
+  //    error that shows it may wrap it. Also with no word yet.
+  const fp = ctx.rejectedFingerprint;
+  if (fp && /^\/trust $/i.test(before) && fp.startsWith(token.toUpperCase())) {
+    return [{ ...put(fp), label: fp, highlights: [...token].map((_, i) => i), kind: "fingerprint" }];
+  }
+  if (!token) return [];
 
   // 1. Slash command at start of line
   if (before === "" && token.startsWith("/")) {

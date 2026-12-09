@@ -4,12 +4,13 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig, ServerState } from "../types.ts";
-import { IrcManager } from "./manager.ts";
+import { IrcManager, NO_CLIENT_CHANGES } from "./manager.ts";
+import { readConfigServers } from "../config.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { fileStsStore, type SessionOptions } from "./protocol/index.ts";
 import { tcpTransport } from "./protocol/transport.ts";
@@ -124,12 +125,54 @@ test("#180: a self-signed certificate is rejected, with the tlsFingerprint line 
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is self-signed.\n` +
       "honk stopped reconnecting.\n" +
-      "If this is your own server, check that this SHA-256 fingerprint matches the one on the server, then type:\n" +
-      `  /trust ${pin}\n` +
+      "Its SHA-256 fingerprint is:\n" +
+      `  ${pin}\n` +
+      "If this is your own server, check that it matches the one on the server, then type:\n" +
+      "  /trust\n" +
       "To trust it at every start, add this to the server in your config:\n" +
       `  "tlsFingerprint": "${pin}"`,
   );
   expect(irc.received).toEqual([]);
+});
+
+test("/trust alone pins the certificate honk just rejected, and logs in", async () => {
+  await start({ tls: true }, { tls: true });
+  await until(() => rejected() !== "");
+  expect(server().rejectedFingerprint).toBe(irc.certFingerprint!);
+  m.runCommandOn("alpha", "/trust");
+  await until(() => server().status === "connected");
+  expect(server().config.tlsFingerprint).toBe(irc.certFingerprint!);
+  expect(server().rejectedFingerprint).toBeUndefined();
+});
+
+test("a new attempt forgets the rejected certificate until it ends", async () => {
+  await start({ tls: true }, { tls: true });
+  await until(() => rejected() !== "");
+  // What each snapshot from here on holds.
+  const seen: (string | undefined)[] = [];
+  m.subscribe(() => void seen.push(server().rejectedFingerprint));
+  await m.connectServer("alpha");
+  await until(() => seen.at(-1) !== undefined);
+  // While the new attempt ran, /trust alone had nothing to pin.
+  expect(seen[0]).toBeUndefined();
+});
+
+test("/reload with another port forgets the rejected certificate: it was another address's", async () => {
+  irc = await FakeIrcd.start({ network: "alpha", tls: true });
+  const configPath = join(tempDir("trust-reload"), "config.json");
+  const file = (port: number) =>
+    writeFileSync(configPath, JSON.stringify({ servers: [{ id: "alpha", name: "alpha", host: "127.0.0.1", port, tls: true, nick: "goose" }] }));
+  file(irc.port);
+  m = new IrcManager({ configPath, protocol: FAST_RECONNECT });
+  for (const s of readConfigServers(configPath)) m.addServer(s);
+  const only = () => m.getSnapshot().servers[0];
+  await until(() => only()?.rejectedFingerprint !== undefined);
+  // After /disconnect, /reload changes the config without a new attempt.
+  m.disconnectServer(only()!.id, "bye");
+  file(irc.port + 100);
+  expect(m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text).toEndWith("updated alpha.");
+  await until(() => only()?.config.port === irc.port + 100);
+  expect(only()?.rejectedFingerprint).toBeUndefined();
 });
 
 /** As behind "ssh -L 6697:irc.fake.test:6697": host 127.0.0.1, and the far server's trusted certificate. */
