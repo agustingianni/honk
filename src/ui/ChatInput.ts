@@ -43,6 +43,11 @@ export interface ChatInputOptions extends InputRenderableOptions {
   focused?: boolean;
   /** Whether a text holds a password: the delete keys don't save from such a text. */
   holdsSecret?: (text: string) => boolean;
+  /**
+   * Ctrl+Y on saved text with line breaks, such as a paste you cancelled: the input is one
+   * line, so it goes here, as a paste does, instead of into the input.
+   */
+  onYankLines?: (text: string) => void;
 }
 
 /**
@@ -69,6 +74,7 @@ export class ChatInputRenderable extends InputRenderable {
     this.flexShrink = options.flexShrink ?? 1;
     this.maxRows = options.maxRows ?? 1;
     this.holdsSecret = options.holdsSecret;
+    this.onYankLines = options.onYankLines;
     // Counts keys from now on, before this input listens for any.
     killedFor(ctx);
     this.on("line-info-change", () => this.fitText());
@@ -76,11 +82,27 @@ export class ChatInputRenderable extends InputRenderable {
 
   /** See ChatInputOptions.holdsSecret. */
   holdsSecret: ((text: string) => boolean) | undefined;
+  /** See ChatInputOptions.onYankLines. */
+  onYankLines: ((text: string) => void) | undefined;
+
+  /**
+   * Saves `text` for Ctrl+Y, as a delete does: a paste you cancelled.
+   *
+   *   input.save("line 1\nline 2"); Ctrl+Y -> onYankLines("line 1\nline 2")
+   */
+  save(text: string): void {
+    const k = killedFor(this.ctx);
+    k.text = text;
+    // A delete after this starts its own text.
+    k.last = undefined;
+  }
 
   /** Ctrl+Y pastes the text saved last, as in a shell. */
   override handleKeyPress(key: KeyEvent): boolean {
     if (key.ctrl && key.name === "y" && !key.meta && !key.shift && !key.super && !key.hyper) {
-      this.insertText(killedFor(this.ctx).text);
+      const text = killedFor(this.ctx).text;
+      if (text.includes("\n") && this.onYankLines) this.onYankLines(text);
+      else this.insertText(text);
       return true;
     }
     return super.handleKeyPress(key);

@@ -658,7 +658,7 @@ export function ChatPane({
   const [inputValue, setInputValue] = useState("");
   // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
   // the input held before it, which Esc gives back.
-  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
+  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string; text: string } | null>(null);
   const casemapping = casemappingOf(server);
 
   // Tab completion: the open list of matches. The ref is for the key handler, the state
@@ -724,8 +724,7 @@ export function ChatPane({
    */
   const putAway = (): boolean => {
     if (pendingPaste) {
-      setInputText(pendingPaste.typed);
-      setPendingPaste(null);
+      dropPaste();
       return true;
     }
     if ((inputRef.current?.value ?? inputValue) === "") return false;
@@ -804,8 +803,7 @@ export function ChatPane({
         onPasteLines(pendingPaste.lines);
         setPendingPaste(null);
       } else if (key.name === "escape") {
-        setInputText(pendingPaste.typed);
-        setPendingPaste(null);
+        dropPaste();
       }
       return true;
     }
@@ -934,6 +932,33 @@ export function ChatPane({
     return false;
   });
 
+  /**
+   * Sends `text`, which has line breaks, one message a line. Text already typed starts the
+   * first line. Ctrl+Y on a cancelled paste comes here too, and asks again.
+   */
+  const pasteLines = (text: string) => {
+    const typed = inputRef.current?.value ?? inputValue;
+    const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
+    setInputText("");
+    // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
+    // paste honk would refuse goes on, so its error shows.
+    const messages = confirmPaste?.(lines);
+    // With no buffer there is nowhere to show the question: the paste goes on.
+    if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed, text });
+    else if (lines.length > 0) onPasteLines(lines);
+    chatFeed.current?.toEnd();
+  };
+  /**
+   * Drops the paste that asks: the text you had before it goes back in the input, and
+   * Ctrl+Y brings the paste back. A paste with a password is not kept.
+   */
+  const dropPaste = () => {
+    if (!pendingPaste) return;
+    if (!pendingPaste.lines.some(holdsPassword)) inputRef.current?.save(pendingPaste.text);
+    setInputText(pendingPaste.typed);
+    setPendingPaste(null);
+  };
+
   // A paste with line breaks: the input is one line and would glue the lines together,
   // so each line is sent as its own message. Text already typed starts the first line.
   usePaste((event) => {
@@ -946,16 +971,7 @@ export function ChatPane({
     const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n");
     if (!text.includes("\n")) return;
     event.preventDefault();
-    const typed = inputRef.current?.value ?? inputValue;
-    const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
-    setInputText("");
-    // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
-    // paste honk would refuse goes on, so its error shows.
-    const messages = confirmPaste?.(lines);
-    // With no buffer there is nowhere to show the question: the paste goes on.
-    if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed });
-    else if (lines.length > 0) onPasteLines(lines);
-    chatFeed.current?.toEnd();
+    pasteLines(text);
   });
 
   const serverId = server?.id ?? "";
@@ -1194,6 +1210,7 @@ export function ChatPane({
           onInput={handleInput}
           onSubmit={handleSubmit}
           holdsSecret={holdsPassword}
+          onYankLines={pasteLines}
         />
         {typingShown ? <text fg={theme.fgMuted}>{typingLabel}</text> : null}
       </box>
