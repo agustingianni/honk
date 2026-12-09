@@ -135,6 +135,11 @@ export class NickWatch {
     return this.monitor.saidOffline(nick);
   }
 
+  /** The nick honk waits to take back (#469), or undefined when it waits for none. */
+  regaining(): string | undefined {
+    return this.monitor.self;
+  }
+
   /** The open DMs changed: MONITOR follows them. */
   sync(): void {
     if (this.monitor.active) this.monitor.sync(this.host.openDms());

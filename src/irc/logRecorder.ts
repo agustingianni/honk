@@ -61,14 +61,13 @@ export interface LogHost {
   same(serverId: string, a: string | undefined, b: string | undefined): boolean;
   /** Your nick on the server. */
   nick(serverId: string): string | undefined;
-  /** True if a line with `text` is a Mention: it names your nick or a Highlight word, in a channel or a DM. */
-  isMentionIn(serverId: string, text: string): boolean;
   /**
-   * True if a History line in `bufferName` at `time` arrived while the connection was
-   * down, and `text` names the nick you had then: "goose" while you are back as
-   * "goose_". The screen counts such a line as a Mention too. See missed.ts.
+   * True if `text` in `bufferName` names you: your nick, a Highlight word, or the nick
+   * you had before a drop (a live line while honk waits to take it back, or a History
+   * line at `historyTime` that came while the connection was down). The screen asks the
+   * same. See IrcManager.namesYou.
    */
-  namesMissedNick(serverId: string, bufferName: string, text: string, time: number): boolean;
+  namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean;
   /** Your line `messageId` in `bufferName`, as the screen shows it now. */
   shownLine(serverId: string, bufferName: string, messageId: string): ChatMessage | undefined;
   /** The server time of the newest live Line on the connection. */
@@ -279,23 +278,16 @@ export class LogRecorder {
     this.log.add(serverId, { name, kind: isChannelName(name, this.host.chantypes(serverId)) ? "channel" : "dm" }, line, batch);
   }
 
-  /** A Chat line as the Log stores it. A DM line is a Mention only when it names you (#707). */
-  private chatLine(serverId: string, target: string, input: ChatInput): LogLine {
+  /** A Chat line as the Log stores it. A DM line is a Mention only when it names you (#707, #734). */
+  private chatLine(serverId: string, target: string, input: ChatInput, historyTime?: number): LogLine {
     return {
       kind: input.kind,
       nick: input.from,
       text: input.text,
       ...input.tags,
       self: input.self,
-      mention: !input.self && this.host.isMentionIn(serverId, input.text),
+      mention: !input.self && this.host.namesYou(serverId, target, input.text, historyTime),
     };
-  }
-
-  /** A History Chat line: also a Mention when it names the nick you had before a drop (#734). */
-  private historyChatLine(serverId: string, target: string, input: ChatInput): LogLine {
-    const line = this.chatLine(serverId, target, input);
-    line.mention ||= !input.self && this.host.namesMissedNick(serverId, target, input.text, input.tags.time);
-    return line;
   }
 
   /** A live Chat line in `target`. */
@@ -354,7 +346,7 @@ export class LogRecorder {
         // draft/event-playback. Its text is translated, so honk can't read the Event back
         // out of it. It still counts for the gap check.
         if (isHistoryService(input.from)) noteTime(input.tags);
-        else addLine(lineTarget, this.historyChatLine(serverId, lineTarget, input));
+        else addLine(lineTarget, this.chatLine(serverId, lineTarget, input, input.tags.time));
       },
       event: (v, tags) => {
         const found = eventOf(v, this.host.chantypes(serverId));

@@ -317,7 +317,7 @@ export interface ChatMessage {
   kind: MessageKind;
   from?: string;
   text: string;
-  /** A Mention: it names your nick or one of your Highlight words. See isMentionIn. */
+  /** A Mention: it names your nick, one of your Highlight words, or the nick you had before a drop. See IrcManager.namesYou. */
   isMention?: boolean;
   /**
    * Someone sent it to you, not to a channel: a line in a DM or a DCC chat, or a notice

@@ -36,6 +36,8 @@ interface Options {
   ignore?: string[];
   /** More Servers, each on its own fakeircd. */
   more?: string[];
+  /** Sets up each fakeircd before honk connects. */
+  before?: (irc: FakeIrcd) => void;
 }
 
 /** honk on fakeircd as "goose", in #honk, with #honk on screen and you reading it. */
@@ -55,6 +57,7 @@ async function start(opts: Options = {}) {
     const irc = await FakeIrcd.start({ network: id });
     ircs.push(irc);
     fakes[id] = irc;
+    opts.before?.(irc);
     manager.addServer({
       id,
       name: id,
@@ -88,6 +91,29 @@ const describeRow = (r: MentionRow) =>
 /** Lets #honk's read marker go out: you read it, then you leave it for *status. */
 async function readAndLeave() {
   await Bun.sleep(50);
+  m!.setActive("net", STATUS_BUFFER);
+}
+
+/** The link drops, with no QUIT. */
+async function drop(fake: FakeIrcd) {
+  fake.drop();
+  await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+}
+
+/** The link drops, and the dead connection still holds "goose": honk comes back as another nick. */
+async function dropHoldingNick(fake: FakeIrcd) {
+  fake.holdNick("goose");
+  await drop(fake);
+}
+
+/**
+ * Waits for honk to be back in #honk after a drop (its second "You joined"), as
+ * another nick than goose, and leaves #honk for *status.
+ */
+async function rejoinedAndLeft() {
+  const joins = () => buffer("net", "#honk")!.messages.filter((x) => x.kind === "join" && x.from === undefined).length;
+  await until(() => joins() === 2, 5000);
+  expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
   m!.setActive("net", STATUS_BUFFER);
 }
 
@@ -237,10 +263,7 @@ describe("IrcManager.mentions", () => {
 
   test("a missed Mention of the nick you had before a reconnect stays listed after you read it (#734)", async () => {
     const { fake } = await start();
-    // The dead connection still holds "goose": honk comes back as another nick.
-    fake.holdNick("goose");
-    fake.drop();
-    await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+    await dropHoldingNick(fake);
     fake.say("alice", "#honk", "goose: you there?");
     await until(() => m!.getSnapshot().servers[0]!.status === "connected" && has("net", "#honk", "you there?"), 5000);
     expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
@@ -249,5 +272,54 @@ describe("IrcManager.mentions", () => {
     await readAndLeave();
     await until(() => buffer("net", "#honk")!.unread === 0);
     expect(rows()).toEqual(["read #honk alice: goose: you there?"]);
+  });
+
+  test("while honk waits to take back the nick you had before a reconnect, a live line that names it is a Mention", async () => {
+    // MONITOR tells honk when the nick is free: without it, honk never waits to take it back.
+    const { fake } = await start({ before: (irc) => (irc.monitorLimit = 100) });
+    const notified: string[] = [];
+    m!.onMention((e) => notified.push(e.text));
+    await dropHoldingNick(fake);
+    await rejoinedAndLeft();
+    fake.say("alice", "#honk", "goose: still there?");
+    await until(() => buffer("net", "#honk")!.unread === 1);
+    expect(buffer("net", "#honk")!.hasMention).toBe(true);
+    expect(notified).toEqual(["goose: still there?"]);
+    expect(rows()).toEqual(["unread #honk alice: goose: still there?"]);
+  });
+
+  test("a nick someone else held when you connected is not yours, even after a drop: a line that names it is no Mention", async () => {
+    const { fake } = await start({
+      before: (irc) => {
+        irc.monitorLimit = 100;
+        irc.holdNick("goose");
+      },
+    });
+    // honk is goose_ and waits for goose; the drop happens as goose_.
+    expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
+    await drop(fake);
+    await rejoinedAndLeft();
+    fake.say("alice", "#honk", "goose: you around?");
+    await until(() => buffer("net", "#honk")!.unread === 1);
+    expect(buffer("net", "#honk")!.hasMention).toBe(false);
+    expect(rows()).toEqual([]);
+  });
+
+  test("without MONITOR honk does not wait to take the nick back: a live line that names it is no Mention", async () => {
+    const { fake } = await start();
+    await dropHoldingNick(fake);
+    await rejoinedAndLeft();
+    // A read marker: the screen checks again whether a line after it is for you. The
+    // unread line it covers going read shows that honk has it.
+    fake.say("alice", "#honk", "no mention here");
+    await until(() => buffer("net", "#honk")!.unread === 1);
+    const marker = Date.now() + 100;
+    fake.setReadMarker("#honk", marker);
+    await until(() => buffer("net", "#honk")!.unread === 0);
+    await until(() => Date.now() > marker);
+    fake.say("alice", "#honk", "goose: still there?");
+    await until(() => buffer("net", "#honk")!.unread > 0);
+    expect(buffer("net", "#honk")!.hasMention).toBe(false);
+    expect(rows()).toEqual([]);
   });
 });
