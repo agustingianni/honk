@@ -3546,6 +3546,10 @@ export class IrcManager {
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
       isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
+      namesMissedNick: (serverId, bufferName, text, time) => {
+        const nick = this.handles.get(serverId)?.control.missed.nickAt(this.bufferKey(serverId, bufferName), time);
+        return nick !== undefined && mentionsNick(text, nick, this.casemapping(serverId));
+      },
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)

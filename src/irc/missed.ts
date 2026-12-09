@@ -46,13 +46,12 @@ export function isMissedLine(
   bufferName: string,
   message: ChatMessage,
 ): boolean {
-  return (
-    window !== undefined &&
-    Boolean(message.isHistory) &&
-    isReadableLine(message) &&
-    window.buffers.has(bufferName) &&
-    message.timestamp >= window.since - MISSED_MARGIN_MS
-  );
+  return Boolean(message.isHistory) && isReadableLine(message) && isInWindow(window, bufferName, message.timestamp);
+}
+
+/** True if a History line at `time`, going into `bufferName`, falls in `window`. */
+function isInWindow(window: MissedWindow | undefined, bufferName: string, time: number): boolean {
+  return window !== undefined && window.buffers.has(bufferName) && time >= window.since - MISSED_MARGIN_MS;
 }
 
 /**
@@ -119,6 +118,15 @@ export class MissedLines {
   /** Your nick when the connection was lost: a missed line that names it is for you. */
   nick(): string | undefined {
     return this.window?.nick;
+  }
+
+  /**
+   * Your nick when the connection was lost, if a History line from someone else at
+   * `time`, going into `bufferName`, arrived while the connection was down. The Log asks
+   * this of each History line, as the screen asks isMissed (#734).
+   */
+  nickAt(bufferName: string, time: number): string | undefined {
+    return isInWindow(this.window, bufferName, time) ? this.window?.nick : undefined;
   }
 
   /** A missed line that is a mention: it goes in the next batch. */
