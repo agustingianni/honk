@@ -479,7 +479,7 @@ test("/history sends a label, and a FAIL for one channel leaves another /history
 
 test("history requests without a label start with the command, not an empty tag section", async () => {
   // The fetch on join never has a label, and /history has one only with labeled-response.
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   await inHonk();
   m.handleInput("/history 5");
   await until(
@@ -493,7 +493,7 @@ test.each([true, false])(
   "a failed /history shows its error once, where it was typed (labeled-response: %p)",
   async (labeledResponse) => {
     // With a label, the label names the request. Without one, the target in the FAIL does.
-    irc.labeledResponse = labeledResponse;
+    if (!labeledResponse) irc.withheldCaps.add("labeled-response");
     await inHonk();
     await joinOther();
     irc.failHistoryIn.add("#other");
@@ -511,7 +511,7 @@ test.each([true, false])(
   "a failed history fetch on join shows its error in that channel (labeled-response: %p)",
   async (labeledResponse) => {
     // The fetch on join never has a label, so only the target says where the error goes.
-    irc.labeledResponse = labeledResponse;
+    if (!labeledResponse) irc.withheldCaps.add("labeled-response");
     await inHonk();
     irc.failHistoryIn.add("#b");
     irc.holdHistoryIn.add("#b");
@@ -531,7 +531,7 @@ test.each([true, false])(
 );
 
 test("an unlabeled FAIL for one channel leaves /history in another channel waiting", async () => {
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   await inHonkWithHistory();
   irc.holdHistoryIn.add("#honk");
   irc.failHistoryIn.add("#b");
@@ -545,7 +545,7 @@ test("an unlabeled FAIL for one channel leaves /history in another channel waiti
 });
 
 test("an unlabeled FAIL for a target with no buffer leaves /history elsewhere waiting", async () => {
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   await inHonkWithHistory();
   irc.holdHistoryIn.add("#honk");
   m.handleInput("/history 5");
@@ -561,7 +561,7 @@ test("an unlabeled FAIL for a target with no buffer leaves /history elsewhere wa
 });
 
 test("an unlabeled FAIL for a DM with a nick like a subcommand goes to that DM", async () => {
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   await inHonk();
   m.openDm("alpha", "after");
   m.setActive("alpha", "#honk");
@@ -571,7 +571,7 @@ test("an unlabeled FAIL for a DM with a nick like a subcommand goes to that DM",
 });
 
 test("without labeled-response, a /history with no reply does not put the History of a rejoin above older Lines (#194)", async () => {
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   await inHonk();
   const chat = () =>
     server().buffers["#honk"]!.messages.filter((x) => x.kind === "message").map((x) => x.text);
@@ -631,7 +631,7 @@ test("someone away with no away text is said once too", async () => {
 test.each([true, false])(
   "a /history the server failed is not answered by a later history batch (labeled-response: %p)",
   async (labeledResponse) => {
-    irc.labeledResponse = labeledResponse;
+    if (!labeledResponse) irc.withheldCaps.add("labeled-response");
     await inHonk();
     irc.failHistory = true;
     m.handleInput("/history 5");

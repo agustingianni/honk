@@ -173,7 +173,7 @@ test("a typing notice the server refuses shows no error: a nick that left, or a 
 
 test("without labeled-response, honk sends no typing notices", async () => {
   irc = await FakeIrcd.start();
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   await start(irc, { settings: { sendTyping: true } });
   await typeAndSend();
   expect(tagmsgs()).toEqual([]);

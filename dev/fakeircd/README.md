@@ -46,9 +46,9 @@ bun run fakeircd --port 16667 --without-cap draft/read-marker --without-cap echo
   `draft/message-redaction`, `draft/pre-away`, `draft/read-marker`, `echo-message`, `labeled-response`,
   `message-tags`, `sasl`, `server-time`, `setname`), and SASL PLAIN. Any account and password works.
   With `labeled-response`, a CHATHISTORY reply (the FAIL or the opening BATCH line) carries
-  the label of the request. Set `irc.labeledResponse = false` before connecting to test a
-  server without labels, or add a cap to `irc.withheldCaps` (`--without-cap` from the
-  command line) to leave it out of CAP LS.
+  the label of the request. To test a server without a cap, such as `labeled-response`,
+  add it to `irc.withheldCaps` before connecting (`--without-cap` from the command line):
+  CAP LS then leaves it out.
   REDACT is offered but not handled; send one with `sendRaw`.
   With `draft/pre-away`, an AWAY before CAP END gets its 306 at once, as Ergo does, and
   the away text is set at registration. A client that leaves is no longer away;

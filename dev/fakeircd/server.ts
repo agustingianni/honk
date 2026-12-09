@@ -246,13 +246,6 @@ export class FakeIrcd {
   private heldHistory: (() => void)[] = [];
   /** CHATHISTORY subcommands, such as "BEFORE", that get no reply at all, like a lost line. */
   readonly ignoreHistory = new Set<string>();
-  /**
-   * Offer labeled-response, so CHATHISTORY's reply carries the request's label. Set it
-   * before a client connects: CAP LS reads it.
-   */
-  labeledResponse = true;
-  /** Offer draft/read-marker. Set it before a client connects: CAP LS reads it. */
-  readMarkerCap = true;
   /** MARKREAD from clients is dropped without a reply while this is true, like a lost line. */
   ignoreMarkRead = false;
   /** MARKREAD from clients gets "FAIL MARKREAD INTERNAL_ERROR" while this is true, like a soju database error. */
@@ -1483,17 +1476,13 @@ export class FakeIrcd {
   caps(): string[] {
     const { maxBytes, maxLines } = this.multiline;
     const multiline = `draft/multiline=max-bytes=${maxBytes}${maxLines === undefined ? "" : `,max-lines=${maxLines}`}`;
-    const own = CAPS.filter(
-      (x) =>
-        (this.labeledResponse || x !== "labeled-response") &&
-        (this.readMarkerCap || x !== "draft/read-marker"),
-    ).map((x) => (x === "draft/multiline" ? multiline : x));
     const registration =
       this.accountRegistration === null
         ? []
         : [`draft/account-registration${this.accountRegistration ? `=${this.accountRegistration}` : ""}`];
+    const offered = [...CAPS.map((x) => (x === "draft/multiline" ? multiline : x)), ...registration];
     // extraCaps comes after the filter: a test may withhold a cap and offer it with another value.
-    return [...[...own, ...registration].filter((x) => !this.withheldCaps.has(capName(x))), ...this.extraCaps];
+    return [...offered.filter((x) => !this.withheldCaps.has(capName(x))), ...this.extraCaps];
   }
 
   private onCap(c: Client, params: string[]): void {

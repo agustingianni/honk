@@ -417,7 +417,7 @@ describe("a badge clears only when the buffer counts as read", () => {
   });
 
   test("on a server without draft/read-marker, the badge clears after the same delay", async () => {
-    irc.readMarkerCap = false;
+    irc.withheldCaps.add("draft/read-marker");
     await fiveUnreadInBun();
     m.setActive("alpha", "#bun");
     m.setActive("alpha", "#honk");
