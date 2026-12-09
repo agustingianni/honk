@@ -12,6 +12,7 @@ import { testSettings } from "../testApp.tsx";
 import { tempDir } from "../testTempDir.ts";
 import { type ClientReload, IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
@@ -52,13 +53,13 @@ test("a new top-level highlight is a Mention at once", async () => {
   const server = { id: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"] };
   const { path, write, reload } = start({ servers: [server] });
   for (const s of readConfigServers(path)) m!.addServer(s);
-  await until(() => Boolean(m!.getSnapshot().servers[0]?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(m!.getSnapshot().servers[0], "#honk")));
   m!.setActive("alpha", STATUS_BUFFER);
 
   write({ servers: [server], highlights: ["deploy"] });
   expect(reload()).toEqual([`Reloaded ${path}: changed "highlights".`]);
   irc.say("alice", "#honk", "deploy done");
-  const line = () => m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages.find((x) => x.text === "deploy done");
+  const line = () => findBuffer(m!.getSnapshot().servers[0]!, "#honk")!.messages.find((x) => x.text === "deploy done");
   await until(() => Boolean(line()));
   expect(line()!.isMention).toBe(true);
 });

@@ -34,7 +34,7 @@ import { stripIrcFormatting } from "../notify.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/protocol/casemapping.ts";
 import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
-import type { ModeSyntax } from "../types.ts";
+import type { BufferName, ModeSyntax } from "../types.ts";
 import { makePrivateFolder } from "../writeFileAtomic.ts";
 import {
   CHAT_KINDS,
@@ -117,8 +117,8 @@ export interface LogLine {
 
 /** The Buffer a Line goes in. The Log folds `name` with the Network's CASEMAPPING. */
 export interface LogBuffer {
-  /** As the server sent it, such as "#Honk" or "Alice". */
-  name: string;
+  /** As the server sent it, such as "#Honk" or "Alice". Never a BufferKey. */
+  name: BufferName;
   kind: "channel" | "dm";
 }
 

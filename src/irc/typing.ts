@@ -6,10 +6,10 @@
  */
 
 import type { Clock } from "../clock.ts";
-import { putBuffer } from "./buffers.ts";
+import { findBuffer, putBuffer } from "./buffers.ts";
 import { casemappingOf, sameNick } from "./names.ts";
 import { nameKey } from "./protocol/casemapping.ts";
-import type { ServerState } from "../types.ts";
+import type { BufferName, ServerState } from "../types.ts";
 
 /** How long an "active" notice shows its nick (typing.md). */
 export const ACTIVE_FOR_MS = 6_000;
@@ -33,7 +33,7 @@ export interface TypingHost {
   /** False unless "sendTyping" is on and the server lets the tag through. */
   canSend(serverId: string): boolean;
   /** Sends `@+typing=<state> TAGMSG <target>`. A refusal comes back as `refused`. */
-  send(serverId: string, target: string, state: TypingState): void;
+  send(serverId: string, target: BufferName, state: TypingState): void;
   /** Tells React the state changed. */
   emit(): void;
 }
@@ -78,7 +78,7 @@ export class Typing {
   received(serverId: string, buffer: string, nick: string, state: TypingState): void {
     if (state === "done") return this.stopped(serverId, buffer, nick);
     const server = this.host.server(serverId);
-    if (!server?.buffers[buffer]) return;
+    if (!findBuffer(server, buffer)) return;
     const { shown } = this.of(serverId);
     const folded = nameKey(nick, casemappingOf(server));
     const key = `${buffer}\0${folded}`;
@@ -111,7 +111,7 @@ export class Typing {
    * too), at most every SEND_EVERY_MS, and "done" once when that text goes away
    * without being sent.
    */
-  typed(serverId: string, target: string, text: string): void {
+  typed(serverId: string, target: BufferName, text: string): void {
     const told = this.servers.get(serverId)?.told.get(target);
     if (told?.refused) return;
     const typing = text !== "" && (!text.startsWith("/") || /^\/me /i.test(text));
@@ -131,7 +131,7 @@ export class Typing {
   }
 
   /** You sent a message to `target`: it ends your typing there, with no "done". */
-  sentMessage(serverId: string, target: string): void {
+  sentMessage(serverId: string, target: BufferName): void {
     const told = this.servers.get(serverId)?.told.get(target);
     if (told) this.quiet(told, false);
   }
@@ -140,7 +140,7 @@ export class Typing {
    * The server refused a notice to `target`, such as 401 for a nick that left or 404
    * in a +m channel: honk sends it no more until you send it a message.
    */
-  refused(serverId: string, target: string): void {
+  refused(serverId: string, target: BufferName): void {
     const told = this.servers.get(serverId)?.told.get(target);
     if (told) this.quiet(told, true);
   }
@@ -153,7 +153,7 @@ export class Typing {
     const shown = this.servers.get(serverId)?.shown;
     for (const [key, s] of shown ?? []) if (s.buffer === buffer) this.drop(serverId, key);
     const server = this.host.server(serverId);
-    const buf = server?.buffers[buffer];
+    const buf = findBuffer(server, buffer);
     if (!server || !buf?.typing?.length) return;
     putBuffer(server, buffer, { ...buf, typing: [] });
     this.host.emit();
@@ -183,7 +183,7 @@ export class Typing {
   }
 
   /** Sends `state` to `target` when "sendTyping" is on and the server lets it through. */
-  private notify(serverId: string, target: string, state: "active" | "done"): void {
+  private notify(serverId: string, target: BufferName, state: "active" | "done"): void {
     if (!this.host.canSend(serverId)) return;
     this.of(serverId).told.set(target, { at: this.clock.now(), active: state === "active" });
     this.host.send(serverId, target, state);
@@ -230,7 +230,7 @@ export class Typing {
   /** Adds `nick` to the Buffer's typing list, or removes it, in any case. */
   private setShown(serverId: string, buffer: string, nick: string, on: boolean): void {
     const server = this.host.server(serverId);
-    const buf = server?.buffers[buffer];
+    const buf = findBuffer(server, buffer);
     if (!server || !buf) return;
     const mapping = casemappingOf(server);
     const now = buf.typing ?? [];

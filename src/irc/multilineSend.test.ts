@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 // #178: a paste goes out in draft/multiline batches when the server offers the cap.
 
@@ -9,8 +10,8 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const mine = () => server().buffers["#honk"]?.messages.filter((x) => x.from === "goose" && x.kind === "message") ?? [];
-const errors = () => server().buffers["#honk"]?.messages.filter((x) => x.kind === "error").map((x) => x.text) ?? [];
+const mine = () => findBuffer(server(), "#honk")?.messages.filter((x) => x.from === "goose" && x.kind === "message") ?? [];
+const errors = () => findBuffer(server(), "#honk")?.messages.filter((x) => x.kind === "error").map((x) => x.text) ?? [];
 /** What goose sent after joining, without PINGs and PONGs. */
 const wire = () =>
   irc.received
@@ -24,7 +25,7 @@ async function start(setup: (irc: FakeIrcd) => void = () => {}): Promise<void> {
   m = new IrcManager({ protocol: { batchPauseMs: 200 } });
   m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
   await m.connectServer("alpha");
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
   m.setActive("alpha", "#honk");
 }
 

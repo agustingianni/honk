@@ -15,7 +15,7 @@
  * leaves, not when you press Enter.
  */
 
-import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
+import { bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
@@ -23,7 +23,7 @@ import { casemappingOf, sameNick } from "./names.ts";
 import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
 import { batchText, formatMessage, InvalidLineError, isMarker, multilineLines, multilineParts, type MultilinePart, type Session } from "./protocol/index.ts";
 import { hidePasswords } from "./protocol/redact.ts";
-import type { ChatMessage, ServerState } from "../types.ts";
+import type { BufferName, ChatMessage, ServerState } from "../types.ts";
 
 /** The command a chat line goes out as: a notice as NOTICE, the rest as PRIVMSG. */
 function commandOf(kind: ChatKind): "PRIVMSG" | "NOTICE" {
@@ -43,7 +43,7 @@ function sentPart(kind: ChatKind, text: string): SentPart {
  */
 export function splitForSend(
   session: Session,
-  target: string,
+  target: BufferName,
   kind: ChatKind,
   text: string,
 ): string[] | string {
@@ -59,12 +59,12 @@ export function splitForSend(
  * The lines of a message to `target` for draft/multiline batches, each as its parts,
  * as multilineParts cuts them. Or why it can't go out, as splitForSend says it.
  */
-export function splitForMultiline(session: Session, target: string, text: string, maxBytes: number): MultilinePart[][] | string {
+export function splitForMultiline(session: Session, target: BufferName, text: string, maxBytes: number): MultilinePart[][] | string {
   return fitting(target, () => multilineParts(text, Math.min(session.room("PRIVMSG", target), maxBytes)));
 }
 
 /** What `split` returns, or why the text can't go out to `target`. */
-function fitting<T>(target: string, split: () => T): T | string {
+function fitting<T>(target: BufferName, split: () => T): T | string {
   try {
     return split();
   } catch (err) {
@@ -143,7 +143,7 @@ export class Outbox {
   send(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     parts: readonly string[],
@@ -162,7 +162,7 @@ export class Outbox {
    * each a call. It shows as one Line, and its Echo comes back as one message with the
    * same text. The batch goes out whole (see Session.sendGroup).
    */
-  sendMultiline(serverId: string, session: Session, target: string, parts: readonly MultilinePart[]): void {
+  sendMultiline(serverId: string, session: Session, target: BufferName, parts: readonly MultilinePart[]): void {
     const text = batchText(parts);
     const ref = `honk${++this.batches}`;
     const wires = multilineLines("PRIVMSG", target, ref, parts);
@@ -189,7 +189,7 @@ export class Outbox {
   private track(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     echoParts: SentPart[],
@@ -203,12 +203,11 @@ export class Outbox {
     const message = makeMessage(kind, text, { from: nick, isSelf: true });
     message.delivery = "pending";
     this.host.show(serverId, target, message);
-    const bufferName = bufferKey(server, target);
     // With echo-message the server sends the line back. A line to yourself comes back
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
-    const line: SentLine = { bufferName, messageId: message.id, echoed, ...(multiline && { multiline }) };
-    if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, echoParts);
+    const line: SentLine = { bufferName: target, messageId: message.id, echoed, ...(multiline && { multiline }) };
+    if (echoed) this.echoes.add(serverId, nameKey(target, casemapping), message.id, echoParts);
     // Its delivery check starts when its last wire line leaves the send queue. See sent.
     const queue = this.queue(serverId);
     const last = wires.length - 1;
@@ -280,7 +279,7 @@ export class Outbox {
     // would also say so. A refusal that follows is then for a later line (#100).
     if (this.queues.get(serverId)?.oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
     // The echo names the nick the line was sent to, which may have changed since.
-    const bufferName = bufferWithLine(server, bufferKey(server, target), shownId);
+    const bufferName = bufferWithLine(server, target, shownId);
     if (!bufferName) return true;
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,

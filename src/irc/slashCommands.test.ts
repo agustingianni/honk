@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
+import { at, buffer as testBuffer, server as testServer } from "../testFixtures.ts";
 import { fakeClock } from "../fakeClock.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
 import { holdsPassword } from "./commands.ts";
 import { Commands, type CommandHost } from "./slashCommands.ts";
 import { pinByCommand } from "./trust.ts";
-import { addBuffer } from "./buffers.ts";
+import { addBuffer, findBuffer } from "./buffers.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { InvalidLineError, type Session } from "./protocol/index.ts";
 import { Isupport } from "./protocol/isupport.ts";
@@ -65,7 +65,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
   } as unknown as Session;
   const host: CommandHost = {
     setIgnoreList: () => [],
-    active: () => ({ serverId: "lab", buffer }),
+    active: () => at("lab", buffer),
     server: () => server,
     servers: () => [server],
     session: () => (link.up ? session : undefined),
@@ -201,7 +201,7 @@ describe("Commands", () => {
   test("/clear empties the buffer and says which one, so honk does not fill it again", () => {
     const { server, cleared, commands } = setup();
     commands.run("clear");
-    expect(server.buffers["#rust"]!.messages).toEqual([]);
+    expect(findBuffer(server, "#rust")!.messages).toEqual([]);
     expect(cleared).toEqual(["lab/#rust"]);
   });
 

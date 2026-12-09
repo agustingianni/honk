@@ -16,7 +16,16 @@ import { ACCOUNT_REGISTRATION_CAP, registerParams } from "./accountRegistration.
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
-import { bufferKey, canPin, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import {
+  bufferKey,
+  canPin,
+  findBuffer,
+  hasBuffer,
+  MAX_MESSAGES_WITH_HISTORY,
+  makeMessage,
+  putBuffer,
+  nameOfKey,
+} from "./buffers.ts";
 import {
   banMask,
   channelOnly,
@@ -35,12 +44,12 @@ import {
 import type { AskedKind } from "./askedReplies.ts";
 import { hasMask, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, sameNick, STATUS_BUFFER, STATUS_KEY, statusTarget, viaServer } from "./names.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";
-import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
+import type { ActiveBuffer, BufferName, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 import { command } from "./messageLines.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -196,18 +205,18 @@ export interface CommandHost {
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
   cycle(serverId: string, channel: string, reason: string): string;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
-  split(session: Session, target: string, kind: ChatKind, text: string): string[] | string;
+  split(session: Session, target: BufferName, kind: ChatKind, text: string): string[] | string;
   /** Shows your chat line and sends its parts. False (with an error shown) if it can't, as in a channel you were kicked from. */
   send(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     parts: readonly string[],
   ): boolean;
   /** A /history: asks the server's History for Lines older than those of `target` on screen. See askOlder in history.ts. */
-  askOlder(serverId: string, session: Session, target: string, messages: readonly ChatMessage[], limit: number): void;
+  askOlder(serverId: string, session: Session, target: BufferName, messages: readonly ChatMessage[], limit: number): void;
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -323,7 +332,7 @@ export class Commands {
    *
    *   MODE #honk  -> "modes"    MODE goose  -> "modes"    MODE #honk b  -> "bans"
    */
-  private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
+  private askingMode(server: ServerState, session: Session, target: BufferName, modes: readonly string[]): void {
     if (target.includes(",")) return;
     const channel = isChannelName(target, server.chantypes);
     if (modes.length === 0) {
@@ -371,8 +380,9 @@ export class Commands {
     const active = this.host.active();
     const target = on ?? active;
     const activeServerId = target?.serverId;
-    const activeBuffer = target?.buffer ?? STATUS_BUFFER;
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
+    // The Buffer's name, as the server and you spell it: `target` holds its key.
+    const activeBuffer = target ? nameOfKey(server, target.buffer) : STATUS_BUFFER;
     // Which names are channels on this server: CHANTYPES, or "#&" before its 005 (#370).
     const chantypes = chantypesOf(server);
     const isChannel = (name: string) => isChannelName(name, chantypes);
@@ -450,7 +460,7 @@ export class Commands {
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
           if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain && pinned === "same") {
-            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER }, unattended);
+            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_KEY }, unattended);
             return;
           }
           if (nickArg) known.config = { ...known.config, nick: nickArg };
@@ -616,7 +626,7 @@ export class Commands {
         const here = server.buffers[name];
         if (here && !canPin(here)) return refuse("A DCC chat cannot be pinned: it ends when its connection does.");
         const done = cmd === "pin" ? this.host.pin(server.id, name) : this.host.unpin(server.id, name);
-        if (!done) reply(`${name} is ${cmd === "pin" ? "already" : "not"} pinned.`);
+        if (!done) reply(`${activeBuffer} is ${cmd === "pin" ? "already" : "not"} pinned.`);
         return;
       }
 
@@ -1042,7 +1052,7 @@ export class Commands {
           return refuse("A DCC chat goes straight between two people: no server keeps its history.");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));
-        const buf = server.buffers[activeBuffer];
+        const buf = findBuffer(server, activeBuffer);
         // Older lines past the cap would be fetched and then trimmed right away.
         // When the request must shrink, the notice below takes one line of the room too.
         const room = MAX_MESSAGES_WITH_HISTORY - (buf?.messages.length ?? 0);
@@ -1062,7 +1072,7 @@ export class Commands {
       case "clear": {
         // On the welcome screen: the Lines under its frame.
         if (!server) return this.host.clearNotices();
-        const buf = server.buffers[activeBuffer];
+        const buf = findBuffer(server, activeBuffer);
         if (!buf) return;
         putBuffer(server, activeBuffer, { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined });
         this.host.cleared(server.id, activeBuffer);

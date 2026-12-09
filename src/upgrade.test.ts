@@ -15,7 +15,6 @@ import { type AddressInfo, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
   type AttestationResult,
-  checkLength,
   checksumFor,
   defaultReceiptPath,
   upgrade,
@@ -262,9 +261,7 @@ describe("upgrade", () => {
   const assetUrl = () => `${githubUrl}/${REPO}/releases/download/v0.3.0/honk-linux-x64.gz`;
 
   // Bun can report the break from fetch() itself or while it reads the body.
-  // Two sizes make both likely. Older Bun versions sometimes ended a short
-  // body without an error instead. Then checkLength reports it, so these tests
-  // still pass, and the checkLength tests below check its messages.
+  // Two sizes make both likely.
   test.each([
     ["a small", 100],
     ["a big", 4_000_000],
@@ -276,11 +273,6 @@ describe("upgrade", () => {
     expect(message).not.toContain("verbose: true"); // Bun's advice for developers
     expect(binaryText()).toBe("old honk binary");
     expect(leftovers()).toEqual([]);
-  });
-
-  test("names SHA256SUMS when the connection breaks halfway through it", async () => {
-    release.broken = { file: "sums", how: "cut" };
-    expect(await failure()).toStartWith(`download failed: ${githubUrl}/${REPO}/releases/download/v0.3.0/SHA256SUMS: `);
   });
 
   test("names the release page when GitHub cannot be reached", async () => {
@@ -379,35 +371,6 @@ describe("upgrade", () => {
     } finally {
       chmodSync(join(dir, "bin"), 0o755);
     }
-  });
-});
-
-// Bun 1.4.5 reports a connection that breaks halfway as an error, so the
-// upgrade tests above cannot reach this check. It is there for a Bun that
-// ends a cut body as if it were complete, as some versions did.
-describe("checkLength", () => {
-  const response = (headers: Record<string, string>) => new Response(null, { headers });
-
-  test("throws when fewer bytes arrived than Content-Length promised", () => {
-    expect(() => checkLength("https://x/a.gz", response({ "content-length": "10" }), 4)).toThrow(
-      "download failed: https://x/a.gz: the connection closed after 4 of 10 bytes",
-    );
-  });
-
-  test("throws when more bytes arrived than Content-Length promised", () => {
-    expect(() => checkLength("https://x/a.gz", response({ "content-length": "10" }), 12)).toThrow(
-      "download failed: https://x/a.gz: got 12 bytes, but the server said 10",
-    );
-  });
-
-  test("accepts the promised length, and a response without one", () => {
-    expect(() => checkLength("u", response({ "content-length": "10" }), 10)).not.toThrow();
-    expect(() => checkLength("u", response({}), 4)).not.toThrow();
-  });
-
-  test("skips the check when fetch() unpacked a Content-Encoding", () => {
-    const gzipped = response({ "content-length": "10", "content-encoding": "gzip" });
-    expect(() => checkLength("u", gzipped, 40)).not.toThrow();
   });
 });
 

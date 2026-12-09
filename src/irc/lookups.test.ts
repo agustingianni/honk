@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 // /who, /whowas and /names (#365): each reply shows as one block where you typed the
 // command, once its end numeric comes. A reply nobody asked for shows nothing.
@@ -11,9 +12,9 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 const allTexts = () => Object.keys(server().buffers).flatMap(texts);
-const users = (buffer: string) => server().buffers[buffer]?.users?.map((u) => u.prefix + u.nick) ?? [];
+const users = (buffer: string) => findBuffer(server(), buffer)?.users?.map((u) => u.prefix + u.nick) ?? [];
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
@@ -122,7 +123,7 @@ test("/names of a channel you are not in shows it without opening it", async () 
   m.handleInput("/names #elsewhere");
   await until(() => texts("#honk").some((t) => t.startsWith("#elsewhere")));
   expect(texts("#honk").at(-1)).toBe("#elsewhere (2): @dave erin");
-  expect(server().buffers["#elsewhere"]).toBeUndefined();
+  expect(findBuffer(server(), "#elsewhere")).toBeUndefined();
 });
 
 test("/names of a channel that does not exist says the server shows no one", async () => {

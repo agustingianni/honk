@@ -4,6 +4,8 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { reloadWith, testConfigPath } from "./testReload.ts";
+import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 /** Being kicked: the channel stays open, dimmed, until you /join it again or close it. */
 
@@ -12,8 +14,8 @@ let m: IrcManager;
 let configPath: string;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const rust = () => server().buffers["#rust"];
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const rust = () => findBuffer(server(), "#rust");
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
 
 beforeEach(async () => {
@@ -49,7 +51,7 @@ test("a kick keeps the channel open, on screen, with the kick as a mention, and 
   m.setActive("alpha", "#rust");
   const status = texts(STATUS_BUFFER).length;
   await kicked();
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#rust"));
   const line = rust()!.messages.at(-1)!;
   expect(line.text).toBe("op kicked you from #rust (spam)");
   // The notification's title names who kicked you.
@@ -101,7 +103,7 @@ test("/join with no channel rejoins a kicked channel with its key", async () => 
   const join = irc.waitFor((l) => l.command === "JOIN");
   m.handleInput("/join");
   expect((await join).params).toEqual(["#locked", "sekrit"]);
-  await until(() => inChannel("#locked") && server().buffers["#locked"]?.kicked !== true);
+  await until(() => inChannel("#locked") && findBuffer(server(), "#locked")?.kicked !== true);
 });
 
 test("a JOIN of yours that honk did not ask for (another client, SAJOIN) brings the channel back", async () => {
@@ -157,10 +159,10 @@ test("/join then a close at once, before the JOIN answers, leaves you out of the
 async function kickedFromLocked(): Promise<void> {
   irc.setKey("#locked", "sekrit");
   m.handleInput("/join #locked sekrit");
-  await until(() => Boolean(server().buffers["#locked"]) && inChannel("#locked"));
+  await until(() => Boolean(findBuffer(server(), "#locked")) && inChannel("#locked"));
   m.setActive("alpha", "#locked");
   irc.kick("op", "#locked", "goose");
-  await until(() => server().buffers["#locked"]?.kicked === true);
+  await until(() => findBuffer(server(), "#locked")?.kicked === true);
 }
 
 test("/join #locked, named, rejoins a kicked channel with its key too", async () => {

@@ -6,6 +6,7 @@ import { ASK_TIMEOUT_MS, CtcpQueries } from "./ctcpQueries.ts";
 import { IrcManager } from "./manager.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import { parseCtcp, type Snapshot } from "./protocol/index.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The state of an event on a server where your nick is goose. */
 const CTX: Snapshot = {
@@ -115,7 +116,7 @@ describe("/ctcp and /ping over a connection", () => {
   let m: IrcManager;
 
   const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-  const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 
   beforeEach(async () => {
     irc = await FakeIrcd.start({ network: "alpha" });
@@ -131,7 +132,7 @@ describe("/ctcp and /ping over a connection", () => {
       autoConnect: false,
     });
     await m.connectServer("alpha");
-    await until(() => (server().buffers["#rust"]?.users ?? []).some((u) => u.nick === "goose"));
+    await until(() => (findBuffer(server(), "#rust")?.users ?? []).some((u) => u.nick === "goose"));
     m.setActive("alpha", "#rust");
   });
 

@@ -3,6 +3,8 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { reloadWith, testConfigPath } from "./testReload.ts";
+import { bufferNames, key } from "../testFixtures.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * What honk remembers between a /join, a /part, a /cycle, a kick and a reconnect: the
@@ -17,11 +19,11 @@ let configPath: string;
 let logins = 0;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const open = () => server().bufferOrder;
+const open = () => bufferNames(server());
 const active = () => m.getSnapshot().active?.buffer;
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
 const connected = () => server().status === "connected";
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 /** The channels honk sent a JOIN for, after the first `from` lines fakeircd received. */
 const joinedSince = (from: number) =>
   irc.received
@@ -82,7 +84,7 @@ beforeEach(async () => {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => inChannel("#honk") && inChannel("#rust") && Boolean(server().buffers["#rust"]));
+  await until(() => inChannel("#honk") && inChannel("#rust") && Boolean(findBuffer(server(), "#rust")));
 });
 
 afterEach(async () => {
@@ -140,7 +142,7 @@ test("a /join moves the view once: a later JOIN the server makes for that channe
   await until(() => !open().includes("#go"));
   irc.sendRaw(":goose!u@h JOIN #go");
   await until(() => open().includes("#go"));
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });
 
 test("a /join cut off by a lost connection no longer moves the view when a JOIN comes later", async () => {
@@ -154,7 +156,7 @@ test("a /join cut off by a lost connection no longer moves the view when a JOIN 
   await marker();
   irc.sendRaw(":goose!u@h JOIN #go");
   await until(() => open().includes("#go"));
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });
 
 test("a /join answered after 30 s no longer moves the view", async () => {
@@ -167,7 +169,7 @@ test("a /join answered after 30 s no longer moves the view", async () => {
   irc.sendRaw(":goose!u@h JOIN #go");
   await irc.synced();
   expect(open()).toContain("#go");
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });
 
 test("a closed channel stays closed when the casemapping changes: a reconnect does not join it", async () => {
@@ -194,7 +196,7 @@ test("a /cycle whose JOIN is refused keeps the key, for the /join back", async (
   await inLocked();
   irc.setKey("#locked", "newkey");
   await type("/cycle");
-  await until(() => server().buffers["#locked"]?.kicked === true);
+  await until(() => findBuffer(server(), "#locked")?.kicked === true);
   irc.setKey("#locked", "sekrit");
   const join = irc.waitFor((l) => l.command === "JOIN");
   await type("/join");
@@ -204,7 +206,7 @@ test("a /cycle whose JOIN is refused keeps the key, for the /join back", async (
 test("/cycle in a channel you were kicked from joins with its key", async () => {
   await inLocked();
   irc.kick("op", "#locked", "goose");
-  await until(() => server().buffers["#locked"]?.kicked === true);
+  await until(() => findBuffer(server(), "#locked")?.kicked === true);
   const join = irc.waitFor((l) => l.command === "JOIN");
   await type("/cycle");
   expect((await join).params).toEqual(["#locked", "sekrit"]);
@@ -216,13 +218,13 @@ test("a refused JOIN after a /cycle that came back is only an error", async () =
   await until(() => texts("#locked").filter((t) => t === "You joined #locked").length === 2);
   irc.sendRaw(":fake.irc 474 $NICK #locked :Cannot join channel (+b)");
   await irc.synced();
-  expect(server().buffers["#locked"]?.kicked).not.toBe(true);
+  expect(findBuffer(server(), "#locked")?.kicked).not.toBe(true);
 });
 
 test("closing a kicked channel forgets its key: a /join of it sends none", async () => {
   await inLocked();
   irc.kick("op", "#locked", "goose");
-  await until(() => server().buffers["#locked"]?.kicked === true);
+  await until(() => findBuffer(server(), "#locked")?.kicked === true);
   await type("/close #locked");
   const join = irc.waitFor((l) => l.command === "JOIN");
   await type("/join #locked");

@@ -141,6 +141,40 @@ of a push to main.
 The tests start fakeircd on a free port. A manual `bun run fakeircd` takes
 `--port N` and also uses port N+1, so give each worktree its own port.
 
+## Layers
+
+Each file in `src/` belongs to one layer, and imports run in one direction:
+
+```
+app  ->  tui  ->  core  ->  protocol  ->  shared
+```
+
+`app` is `src/index.tsx` and the other wiring. `tui` is the terminal Client.
+`core` owns the connections, the Log, state, and config. `protocol` is the IRC
+protocol layer in `src/irc/protocol/`. `shared` holds small helpers that know
+nothing of the Core or a Client. A layer may import its own layer and any layer
+to its right.
+
+`src/boundaries.test.ts` checks this. A new file needs an entry in its
+`LAYERS` list. Its `KNOWN` list holds the breaks that exist today; it may only
+shrink, so never add a line to it.
+
+ADR 0008 splits honk into a Core and Clients that talk over a protocol. Then
+the TUI can no longer call into the Core, though the test still allows it
+today. In new TUI code, do not import state or I/O from the Core: the
+manager, config, the settings file, or the Log. Take a narrow type that names
+only what the code calls, as `src/ui/logSearch.ts` does, and let `App.tsx` or
+`src/index.tsx` pass the real object in:
+
+```ts
+import type { Log } from "../log/log.ts";
+
+export type LogSearch = Pick<Log, "search" | "context"> | { off: string };
+```
+
+Pure helpers from the Core, such as `sameNick` or `bufferKey`, are fine to
+import. They will move to a layer that every Client can use.
+
 ## Releases
 
 release-please owns the `version` in package.json, the git tags, and

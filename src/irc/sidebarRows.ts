@@ -2,15 +2,15 @@
 // The Sidebar draws them, and the manager walks them for Alt+Up and Alt+Down and for the
 // neighbor a close lands on, so the keys always follow the screen.
 
-import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
-import { hasBadge } from "./buffers.ts";
+import type { ActiveBuffer, BufferKey, BufferState, ServerState } from "../types.ts";
+import { findBuffer, hasBadge } from "./buffers.ts";
 
 /** A Buffer row of the sidebar. */
 export interface SidebarRow {
   server: ServerState;
   buf: BufferState;
   /** Its key in the server's buffers. */
-  bufName: string;
+  bufName: BufferKey;
 }
 
 export interface SidebarRows {
@@ -39,7 +39,7 @@ export function sidebarRows(
 ): SidebarRows {
   const pinned = pins.flatMap((pin) => {
     const server = servers.find((s) => s.id === pin.serverId);
-    const buf = server?.buffers[pin.buffer];
+    const buf = findBuffer(server, pin.buffer);
     return server && buf ? [{ server, buf, bufName: pin.buffer }] : [];
   });
   const isPinned = (server: ServerState, bufName: string) =>

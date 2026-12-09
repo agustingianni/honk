@@ -9,6 +9,8 @@ import type { DccSettings } from "../../types.ts";
 import { IrcManager } from "../manager.ts";
 import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS } from "./transfer.ts";
+import { findBuffer } from "../buffers.ts";
+import { at } from "../../testFixtures.ts";
 
 /**
  * Two clients on one FakeIrcd: goose (honk, which receives) and bob (another honk,
@@ -22,7 +24,7 @@ describe("DCC between two clients through fakeircd", () => {
   let downloads: string;
 
   const server = (m: IrcManager) => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-  const texts = (m: IrcManager, buffer: string) => server(m).buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  const texts = (m: IrcManager, buffer: string) => findBuffer(server(m), buffer)?.messages.map((x) => x.text) ?? [];
   const all = (m: IrcManager) => Object.values(server(m).buffers).flatMap((b) => b.messages.map((x) => x.text));
 
   async function connect(nick: string, dcc?: Partial<DccSettings>, offerMs?: number): Promise<IrcManager> {
@@ -72,18 +74,18 @@ describe("DCC between two clients through fakeircd", () => {
     await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers a DCC chat/.test(t)));
     goose.handleInput("/dcc accept 1");
     await peer.connected;
-    expect(goose.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "=bob" });
-    expect(server(goose).buffers["=bob"]?.kind).toBe("dcc");
+    expect(goose.getSnapshot().active).toEqual(at("alpha", "=bob"));
+    expect(findBuffer(server(goose), "=bob")?.kind).toBe("dcc");
     peer.send("hi goose\r\n");
     await until(() => texts(goose, "=bob").includes("hi goose"));
     // A line of the peer is for you, as in a DM: it notifies.
-    expect(server(goose).buffers["=bob"]!.messages.find((x) => x.text === "hi goose")?.toYou).toBe(true);
+    expect(findBuffer(server(goose), "=bob")!.messages.find((x) => x.text === "hi goose")?.toYou).toBe(true);
     goose.handleInput("hello bob");
     goose.handleInput("/me waves");
     await until(() => peer.lines.length === 2);
     expect(peer.lines).toEqual(["hello bob", "\x01ACTION waves\x01"]);
     // Your own lines show in =bob too, under your nick.
-    const own = server(goose).buffers["=bob"]!.messages.filter((x) => x.isSelf);
+    const own = findBuffer(server(goose), "=bob")!.messages.filter((x) => x.isSelf);
     expect(own.map((x) => [x.kind, x.from, x.text])).toEqual([
       ["message", "goose", "hello bob"],
       ["action", "goose", "waves"],

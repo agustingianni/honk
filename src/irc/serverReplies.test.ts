@@ -4,14 +4,16 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { isMarker } from "./protocol/sendQueue.ts";
+import { findBuffer } from "./buffers.ts";
+import { key } from "../testFixtures.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const texts = (buffer: string) =>
-  server()
-    .buffers[buffer]?.messages.filter((x) => !x.isHistory)
+  findBuffer(server(), buffer)
+    ?.messages.filter((x) => !x.isHistory)
     .map((x) => x.text) ?? [];
 const allTexts = () => Object.keys(server().buffers).flatMap(texts);
 
@@ -42,7 +44,7 @@ afterEach(async () => {
 
 async function inHonk(): Promise<void> {
   await connect();
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
   m.setActive("alpha", "#honk");
 }
 
@@ -150,7 +152,7 @@ test("/notice to a channel shows once in it as your notice, also with echo-messa
   await inHonk();
   m.handleInput("/notice #honk the build is green");
   await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "#honk"));
-  const mine = () => server().buffers["#honk"]!.messages.filter((x) => x.text === "the build is green");
+  const mine = () => findBuffer(server(), "#honk")!.messages.filter((x) => x.text === "the build is green");
   await until(() => mine()[0]?.delivery === undefined);
   await irc.synced();
   expect(mine()).toHaveLength(1);
@@ -163,11 +165,11 @@ test("/notice to a nick shows in the DM with that nick and puts it on screen, as
   irc.join("alice", "#honk");
   m.handleInput("/notice alice ping");
   await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "alice"));
-  await until(() => server().buffers["alice"]?.messages[0]?.delivery === undefined);
+  await until(() => findBuffer(server(), "alice")?.messages[0]?.delivery === undefined);
   await irc.synced();
   expect(texts("alice")).toEqual(["ping"]);
   expect(texts(STATUS_BUFFER)).not.toContain("ping");
-  expect(m.getSnapshot().active?.buffer).toBe("alice");
+  expect(m.getSnapshot().active?.buffer).toBe(key("alice"));
 });
 
 test("WHOIS shows one fact per line, with the away text once", async () => {
@@ -282,7 +284,7 @@ test("the topic of a channel the config joins goes in the header, not the chat",
   // Like opening honk on a Bouncer: every channel is joined again, none by /join.
   irc.setTopic("#honk", "Rust talk", "alice");
   await inHonk();
-  await until(() => server().buffers["#honk"]?.topic === "Rust talk");
+  await until(() => findBuffer(server(), "#honk")?.topic === "Rust talk");
   irc.sendRaw(":alice!a@host PRIVMSG #honk :marker");
   await until(() => texts("#honk").includes("marker"));
   expect(texts("#honk").some((t) => t.startsWith("Topic:"))).toBe(false);
@@ -291,10 +293,10 @@ test("the topic of a channel the config joins goes in the header, not the chat",
 test("a /join of a channel with no topic does not make a later topic look like a join's", async () => {
   await inHonk();
   m.handleInput("/join #empty");
-  await until(() => Boolean(server().buffers["#empty"]?.users.length));
+  await until(() => Boolean(findBuffer(server(), "#empty")?.users.length));
   // Unasked, as when another client of yours on a Bouncer asks. honk knows no topic yet.
   irc.sendRaw(":fake.irc 332 $NICK #empty :x");
-  await until(() => server().buffers["#empty"]?.topic === "x");
+  await until(() => findBuffer(server(), "#empty")?.topic === "x");
   expect(texts("#empty").some((t) => t.startsWith("Topic:"))).toBe(false);
 });
 
@@ -325,7 +327,7 @@ async function joinAfterOneSecond(same: string[], newer: number): Promise<void> 
 }
 
 /** Every line of #honk on screen, History too. */
-const shown = () => server().buffers["#honk"]!.messages.map((x) => x.text);
+const shown = () => findBuffer(server(), "#honk")!.messages.map((x) => x.text);
 
 test("/history brings the Lines of the second where the screen begins", async () => {
   // A store of whole seconds: a, b and c share one second. The screen's latest 50
@@ -375,7 +377,7 @@ test("a rejected SASL login is one message that says what to do", async () => {
   await connect({ password: "wrong" });
   await until(() => server().status === "error");
   await Bun.sleep(100);
-  const errors = server().buffers["*status"]!.messages.filter((x) => x.kind === "error");
+  const errors = findBuffer(server(), "*status")!.messages.filter((x) => x.kind === "error");
   expect(errors.map((x) => x.text)).toEqual([
     "Login failed: the server rejected the account name or password.\nhonk stopped reconnecting.\nCheck the account and password in your config, then start honk again.",
   ]);
@@ -408,7 +410,7 @@ test("a message the server refuses is marked not sent, even after the PONG", asy
   m.handleInput("/msg #other hello");
   await until(() => texts("#other").includes("Your message was not sent to #other."));
   await Bun.sleep(200); // the PONG for the PING after the line arrives too
-  const sent = server().buffers["#other"]!.messages.find((x) => x.text === "hello");
+  const sent = findBuffer(server(), "#other")!.messages.find((x) => x.text === "hello");
   expect(sent?.delivery).toBe("failed");
 });
 
@@ -426,9 +428,9 @@ test("a line to a DM is delivered when the other person changes nick before the 
   };
   await until(() => Boolean(markerAfterHi()));
   irc.sendRaw(":bob!b@fake.host NICK bobby");
-  await until(() => Boolean(server().buffers["bobby"]));
+  await until(() => Boolean(findBuffer(server(), "bobby")));
   irc.sendRaw(`:fake.irc PONG fake.irc :${markerAfterHi()!.params[0]}`);
-  const hi = () => server().buffers["bobby"]!.messages.find((x) => x.text === "hi");
+  const hi = () => findBuffer(server(), "bobby")!.messages.find((x) => x.text === "hi");
   await until(() => hi()?.delivery !== "pending");
   expect(hi()?.delivery).toBeUndefined();
 });
@@ -458,7 +460,7 @@ async function joinOther(): Promise<void> {
   await until(() =>
     irc.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "#other"),
   );
-  await until(() => Boolean(server().buffers["#other"]));
+  await until(() => Boolean(findBuffer(server(), "#other")));
 }
 
 test("/history sends a label, and a FAIL for one channel leaves another /history waiting", async () => {
@@ -519,7 +521,7 @@ test.each([true, false])(
     await until(() =>
       irc.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "#b"),
     );
-    await until(() => Boolean(server().buffers["#b"]));
+    await until(() => Boolean(findBuffer(server(), "#b")));
     // You switch away before the FAIL arrives.
     m.setActive("alpha", "#honk");
     irc.releaseHistory();
@@ -574,7 +576,7 @@ test("without labeled-response, a /history with no reply does not put the Histor
   irc.withheldCaps.add("labeled-response");
   await inHonk();
   const chat = () =>
-    server().buffers["#honk"]!.messages.filter((x) => x.kind === "message").map((x) => x.text);
+    findBuffer(server(), "#honk")!.messages.filter((x) => x.kind === "message").map((x) => x.text);
   irc.say("alice", "#honk", "before you left");
   await until(() => chat().includes("before you left"));
   // The server never answers this /history, so its request stays.
@@ -583,7 +585,7 @@ test("without labeled-response, a /history with no reply does not put the Histor
   await until(() => irc.received.some((l) => l.command === "CHATHISTORY" && l.params[0] === "BEFORE"));
   // A kick keeps the Buffer, so its Lines stay on screen for the rejoin.
   irc.kick("alice", "#honk", "goose");
-  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text.includes("kicked you")));
+  await until(() => findBuffer(server(), "#honk")!.messages.some((x) => x.text.includes("kicked you")));
   irc.say("alice", "#honk", "while you were out");
   m.handleInput("/join #honk");
   await until(() => chat().includes("while you were out"));
@@ -594,10 +596,10 @@ test("history plays back without HistServ lines (draft/event-playback)", async (
   irc.join("dave", "#honk"); // a JOIN in the history, as Ergo keeps it
   irc.say("dave", "#honk", "hello from before");
   await connect();
-  await until(() => server().buffers["#honk"]?.messages.some((x) => x.isHistory) ?? false);
+  await until(() => findBuffer(server(), "#honk")?.messages.some((x) => x.isHistory) ?? false);
   const req = irc.received.find((l) => l.command === "CAP" && l.params[0] === "REQ");
   expect(req?.params[1]?.split(" ")).toContain("draft/event-playback");
-  const history = server().buffers["#honk"]!.messages.filter((x) => x.isHistory);
+  const history = findBuffer(server(), "#honk")!.messages.filter((x) => x.isHistory);
   expect(history.map((x) => `${x.from}: ${x.text}`)).toEqual(["dave: hello from before"]);
 });
 
@@ -606,8 +608,8 @@ test("without draft/event-playback, a HistServ line shows as an Event, not as ch
   irc.join("dave", "#honk"); // Ergo plays this back as a PRIVMSG from HistServ
   irc.say("dave", "#honk", "hello from before");
   await connect();
-  await until(() => server().buffers["#honk"]?.messages.some((x) => x.text === "hello from before") ?? false);
-  const history = server().buffers["#honk"]!.messages.filter((x) => x.isHistory);
+  await until(() => findBuffer(server(), "#honk")?.messages.some((x) => x.text === "hello from before") ?? false);
+  const history = findBuffer(server(), "#honk")!.messages.filter((x) => x.isHistory);
   expect(history.map((x) => [x.kind, x.from, x.text])).toEqual([
     ["join", undefined, "dave join"],
     ["message", "dave", "hello from before"],
@@ -640,7 +642,7 @@ test.each([true, false])(
     // A rejoin on the same connection asks for history on its own, and finds nothing older.
     // Its batch must not be taken as the reply to the /history that failed.
     m.handleInput("/part #honk");
-    await until(() => !server().buffers["#honk"]);
+    await until(() => !findBuffer(server(), "#honk"));
     m.handleInput("/join #honk");
     await until(() => irc.received.filter((l) => l.command === "CHATHISTORY").length >= 3);
     await irc.synced();
@@ -716,7 +718,7 @@ test("717 (they were told you wrote) is an ordinary line, not an error", async (
   await inHonk();
   irc.sendRaw(":fake.server 717 $NICK alice :has been informed that you messaged them");
   await until(() => texts("#honk").includes("alice was told that you wrote."));
-  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "alice was told that you wrote.");
+  const line = findBuffer(server(), "#honk")!.messages.find((x) => x.text === "alice was told that you wrote.");
   expect(line?.kind).toBe("system");
 });
 
@@ -800,7 +802,7 @@ test("a click on a channel name joins it once, then only switches to it", async 
   await until(() => m.getSnapshot().active?.buffer === "#rust");
   m.setActive("alpha", "#honk");
   m.openChannel("alpha", "#RUST"); // channel names match without case
-  expect(m.getSnapshot().active?.buffer).toBe("#rust");
+  expect(m.getSnapshot().active?.buffer).toBe(key("#rust"));
   await irc.synced();
   const joins = irc.received.filter((l) => l.command === "JOIN" && l.params[0] === "#rust");
   expect(joins.length).toBe(1);
@@ -813,7 +815,7 @@ test("a mode change in a channel shows there; one in a channel you are not in do
   irc.sendRaw(":irc.lab MODE #honk +nt");
   await until(() => texts("#honk").includes("irc.lab sets +nt"));
   expect(texts("#honk")).toContain("alice sets +b *!*@spam");
-  expect(server().buffers["#elsewhere"]).toBeUndefined();
+  expect(findBuffer(server(), "#elsewhere")).toBeUndefined();
   expect(allTexts().some((t) => t.includes("+m"))).toBe(false);
 });
 
@@ -821,9 +823,9 @@ test("an op given in a channel also shows in its user list", async () => {
   await inHonk();
   irc.sendRaw(":ChanServ!s@services MODE #honk +o $NICK");
   await until(() => texts("#honk").includes("ChanServ sets +o goose"));
-  expect(server().buffers["#honk"]!.users.find((u) => u.nick === "goose")?.prefix).toBe("@");
+  expect(findBuffer(server(), "#honk")!.users.find((u) => u.nick === "goose")?.prefix).toBe("@");
   // The line keeps what the chat needs to color it, and the server what the modes mean.
-  expect(server().buffers["#honk"]!.messages.at(-1)?.modeChange).toEqual({ by: "ChanServ", args: ["+o", "goose"] });
+  expect(findBuffer(server(), "#honk")!.messages.at(-1)?.modeChange).toEqual({ by: "ChanServ", args: ["+o", "goose"] });
   expect(server().modeSyntax).toEqual({ prefix: "(ov)@+", chanmodes: "beI,k,l,imnpst" });
 });
 
@@ -935,7 +937,7 @@ test("a channel's modes and creation time show only when you asked for them", as
   expect(shown[0]).toBe("Modes of #honk: +nt");
 });
 
-const kindOf = (buffer: string, text: string) => server().buffers[buffer]?.messages.find((x) => x.text === text)?.kind;
+const kindOf = (buffer: string, text: string) => findBuffer(server(), buffer)?.messages.find((x) => x.text === text)?.kind;
 
 /** Lines come in order: once this one shows, honk has read every line sent before it. */
 async function readUpToHere(): Promise<void> {
@@ -1072,7 +1074,7 @@ test("a WHOIS cut off by a dropped connection leaves nothing in the next WHOIS o
   const [first] = irc.clientList();
   irc.drop();
   await until(() => irc.clientList().some((c) => c.id !== first!.id));
-  await until(() => server().status === "connected" && Boolean(server().buffers["#honk"]?.users?.length));
+  await until(() => server().status === "connected" && Boolean(findBuffer(server(), "#honk")?.users?.length));
   expect(await nextWhoisChannels()).toBe("alice is in @#honk");
 });
 

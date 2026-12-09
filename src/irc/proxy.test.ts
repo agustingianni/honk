@@ -11,6 +11,7 @@ import { STATUS_BUFFER } from "./names.ts";
 import { fakeHttpProxy } from "./protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
 import { PROXY_CLOSED_SILENTLY } from "./protocol/socks5.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The "proxy" config key (#377): which proxy each server's connection goes through. */
 
@@ -35,7 +36,7 @@ function manager(options: ConstructorParameters<typeof IrcManager>[0]): IrcManag
   return m;
 }
 
-const status = (m: IrcManager) => m.getSnapshot().servers.find((s) => s.id === "fake")?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+const status = (m: IrcManager) => findBuffer(m.getSnapshot().servers.find((s) => s.id === "fake"), STATUS_BUFFER)?.messages.map((x) => x.text) ?? [];
 
 test("the top-level proxy carries a server without its own, also one added with /connect", async () => {
   const { irc, proxies, server, url } = await setup([{}]);

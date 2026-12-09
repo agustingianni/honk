@@ -8,6 +8,7 @@ import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** "passwordCommand" and "serverPasswordCommand": the password comes from a command at each connect (#429). */
 
@@ -42,7 +43,7 @@ function written(): string {
 }
 
 /** The texts of the server's *status. */
-const status = () => m!.getSnapshot().servers.find((s) => s.id === "fake")?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+const status = () => findBuffer(m!.getSnapshot().servers.find((s) => s.id === "fake"), STATUS_BUFFER)?.messages.map((x) => x.text) ?? [];
 
 test("honk logs in with the first line the command prints", async () => {
   await connect({ passwordCommand: ["printf", "correct horse\nurl: example.org\n"] });

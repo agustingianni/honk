@@ -6,6 +6,7 @@ import { DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
 import type { Density } from "./types.ts";
+import { findBuffer } from "./irc/buffers.ts";
 
 let destroy: (() => void) | undefined;
 let irc: FakeIrcd | undefined;
@@ -74,9 +75,9 @@ async function channelApp(users: string[], size: { width: number; height: number
   manager = new IrcManager();
   manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#a"], autoConnect: false });
   await manager.connectServer("alpha");
-  await until(() => (manager!.getSnapshot().servers[0]?.buffers["#a"]?.users.length ?? 0) === users.length + 1);
+  await until(() => (findBuffer(manager!.getSnapshot().servers[0], "#a")?.users.length ?? 0) === users.length + 1);
   for (let i = 1; i <= 60; i++) irc.sendRaw(`:al!a@h PRIVMSG #a :line ${i}`);
-  await until(() => manager!.getSnapshot().servers[0]?.buffers["#a"]?.messages.some((m) => m.text === "line 60") ?? false);
+  await until(() => findBuffer(manager!.getSnapshot().servers[0], "#a")?.messages.some((m) => m.text === "line 60") ?? false);
   await act(async () => manager!.setActive("alpha", "#a"));
   const app = await renderApp({ off: "no log in this test" }, manager, {}, size);
   destroy = app.destroy;

@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { type MotdStore, unchangedMotdText } from "./motd.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager | undefined;
@@ -12,7 +13,7 @@ let saved: Map<string, string>;
 const store: MotdStore = { get: (id) => saved.get(id), set: (id, hash) => void saved.set(id, hash) };
 
 const lines = (buffer: string) =>
-  m?.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  findBuffer(m?.getSnapshot().servers.find((s) => s.id === "alpha"), buffer)?.messages.map((x) => x.text) ?? [];
 const status = () => lines(STATUS_BUFFER);
 const motdShown = () => status().some((t) => t.startsWith("- ") || t.startsWith("The message of the day"));
 

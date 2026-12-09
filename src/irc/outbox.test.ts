@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
-import { addBuffer, bufferKey, createBuffer, mergeBuffers, putBuffer, renameBuffer } from "./buffers.ts";
+import { addBuffer, bufferKey, createBuffer, findBuffer, mergeBuffers, putBuffer, renameBuffer } from "./buffers.ts";
 import { Outbox, type OutboxHost } from "./outbox.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { formatMessage, type Session } from "./protocol/index.ts";
@@ -27,7 +27,7 @@ function setup(caps: string[] = []) {
     server: () => server,
     show: (_id, buffer, m) => {
       const key = bufferKey(server, buffer);
-      const buf = server.buffers[key]!;
+      const buf = findBuffer(server, key)!;
       putBuffer(server, key, { ...buf, messages: [...buf.messages, m] });
     },
     logDelivered: (_id, lines) => void logged.push(...lines.map((l) => `delivered ${l.bufferName} ${l.messageId}`)),
@@ -37,7 +37,7 @@ function setup(caps: string[] = []) {
   };
   const outbox = new Outbox(host);
   const delivery = (buffer = "#rust") =>
-    server.buffers[buffer]!.messages.map((m) => `${m.text}: ${m.delivery ?? "delivered"}`);
+    findBuffer(server, buffer)!.messages.map((m) => `${m.text}: ${m.delivery ?? "delivered"}`);
   return { server, session, wire, logged, outbox, delivery };
 }
 
@@ -73,7 +73,7 @@ describe("Outbox", () => {
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi "]));
     expect(outbox.echo("lab", "#RUST", { kind: "message", text: "hi" }, echoTags({ msgid: "m1" }))).toBe(true);
     expect(delivery()).toEqual(["hi: delivered"]);
-    expect(server.buffers["#rust"]!.messages[0]!.msgid).toBe("m1");
+    expect(findBuffer(server, "#rust")!.messages[0]!.msgid).toBe("m1");
     expect(logged.map((l) => l.split(" ")[0])).toEqual(["delivered", "echoed"]);
     outbox.drop("lab");
   });
@@ -81,10 +81,10 @@ describe("Outbox", () => {
   test("an echo from a broken server clock keeps the line's time, and its server time aside (#230)", () => {
     const { server, session, outbox } = setup(["echo-message"]);
     outbox.send("lab", session, "#rust", "message", "hi", ["hi"]);
-    const sentAt = server.buffers["#rust"]!.messages[0]!.timestamp;
+    const sentAt = findBuffer(server, "#rust")!.messages[0]!.timestamp;
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi"]));
     outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, echoTags({ serverTime: Date.parse("2099-01-01T00:00:00Z") }));
-    const line = server.buffers["#rust"]!.messages[0]!;
+    const line = findBuffer(server, "#rust")!.messages[0]!;
     expect(line.timestamp).toEqual(sentAt);
     expect(line.timeFromServer).toBe(false);
     // A History copy without a msgid matches it by this time (ADR 0003, rule 6).
@@ -173,7 +173,7 @@ describe("Outbox", () => {
     renameBuffer(server, "bob", "bobby");
     expect(outbox.echo("lab", "bob", { kind: "message", text: "hi" }, echoTags({ msgid: "m1" }))).toBe(true);
     expect(delivery("bobby")).toEqual(["hi: delivered"]);
-    expect(server.buffers["bobby"]!.messages[0]!.msgid).toBe("m1");
+    expect(findBuffer(server, "bobby")!.messages[0]!.msgid).toBe("m1");
     outbox.drop("lab");
   });
 });

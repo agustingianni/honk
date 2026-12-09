@@ -7,6 +7,7 @@ import {
 import { fakeClock } from "../fakeClock.ts";
 import type { ActiveBuffer } from "../types.ts";
 import type { Casemapping } from "./protocol/casemapping.ts";
+import { at } from "../testFixtures.ts";
 
 const DELAY = MARK_READ_DELAY_MS;
 
@@ -39,7 +40,7 @@ function setup() {
   /** Switches the buffer on screen, as IrcManager.setActive does. */
   const show = (buffer: string) => {
     const leaving = onScreen;
-    onScreen = { serverId: "libera", buffer };
+    onScreen = at("libera", buffer);
     markers.onActiveChanged(leaving);
   };
   /** A new line in `buffer` while it is on screen. */

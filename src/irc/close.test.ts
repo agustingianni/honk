@@ -3,6 +3,8 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { bufferNames, key } from "../testFixtures.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** Closing a channel or DM: /close, /part and Alt+W all end in IrcManager.close. */
 
@@ -12,7 +14,7 @@ let m: IrcManager;
 const READ_DELAY_MS = 50;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const open = () => server().bufferOrder;
+const open = () => bufferNames(server());
 const active = () => m.getSnapshot().active?.buffer;
 const texts = () => Object.values(server().buffers).flatMap((b) => b.messages.map((x) => x.text));
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
@@ -37,7 +39,7 @@ beforeEach(async () => {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => inChannel("#honk") && inChannel("#rust") && Boolean(server().buffers["#rust"]));
+  await until(() => inChannel("#honk") && inChannel("#rust") && Boolean(findBuffer(server(), "#rust")));
 });
 
 afterEach(async () => {
@@ -65,7 +67,7 @@ test("/close in a channel closes it at once, sends PART, and shows the buffer ab
   const part = irc.waitFor((l) => l.command === "PART");
   await type("/close");
   expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
   expect((await part).params).toEqual(["#rust"]);
 });
 
@@ -132,11 +134,11 @@ test("/part works while disconnected: the channel closes and the reconnect does 
 
 test("a channel joined with /join is not closed by the reconnect", async () => {
   await type("/join #go");
-  await until(() => Boolean(server().buffers["#go"]));
+  await until(() => Boolean(findBuffer(server(), "#go")));
   await type("/close #go");
   await until(() => !inChannel("#go"));
   await type("/join #go");
-  await until(() => inChannel("#go") && Boolean(server().buffers["#go"]));
+  await until(() => inChannel("#go") && Boolean(findBuffer(server(), "#go")));
   await reconnectUntilIn("#go");
   expect(open()).toContain("#go");
 });
@@ -145,13 +147,13 @@ test("the buffer you land on after a close is read: its badge goes", async () =>
   m.setFocused(true);
   m.setActive("alpha", "#rust");
   irc.say("alice", "#honk", "while you were in #rust");
-  await until(() => server().buffers["#honk"]!.unread === 1);
+  await until(() => findBuffer(server(), "#honk")!.unread === 1);
   // Read #rust past the read delay, so no read timer is left waiting.
   await Bun.sleep(READ_DELAY_MS * 2);
   m.noteInput();
   await type("/close");
-  expect(active()).toBe("#honk");
-  await until(() => server().buffers["#honk"]!.unread === 0);
+  expect(active()).toBe(key("#honk"));
+  await until(() => findBuffer(server(), "#honk")!.unread === 0);
 });
 
 // A reconnect of the same Session rejoins what it is in anyway; `left` matters for a
@@ -188,7 +190,7 @@ test("/close in a DM closes it without sending anything, and a new line from tha
   const before = irc.channelList();
   await type("/close");
   expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
-  expect(active()).toBe("#rust");
+  expect(active()).toBe(key("#rust"));
   expect(irc.channelList()).toEqual(before);
   irc.say("erin", "goose", "are you there?");
   await until(() => open().includes("erin"));
@@ -214,7 +216,7 @@ test("the topic of a channel you are not in shows where you are, and opens no bu
   await type("/raw TOPIC #other");
   await until(() => texts().includes("Topic of #other: Rust news"));
   expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
-  expect(server().buffers["#honk"]?.messages.map((x) => x.text)).toContain("Topic of #other: Rust news");
+  expect(findBuffer(server(), "#honk")?.messages.map((x) => x.text)).toContain("Topic of #other: Rust news");
 });
 
 test("a JOIN that comes before the PART is answered does not undo the close", async () => {
@@ -238,7 +240,7 @@ test("/join of a channel whose PART is never answered opens it again", async () 
   await join;
   // fakeircd still has us in #rust, so it sends no echo: send the one a server would.
   irc.sendRaw(":goose!u@h JOIN #rust");
-  await until(() => open().includes("#rust") && Boolean(server().buffers["#rust"]?.messages.some((x) => x.isSelf)));
+  await until(() => open().includes("#rust") && Boolean(findBuffer(server(), "#rust")?.messages.some((x) => x.isSelf)));
   irc.say("alice", "#rust", "welcome back");
   await until(() => texts().includes("welcome back"));
 });
@@ -279,5 +281,5 @@ test("/join of an open channel you are not in waits for its JOIN to switch there
   m.setActive("alpha", "#honk");
   await type("/join #rust");
   await until(() => texts().some((t) => /#rust/.test(t) && /ban/i.test(t)));
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });

@@ -204,8 +204,7 @@ export function bufferDisplayName(buf: BufferState): string {
 export function waitingBuffers(snapshot: Pick<StoreSnapshot, "servers">): string[] {
   const waiting: { name: string; server: string }[] = [];
   for (const s of snapshot.servers) {
-    for (const key in s.buffers) {
-      const buf = s.buffers[key]!;
+    for (const buf of Object.values(s.buffers)) {
       if (!buf.hasMention) continue;
       const name = plainLine(buf.kind === "status" ? s.name : buf.name).trim() || "?";
       waiting.push({ name: buf.kind === "dm" ? `@${name}` : name, server: s.name });

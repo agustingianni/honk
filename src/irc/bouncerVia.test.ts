@@ -6,6 +6,7 @@ import { serverVia } from "../ui/display.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { reloadWith, testConfigPath } from "./testReload.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -17,7 +18,7 @@ const alpha = () => m.getSnapshot().servers.find((s) => s.id === "alpha");
 async function connect(): Promise<void> {
   m.addServer({ id: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", autoConnect: false });
   await m.connectServer("alpha");
-  await until(() => alpha()?.buffers[STATUS_BUFFER]?.messages.some((x) => x.text === "- Welcome to alpha.") === true);
+  await until(() => findBuffer(alpha(), STATUS_BUFFER)?.messages.some((x) => x.text === "- Welcome to alpha.") === true);
 }
 
 beforeEach(async () => {

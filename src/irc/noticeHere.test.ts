@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * addNoticeHere: a line from honk in the Buffer on screen, such as the error of a
@@ -14,8 +15,7 @@ test("a notice here goes to the Buffer on screen, as a system line or an error",
   m.addNoticeHere("a hint");
   m.addNoticeHere("could not open the link", "error");
   await Bun.sleep(0);
-  const buffers = m.getSnapshot().servers[0]!.buffers;
-  const lines = (name: string) => (buffers[name]?.messages ?? []).map((x) => [x.kind, x.text]);
+  const lines = (name: string) => (findBuffer(m.getSnapshot().servers[0], name)?.messages ?? []).map((x) => [x.kind, x.text]);
   expect(lines("alice")).toEqual([
     ["system", "a hint"],
     ["error", "could not open the link"],

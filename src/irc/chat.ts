@@ -53,8 +53,11 @@ export interface ChatHost {
   statusmsg(serverId: string): string;
   /** True if `nick` is a bot (#378): its Lines get the mark. See UserLists.markBot. */
   isBot(serverId: string, nick: string): boolean;
-  /** True if a line from someone else is a Mention: see isMentionIn. */
-  isMentionIn(serverId: string, text: string): boolean;
+  /**
+   * True if a line from someone else in `buffer` is a Mention: it names your nick, a
+   * Highlight word, or the nick honk waits to take back after a drop (IrcManager.namesYou).
+   */
+  namesYou(serverId: string, buffer: string, text: string): boolean;
 }
 
 export class Chat {
@@ -77,7 +80,7 @@ export class Chat {
     const server = this.host.server(serverId);
     if (!isChannelName(target, chantypesOf(server))) this.host.renameBuffer(serverId, target, target);
     this.host.spoke(serverId, from);
-    return this.host.isMentionIn(serverId, text);
+    return this.host.namesYou(serverId, target, text);
   }
 
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
@@ -109,7 +112,7 @@ export class Chat {
     // channel, one that names you is a Mention, as a message is (#707).
     const isMention = inDm
       ? this.otherWrote(serverId, from, from, text)
-      : !self && isChannelName(to, chantypes) && this.host.isMentionIn(serverId, text);
+      : !self && isChannelName(to, chantypes) && this.host.namesYou(serverId, to, text);
     this.host.show(
       serverId,
       target,

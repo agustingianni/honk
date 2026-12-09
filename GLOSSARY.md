@@ -90,8 +90,10 @@ _Avoid_: highlight, ping
 
 **Line for you**:
 A **Mention**, or any **Chat line** someone else sent in a **DM**. It notifies,
-rings the bell, and marks its **Buffer** in the sidebar. An unread **Line** from
-**History** is also for you when it names the nick you had before a reconnect.
+rings the bell, and marks its **Buffer** in the sidebar. A **Line** that names the
+nick you had before a reconnect is also for you: a live one while honk waits to
+take that nick back, and an unread one from **History** that came while you were
+away.
 _Avoid_: personal line, alert
 
 **Mentions list**:

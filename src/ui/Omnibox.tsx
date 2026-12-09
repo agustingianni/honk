@@ -17,13 +17,13 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { canPin, isOnline } from "../irc/buffers.ts";
+import { canPin, findBuffer, isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
 import { casemappingOf, sameNick } from "../irc/names.ts";
 import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
-import type { ActiveBuffer, ServerState } from "../types.ts";
+import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
 import { Clickable, useBackdropClose } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
 import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
@@ -467,7 +467,7 @@ export function Omnibox({
    * Where a line a menu row typed runs, while the query still starts with it: Set Topic
    * of a channel on another server. Otherwise a typed line runs on the buffer on screen.
    */
-  const [fillTarget, setFillTarget] = useState<(ActiveBuffer & { text: string }) | undefined>(undefined);
+  const [fillTarget, setFillTarget] = useState<(NamedBuffer & { text: string }) | undefined>(undefined);
   /** The server whose "+ Join" rows come first in the "#" list: a server row's "Join a Channel...". */
   const [joinServerId, setJoinServerId] = useState<string | undefined>(undefined);
   // The selected item's id, not its row: the list is rebuilt when buffers or unread
@@ -866,11 +866,13 @@ export function Omnibox({
       }
       // Stays open, so Enter again moves the pin one more place.
       if (active && pins.length > 1 && isPinned(pins, active.serverId, active.buffer)) {
+        const shown = findBuffer(activeServer, active.buffer);
+        const activeName = shown ? bufferDisplayName(shown) : active.buffer;
         for (const [verb, delta] of [["Up", -1], ["Down", 1]] as const) {
           add({
             id: `cmd-pin-${verb.toLowerCase()}`,
             label: `Sidebar: Move Pin ${verb}`,
-            detail: active.buffer,
+            detail: activeName,
             keepOpen: true,
             onSelect: () => onMovePin(active.serverId, active.buffer, delta),
           });
@@ -933,7 +935,7 @@ export function Omnibox({
       const q = trimmed.slice(1).trim();
       // Recent speakers in the buffer you are in, newest first.
       const recentSpeakers = new Map<string, number>();
-      const activeBuf = active ? activeServer?.buffers[active.buffer] : undefined;
+      const activeBuf = active ? findBuffer(activeServer, active.buffer) : undefined;
       const activeKey = (nick: string) => nameKey(nick, casemappingOf(activeServer));
       const msgs = activeBuf?.messages ?? [];
       for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - RECENT_SPEAKER_SCAN); i--) {

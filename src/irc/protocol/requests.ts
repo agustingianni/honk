@@ -11,7 +11,7 @@
  */
 
 import type { Clock } from "../../clock.ts";
-import { formatMessage, type Message } from "./message.ts";
+import { formatMessage, type Message, type Params } from "./message.ts";
 import type { Lane } from "./sendQueue.ts";
 import type { Batch, Incoming, Line } from "./stream.ts";
 import { after } from "./timer.ts";
@@ -86,7 +86,7 @@ export class Requests {
     return this.pending.length;
   }
 
-  request(command: string, params: readonly string[], o: RequestOptions = {}): Promise<Reply> {
+  request(command: string, params: Params, o: RequestOptions = {}): Promise<Reply> {
     const label = this.labels() && canLabel(command, params) ? `h${++this.seq}` : undefined;
     if (label === undefined && !o.match) {
       return Promise.reject(new TypeError(`${command} can't be labeled here; give a match function`));

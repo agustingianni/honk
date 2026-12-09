@@ -10,7 +10,7 @@
  */
 
 import { channelOnly, insideOnly, parseTopic, usage } from "./commands.ts";
-import { addBuffer, bufferKey, createBuffer, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
+import { addBuffer, bufferKey, createBuffer, findBuffer, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import {
   DEMO_AMBIENT,
   DEMO_HISTORY,
@@ -77,6 +77,7 @@ export function demoServers(now: number): ServerState[] {
       status: "connected",
       nick: DEMO_NICK,
       casemapping: DEFAULT_CASEMAPPING,
+      bufferCasemapping: DEFAULT_CASEMAPPING,
       chantypes: DEFAULT_CHANTYPES,
       tls: true,
       buffers: {},
@@ -309,16 +310,17 @@ export class Demo {
         }
         // The channels the nick is in, as a real WHOIS lists them: "@#honk #bun".
         const casemapping = casemappingOf(server);
-        const channels = server.bufferOrder.flatMap((name) => {
-          const user = server.buffers[name]?.users.find((u) => sameNick(u.nick, args[0], casemapping));
-          return user ? [`${user.prefix}${name}`] : [];
+        const channels = server.bufferOrder.flatMap((key) => {
+          const buf = server.buffers[key];
+          const user = buf?.users.find((u) => sameNick(u.nick, args[0], casemapping));
+          return buf && user ? [`${user.prefix}${buf.name}`] : [];
         });
         for (const line of whoisLines(demoWhois(args[0], server.name, channels))) reply(line);
         return true;
       }
 
       case "history": {
-        const buf = server.buffers[activeBuffer];
+        const buf = findBuffer(server, activeBuffer);
         if (!buf || buf.kind === "status") {
           reply(insideOnly("history"), "error");
           return true;

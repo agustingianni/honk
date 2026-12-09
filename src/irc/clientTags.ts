@@ -11,6 +11,7 @@
  */
 
 import { isErrorNumeric } from "./replies.ts";
+import type { BufferName } from "../types.ts";
 
 /** The most TAGMSGs that wait for the server's answer, on all servers together. */
 const MAX_WAITING = 100;
@@ -27,11 +28,11 @@ export class ClientTagSender {
 
   constructor(
     /** Sends `tags` (the label among them) in a TAGMSG to `target`. False when it can't. */
-    private readonly sendTagmsg: (serverId: string, target: string, tags: Record<string, string>) => boolean,
+    private readonly sendTagmsg: (serverId: string, target: BufferName, tags: Record<string, string>) => boolean,
   ) {}
 
   /** Sends `tags` to `target` in a labeled TAGMSG. `onRefused` runs if the server refuses it. */
-  send(serverId: string, target: string, tags: Record<string, string>, onRefused: () => void): void {
+  send(serverId: string, target: BufferName, tags: Record<string, string>, onRefused: () => void): void {
     // Unique on every server, so the label alone finds its TAGMSG.
     const label = `ct${++this.seq}`;
     if (!this.sendTagmsg(serverId, target, { ...tags, label })) return;

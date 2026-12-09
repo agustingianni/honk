@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The key in an irc:// link: "/connect irc://host/#secret?key123" (#319). */
 
@@ -10,7 +11,7 @@ let m: IrcManager;
 
 const ID = "127.0.0.1";
 const server = () => m.getSnapshot().servers.find((s) => s.id === ID);
-const joined = (channel: string) => (server()?.buffers[channel]?.users.length ?? 0) > 0;
+const joined = (channel: string) => (findBuffer(server(), channel)?.users.length ?? 0) > 0;
 const joins = () => irc.received.filter((l) => l.command === "JOIN").map((l) => l.raw);
 
 beforeEach(async () => {

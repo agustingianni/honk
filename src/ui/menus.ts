@@ -6,12 +6,12 @@
  */
 import { keyName } from "../keys.ts";
 import { theme } from "../theme.ts";
-import { bufferKey, canPin, channelMember, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
+import { bufferKey, canPin, channelMember, findBuffer, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
 import { hasMask } from "../irc/ignore.ts";
 import { STATUS_BUFFER, sameNick, viaServer } from "../irc/names.ts";
 import { isPinned } from "../irc/pins.ts";
 import { ranksOf } from "../irc/userList.ts";
-import type { ActiveBuffer, ServerState } from "../types.ts";
+import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
 import { bufferDisplayName } from "./display.ts";
 import type { BufferBadge } from "./display.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
@@ -64,7 +64,7 @@ interface NickContext {
    * Types this command in the omnibox, for the rest of it: "/dcc send alice ". It runs
    * on `on`, a server and buffer that may not be on screen.
    */
-  onFill: (text: string, on: ActiveBuffer) => void;
+  onFill: (text: string, on: NamedBuffer) => void;
   /** "dcc": { "enabled": true }: offer to send a file. */
   dcc: boolean;
 }
@@ -169,9 +169,9 @@ function isIn(server: ServerState, channel: string): boolean {
 
 /** Pin or Unpin `name` of `server` in the sidebar. */
 export function pinRow(server: ServerState, name: string, ctx: Pick<MenuContext, "pins" | "onSetPinned">): MenuRow | undefined {
-  const buf = server.buffers[name];
+  const buf = findBuffer(server, name);
   if (!buf || !canPin(buf)) return undefined;
-  const pinned = isPinned(ctx.pins, server.id, name);
+  const pinned = isPinned(ctx.pins, server.id, bufferKey(server, name));
   const verb = pinned ? "Unpin" : "Pin";
   return {
     id: `cmd-${verb.toLowerCase()}-${server.id}:${name}`,
@@ -196,7 +196,7 @@ export function menuTitle(menu: ContextMenu, servers: readonly ServerState[]): s
   if (menu.kind === "channel") return menu.channel;
   const server = servers.find((s) => s.id === menu.serverId);
   if (menu.buffer === STATUS_BUFFER) return server?.name ?? menu.serverId;
-  const buf = server?.buffers[menu.buffer];
+  const buf = findBuffer(server, menu.buffer);
   return buf ? bufferDisplayName(buf) : menu.buffer;
 }
 
@@ -219,13 +219,15 @@ function joinActions(channel: string, clicked: ServerState, servers: readonly Se
  *   alice     -> the nick rows but Message, Close DM with alice, Pin alice, ...
  *   *status   -> Clear Buffer
  */
-export function bufferActions(server: ServerState, name: string, ctx: MenuContext): MenuRow[] {
-  const buf = server.buffers[name];
+export function bufferActions(server: ServerState, at: string, ctx: MenuContext): MenuRow[] {
+  const buf = findBuffer(server, at);
   if (!buf) return [];
+  // `at` may be the Buffer's key, such as "#rust": the rows say its name, "#Rust".
+  const { name } = buf;
   const rows: MenuRow[] = [];
   /** A row that runs `command` in this buffer. */
   const run = (command: string) => () => ctx.onRunCommandOn(server.id, command, name);
-  const here = ctx.active?.serverId === server.id && ctx.active.buffer === name;
+  const here = ctx.active?.serverId === server.id && bufferKey(server, ctx.active.buffer) === bufferKey(server, at);
   const close = here ? keyName("closeBuffer", "short") : undefined;
   if (buf.kind === "channel") {
     // A channel you were kicked from, or one from a link, can only be joined.

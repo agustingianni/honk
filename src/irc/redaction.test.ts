@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
-import { addBuffer, bufferKey, makeMessage } from "./buffers.ts";
+import { addBuffer, bufferKey, findBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import type { Line } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -61,8 +61,8 @@ test(`at most ${MAX_EARLY_REDACTIONS} REDACTs wait, and the oldest goes first`, 
 
 test("a REDACT for a Line on screen deletes it there and does not wait", () => {
   const { server, redactions } = setup("#honk");
-  server.buffers["#honk"] = { ...server.buffers["#honk"]!, messages: [said("hunter2", "m42")] };
+  putBuffer(server, "#honk", { ...findBuffer(server, "#honk")!, messages: [said("hunter2", "m42")] });
   redactions.redact("lab", redact(":alice!a@h REDACT #honk m42"));
-  expect(server.buffers["#honk"]!.messages.map((m) => m.text)).toEqual(["[message deleted by alice]"]);
+  expect(findBuffer(server, "#honk")!.messages.map((m) => m.text)).toEqual(["[message deleted by alice]"]);
   expect(redactions.apply("lab", said("hunter2", "m42")).text).toBe("hunter2");
 });

@@ -4,6 +4,8 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import type { ServerState } from "../types.ts";
 import type { Casemapping } from "./protocol/casemapping.ts";
+import { bufferNames } from "../testFixtures.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
@@ -32,8 +34,8 @@ async function connect(casemapping: Casemapping | null, nick = "goose") {
   });
   await manager.connectServer("net");
   const server = () => manager.getSnapshot().servers.find((s) => s.id === "net")!;
-  await until(() => Boolean(server().buffers["#foo["]));
-  const lines = (buffer: string) => server().buffers[buffer]?.messages ?? [];
+  await until(() => Boolean(findBuffer(server(), "#foo[")));
+  const lines = (buffer: string) => findBuffer(server(), buffer)?.messages ?? [];
   const texts = (buffer: string) => lines(buffer).map((x) => x.text);
   return { fake: irc, manager, server, lines, texts };
 }
@@ -43,7 +45,7 @@ test("on an rfc1459 server, #foo[ and #FOO{ are one Buffer", async () => {
   expect(server().casemapping).toBe("rfc1459");
   fake.sendRaw(":alice!alice@fake.host PRIVMSG #FOO{ :hello");
   await until(() => texts("#foo[").includes("hello"));
-  expect(server().bufferOrder).toEqual(["*status", "#foo["]);
+  expect(bufferNames(server())).toEqual(["*status", "#foo["]);
 });
 
 test("on an ascii server, #foo[ and #FOO{ are two Buffers", async () => {
@@ -53,7 +55,7 @@ test("on an ascii server, #foo[ and #FOO{ are two Buffers", async () => {
   fake.sendRaw(":$NICK!u@fake.host JOIN #FOO{");
   fake.sendRaw(":alice!alice@fake.host PRIVMSG #FOO{ :hello");
   await until(() => texts("#FOO{").includes("hello"));
-  expect(server().bufferOrder.toSorted()).toEqual(["#FOO{", "#foo[", "*status"].toSorted());
+  expect(bufferNames(server()).toSorted()).toEqual(["#FOO{", "#foo[", "*status"].toSorted());
   expect(texts("#foo[")).not.toContain("hello");
 });
 
