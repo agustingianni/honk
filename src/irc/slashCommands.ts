@@ -520,7 +520,9 @@ export class Commands {
           return refuse("Connect to a server first: /trust pins the certificate of the server you are on.");
         }
         // Alone, it pins the certificate the last attempt rejected, which the error showed.
-        if (!rest && !server.rejectedFingerprint) return refuse(usage("trust"));
+        if (!rest && !server.rejectedFingerprint) {
+          return refuse(`honk has no rejected certificate of ${server.config.host} to trust. ${usage("trust")}`);
+        }
         // The whole rest: some dialogs show a fingerprint split by spaces.
         const fingerprint = rest ? parseFingerprint(rest) : server.rejectedFingerprint;
         if (!fingerprint) return refuse(`${rest} is not ${FINGERPRINT_EXAMPLE}. ${usage("trust")}`);

@@ -192,6 +192,25 @@ test("App: Check for Updates runs /update", async () => {
   expect(ran).toEqual(["/update"]);
 });
 
+test("picking /trust only fills the query: trusting a certificate takes a typed Enter", async () => {
+  const ran: string[] = [];
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox {...omniboxProps([lab(false)], [], [])} onRunCommand={(c) => void ran.push(c)} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText("/trust"));
+  await act(async () => {
+    await renderOnce();
+  });
+  await act(async () => mockInput.pressEnter());
+  await act(async () => {
+    await renderOnce();
+  });
+  expect(ran).toEqual([]);
+  expect(captureCharFrame()).toContain("/trust ");
+});
+
 test("an alias such as /exit offers its command, not an unknown one", async () => {
   const s = await actions(lab(false), "/exit");
   expect(s).toContain("/quit");

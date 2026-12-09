@@ -472,9 +472,12 @@ function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
 function setConfig(server: ServerState, config: ServerConfig): void {
   // Another host or port may be no Bouncer at all: the next connection says.
   if (!sameHost(server.config.host, config.host) || server.config.port !== config.port) server.bouncer = undefined;
+  // A certificate rejected at another address, or without TLS now, is not one /trust may pin here.
+  const tls = resolvePort(config).tls;
+  if (!sameHost(server.config.host, config.host) || server.config.port !== config.port || !tls) server.rejectedFingerprint = undefined;
   server.config = config;
   server.name = server.networkName || config.name || config.host;
-  server.tls = resolvePort(config).tls;
+  server.tls = tls;
 }
 
 /**
@@ -1460,6 +1463,8 @@ export class IrcManager {
     ctrl.registered = false;
     stopOnConnect(ctrl);
     ctrl.linkUp = false;
+    // /trust alone pins only the certificate the last error showed, not one of this attempt.
+    server.rejectedFingerprint = undefined;
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
 

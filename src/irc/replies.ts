@@ -359,8 +359,8 @@ interface CertErrorOptions {
  * The message for a rejected TLS certificate: what happened, then what to do, with each
  * command and config line on a line of its own. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
- * `fromConfig`: the server is in the config file. One you added keeps a /trust pin
- * without the config (trust.ts), so the text names no config line for it.
+ * `fromConfig`: the server is in the config file. For one you added, the /trust reply
+ * says how honk keeps the pin (trust.ts), so the text names no config line for it.
  * `proxied`: the connection went through a proxy (#377).
  * `serverName`: the server's "tlsServerName", the name honk checked instead of the host (#489).
  */
