@@ -28,6 +28,19 @@ bun run fakeircd --port 17530
 curl -d '{"from":"alice","target":"#honk","text":"hi goose"}' localhost:17531/say
 ```
 
+For two servers, give each its own port and `--network`. Without it both show
+as FakeNet:
+
+```
+bun run fakeircd --port 17530 --network alpha
+bun run fakeircd --port 17540 --network beta
+```
+
+Connect one honk to each fakeircd. A second honk on the same fakeircd gets the
+nick `goose_`, so mentions of `goose` reach only the first one.
+`dev/fakeircd/README.md` lists every control route and flag, such as
+`--without-cap` for a server that lacks a cap.
+
 `bun run src/index.tsx --demo` gives three servers and a full sidebar with no
 fakeircd, but it keeps no Log, so search needs fakeircd.
 

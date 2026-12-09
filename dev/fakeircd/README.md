@@ -32,8 +32,13 @@ NODE_EXTRA_CA_CERTS=/path/to/cert.pem bun run start --config dev/fakeircd/server
 
 The cert is new at each start, so the fingerprint is too.
 
-Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port + 1),
-`--log FILE`, `--quiet`.
+Flags: `--port N`, `--network NAME`, `--tls`, `--without-cap NAME`, `--control N`
+(default: the port + 1), `--log FILE`, `--quiet`. `--without-cap` leaves one cap out of
+CAP LS, like a server without it; repeat it for more:
+
+```sh
+bun run fakeircd --port 16667 --without-cap draft/read-marker --without-cap echo-message
+```
 
 ## What it does
 
@@ -42,7 +47,8 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   `message-tags`, `sasl`, `server-time`, `setname`), and SASL PLAIN. Any account and password works.
   With `labeled-response`, a CHATHISTORY reply (the FAIL or the opening BATCH line) carries
   the label of the request. Set `irc.labeledResponse = false` before connecting to test a
-  server without labels, or add a cap to `irc.withheldCaps` to leave it out of CAP LS.
+  server without labels, or add a cap to `irc.withheldCaps` (`--without-cap` from the
+  command line) to leave it out of CAP LS.
   REDACT is offered but not handled; send one with `sendRaw`.
   With `draft/pre-away`, an AWAY before CAP END gets its 306 at once, as Ergo does, and
   the away text is set at registration. A client that leaves is no longer away;
@@ -136,6 +142,7 @@ curl $C/clients
 | `quit` | `nick`, `reason?` | A fake user quits, or a client's link is closed |
 | `back` | `nick` | A fake user that quit comes back online, in no channel |
 | `nick` | `from`, `to` | A fake user changes nick |
+| `rename` | `from`, `to`, `reason?`, `by?` | Renames a channel: clients with `draft/channel-rename` get RENAME, others PART and JOIN |
 | `kick` | `channel`, `nick`, `by?`, `reason?` | Kicks anyone, you too |
 | `topic` | `channel`, `text`, `by?` | Sets the topic |
 | `users` | `channel`, `users` (a list like `["@alice","dave"]`) | Replaces the fake users |
@@ -162,6 +169,12 @@ curl $C/clients
 | `accountregistration` | `value?`, `off?` | New connections see `draft/account-registration` with this value, such as `"email-required"`; `{"off":true}` stops offering it |
 
 GET routes: `clients`, `channels`, and `received` (the last 200 lines clients sent).
+
+For anything without its own route, send the line with `raw`:
+
+```sh
+curl -d '{"line":":alice!alice@fake.host INVITE $NICK #other"}' $C/raw
+```
 
 ## In tests
 

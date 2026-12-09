@@ -7,51 +7,52 @@
  * See dev/fakeircd/README.md for every control route.
  */
 import { appendFileSync, writeFileSync } from "node:fs";
-import { FakeIrcd, LIST_FAILURES } from "./server.ts";
+import { parseArgs } from "node:util";
+import { capName, FakeIrcd, LIST_FAILURES } from "./server.ts";
 
-const USAGE = `usage: bun run fakeircd [--port N] [--network NAME] [--tls] [--control N] [--log FILE] [--quiet]
+const USAGE = `usage: bun run fakeircd [--port N] [--network NAME] [--tls] [--without-cap NAME]... [--control N] [--log FILE] [--quiet]
 
   --port N        IRC port (default 16667)
   --network NAME  the network name honk shows (default FakeNet)
   --tls           speak TLS with a self-signed cert; it prints how to trust it
+  --without-cap NAME
+                  leave NAME out of CAP LS, such as draft/read-marker; repeat it
+                  for more than one
   --control N     HTTP control port (default: the IRC port + 1)
   --log FILE      also append every line to FILE
   --quiet         don't print every line`;
 
-const KNOWN = new Set(["port", "network", "tls", "control", "log", "quiet", "help"]);
-
-function parseFlags(argv: string[]): Record<string, string | true> {
-  const flags: Record<string, string | true> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (!arg.startsWith("--")) throw new Error(`unexpected argument: ${arg}`);
-    if (!KNOWN.has(arg.slice(2))) throw new Error(`unknown flag: ${arg}`);
-    const next = argv[i + 1];
-    if (next !== undefined && !next.startsWith("--")) {
-      flags[arg.slice(2)] = next;
-      i++;
-    } else {
-      flags[arg.slice(2)] = true;
-    }
+/** The flags, or exit 2 with the usage on a flag that is unknown or lacks its value. */
+function parseFlags(args: string[]) {
+  try {
+    return parseArgs({
+      args,
+      strict: true,
+      options: {
+        port: { type: "string" },
+        network: { type: "string" },
+        tls: { type: "boolean" },
+        "without-cap": { type: "string", multiple: true },
+        control: { type: "string" },
+        log: { type: "string" },
+        quiet: { type: "boolean" },
+        help: { type: "boolean" },
+      },
+    }).values;
+  } catch (err) {
+    console.error(`${(err as Error).message}\n\n${USAGE}`);
+    process.exit(2);
   }
-  return flags;
 }
 
-let flags: Record<string, string | true>;
-try {
-  flags = parseFlags(process.argv.slice(2));
-} catch (err) {
-  console.error(`${(err as Error).message}\n\n${USAGE}`);
-  process.exit(2);
-}
-if (flags.help) {
+const values = parseFlags(process.argv.slice(2));
+if (values.help) {
   console.log(USAGE);
   process.exit(0);
 }
 
-const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string) : undefined);
-const port = Number(str("port") ?? 16667);
-const logFile = str("log");
+const port = Number(values.port ?? 16667);
+const logFile = values.log;
 if (logFile) writeFileSync(logFile, "");
 
 /** Exits with a short message when a port is taken, instead of a stack trace. */
@@ -67,10 +68,10 @@ function failOnPort(err: unknown, port: number): never {
 
 const irc = await FakeIrcd.start({
   port,
-  network: str("network"),
-  tls: Boolean(flags.tls),
+  network: values.network,
+  tls: Boolean(values.tls),
   log: (line) => {
-    if (!flags.quiet) console.log(line);
+    if (!values.quiet) console.log(line);
     if (logFile) appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`);
   },
 }).catch((err) => failOnPort(err, port));
@@ -78,6 +79,15 @@ const irc = await FakeIrcd.start({
 irc.monitorLimit = 100;
 // Like Ergo: /register and /verify work. The code that VERIFY needs is 39281.
 irc.accountRegistration = "";
+const offered = irc.caps().map(capName);
+for (const cap of values["without-cap"] ?? []) {
+  if (!offered.includes(cap)) {
+    console.error(`--without-cap: fakeircd does not offer "${cap}"\n\n${USAGE}`);
+    await irc.stop();
+    process.exit(2);
+  }
+  irc.withheldCaps.add(cap);
+}
 
 type Body = Record<string, unknown>;
 const s = (b: Body, k: string): string => {
@@ -102,6 +112,7 @@ const routes: Record<string, (b: Body) => unknown> = {
   quit: (b) => irc.quit(s(b, "nick"), opt(b, "reason")),
   back: (b) => irc.back(s(b, "nick")),
   nick: (b) => irc.renick(s(b, "from"), s(b, "to")),
+  rename: (b) => irc.renameChannel(s(b, "from"), s(b, "to"), opt(b, "reason"), opt(b, "by")),
   kick: (b) => irc.kick(opt(b, "by") ?? "alice", s(b, "channel"), s(b, "nick"), opt(b, "reason")),
   topic: (b) => irc.setTopic(s(b, "channel"), opt(b, "text") ?? "", opt(b, "by")),
   users: (b) => irc.setUsers(s(b, "channel"), Array.isArray(b.users) ? (b.users as string[]) : []),
@@ -155,7 +166,7 @@ const routes: Record<string, (b: Body) => unknown> = {
   },
 };
 
-const controlPort = Number(str("control") ?? port + 1);
+const controlPort = Number(values.control ?? port + 1);
 try {
   Bun.serve({
     port: controlPort,

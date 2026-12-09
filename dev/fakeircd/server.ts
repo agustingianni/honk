@@ -166,6 +166,9 @@ const CAPS = [
   "server-time",
   "setname",
 ];
+/** A cap's name without its value: "sasl" for "sasl=PLAIN". */
+export const capName = (cap: string): string => cap.split("=")[0]!;
+
 /** Mode letters and prefixes, highest first, as sent in 005 PREFIX. */
 const PREFIXES = "@+";
 const FILLER_NICKS = ["alice", "bob", "carol"];
@@ -625,7 +628,7 @@ export class FakeIrcd {
   renameChannel(oldName: string, newName: string, reason = "", by?: string): void {
     const oldKey = this.lower(oldName);
     const ch = this.channels.get(oldKey);
-    if (!ch) return;
+    if (!ch) throw new Error(`no channel ${oldName}`);
     const prevName = ch.name;
     const newKey = this.lower(newName);
     // A real server refuses it (ERR_CHANNAME_INUSE).
@@ -1476,13 +1479,12 @@ export class FakeIrcd {
     this.reply(c, "421", `${command} :Unknown command`);
   }
 
-  /** The capabilities CAP LS offers. */
-  private caps(): string[] {
+  /** The capabilities CAP LS offers, with their values, such as "sasl=PLAIN". */
+  caps(): string[] {
     const { maxBytes, maxLines } = this.multiline;
     const multiline = `draft/multiline=max-bytes=${maxBytes}${maxLines === undefined ? "" : `,max-lines=${maxLines}`}`;
     const own = CAPS.filter(
       (x) =>
-        !this.withheldCaps.has(x) &&
         (this.labeledResponse || x !== "labeled-response") &&
         (this.readMarkerCap || x !== "draft/read-marker"),
     ).map((x) => (x === "draft/multiline" ? multiline : x));
@@ -1490,7 +1492,8 @@ export class FakeIrcd {
       this.accountRegistration === null
         ? []
         : [`draft/account-registration${this.accountRegistration ? `=${this.accountRegistration}` : ""}`];
-    return [...own, ...registration, ...this.extraCaps];
+    // extraCaps comes after the filter: a test may withhold a cap and offer it with another value.
+    return [...[...own, ...registration].filter((x) => !this.withheldCaps.has(capName(x))), ...this.extraCaps];
   }
 
   private onCap(c: Client, params: string[]): void {
@@ -1505,7 +1508,7 @@ export class FakeIrcd {
     } else if (sub === "REQ") {
       c.capNegotiating = true;
       const wanted = (params[1] ?? "").split(" ").filter(Boolean);
-      const names = this.caps().map((cap) => cap.split("=")[0]);
+      const names = this.caps().map(capName);
       const ok = wanted.every((w) => names.includes(w.replace(/^-/, "")) && !this.refusedCaps.has(w));
       if (!ok) {
         this.send(c, `:${SERVER_NAME} CAP ${me} NAK :${wanted.join(" ")}`);
