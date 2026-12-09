@@ -94,7 +94,8 @@ After `/disconnect`, it comes back disconnected. Typing `/close` in its
 config file: `honk --config test.json` does not connect to the servers you use
 every day. It saves the channels you are in, with their keys: after
 `/join #locked sekrit`, the next start joins `#locked` with `sekrit`. Only you
-can read the file. honk never saves a login password there, so a server you
+can read the file (not on Windows). `/save` does not copy the keys into your
+config file. honk never saves a login password there, so a server you
 first add with `--password` is not kept in state.json: type `/save` to keep it
 in your config file. If you later add the same host and port to your config, the config's
 entry replaces the remembered one.

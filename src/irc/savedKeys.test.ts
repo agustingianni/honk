@@ -94,3 +94,12 @@ test("a key from a link on the command line is not saved until you press Enter t
   expect(m.rememberedServers()[0]).toMatchObject({ channels: ["#honk"] });
   expect(m.rememberedServers()[0]?.keys).toBeUndefined();
 });
+
+test("a link on the command line does not replace a saved key", async () => {
+  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#locked"], channelKeys: { "#locked": "sekrit" }, autoConnect: true };
+  m.addServer(config, [], {}, "remembered");
+  m.waitToJoin(ID, ["#locked"], { "#locked": "wrong" });
+  await until(() => joined("#locked"));
+  expect(joins()).toEqual(["JOIN #locked sekrit"]);
+  expect(m.rememberedServers()[0]?.keys).toEqual({ "#locked": "sekrit" });
+});

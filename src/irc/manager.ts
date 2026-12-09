@@ -3408,7 +3408,9 @@ export class IrcManager {
     const h = this.handles.get(serverId);
     if (!h) return;
     const server = h.state;
-    this.useKeys(serverId, keys);
+    // A link changes no key honk has (one saved in state.json, say): a web page chose it.
+    const joins = h.control.joins;
+    this.useKeys(serverId, Object.fromEntries(Object.entries(keys ?? {}).filter(([name]) => joins.key(name) === undefined)));
     const joinsAnyway = new Set(this.wantedChannels(serverId, server, true).map((name) => this.key(serverId, name)));
     const waiting: string[] = [];
     for (const name of channels) {
@@ -4006,7 +4008,12 @@ export class IrcManager {
     const rejoin = new Map((session?.rejoining ?? []).map((c) => [fold(c.name), c.key]));
     const keys: Record<string, string> = {};
     for (const name of channels) {
-      const key = session?.isIn(name) ? session.keyOf(name) : (rejoin.get(fold(name)) ?? h.control.joins.key(name));
+      // What the Session knows wins, also "no key": a channel that lost its +k.
+      const key = session?.isIn(name)
+        ? session.keyOf(name)
+        : rejoin.has(fold(name))
+          ? rejoin.get(fold(name))
+          : h.control.joins.key(name);
       if (key !== undefined) keys[name] = key;
     }
     return Object.keys(keys).length > 0 ? keys : undefined;
