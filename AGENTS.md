@@ -63,14 +63,23 @@ CI checks the subjects, and so does the pre-push hook (see below).
 
 ## How to work
 
+Every change starts in its own git worktree, made from the latest main. The
+main checkout stays on main with no edits of its own, so no agent sees another
+agent's half-done edits or stray files.
+
+```
+git fetch origin
+git worktree add ../honk-join-key -b join-key origin/main
+cd ../honk-join-key && bun install
+```
+
 Each change that gets a changelog line (`feat`, `fix`, `perf`) goes on its
 own short-lived branch and lands through a pull request. The squash merge
 turns the branch into one commit with the pull request's title, so commits on
 the branch can say anything, such as `wip`.
 
 ```
-git switch -c join-key
-# work and commit
+# work and commit in ../honk-join-key
 git push -u origin join-key
 gh pr create --title "fix: /join now accepts a channel key" --body-file pr.md
 ```
@@ -80,19 +89,25 @@ A pull request merges only after `Typecheck and build` and
 `gh pr merge <number> --squash --auto` so that GitHub merges it once the checks
 pass.
 
-`docs`, `chore`, and `ci` changes may go straight to main.
+`docs`, `chore`, and `ci` changes may go straight to main. They still use a
+worktree, and push its branch to main with `git push origin HEAD:main`.
 
-Run `git config core.hooksPath scripts/hooks` once in each clone. Then
-`scripts/hooks/pre-push` runs the typecheck and the tests before every push,
-and checks the commit subjects of a push to main.
-
-When several agents work at the same time, each one works in its own git
-worktree, so no agent sees another agent's half-done edits:
+When the pull request is merged, or the push to main is done, remove the
+worktree and its branch. `-D` is needed because git does not see a squash
+merged branch as merged.
 
 ```
-git worktree add ../honk-join-key -b join-key
-cd ../honk-join-key && bun install
+git worktree remove ../honk-join-key
+git branch -D join-key
 ```
+
+Remove only the worktrees you made. Others belong to the user or to running
+work; `../honk-proxylab`, for one, runs the proxy lab.
+
+Run `git config core.hooksPath scripts/hooks` once in each clone. Every
+worktree of the clone shares the setting. Then `scripts/hooks/pre-push` runs
+the typecheck and the tests before every push, and checks the commit subjects
+of a push to main.
 
 The tests start fakeircd on a free port. A manual `bun run fakeircd` takes
 `--port N` and also uses port N+1, so give each worktree its own port.
