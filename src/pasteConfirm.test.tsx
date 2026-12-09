@@ -74,3 +74,37 @@ test("Ctrl+C drops a paste that asks, as Esc does: nothing goes out, and honk do
   expect(app.renderer.isDestroyed).toBe(false);
   expect(irc.received.some((l) => l.raw.includes("PRIVMSG"))).toBe(false);
 });
+
+test("Esc drops a paste that asks, and Ctrl+Y brings it back to ask again", async () => {
+  const { app, mine } = await connected();
+  await act(async () => app.mockInput.typeText("see: "));
+  const lines = Array.from({ length: 7 }, (_, i) => `line ${i + 1}`);
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  expect(await app.screen()).toContain("Paste 7 lines to #honk?");
+
+  await act(async () => app.mockInput.pressEscape());
+  await app.screenUntil((s) => !s.includes("Paste 7 lines") && s.includes("see:"));
+
+  await act(async () => app.mockInput.pressKey("y", { ctrl: true }));
+  await app.screenUntil((s) => s.includes("Paste 7 lines to #honk?"));
+  await act(async () => app.mockInput.pressEnter());
+  await until(() => mine().length === 1 && mine()[0]!.msgid !== undefined);
+  expect(mine()[0]!.text).toBe(["see: line 1", ...lines.slice(1)].join("\n"));
+});
+
+test("Esc does not keep a paste with a password: Ctrl+Y then pastes nothing", async () => {
+  const { app } = await connected();
+  await act(async () => app.mockInput.typeText("old words"));
+  await act(async () => app.mockInput.pressKey("u", { ctrl: true }));
+  const lines = ["/oper goose hunter2", ...Array.from({ length: 6 }, (_, i) => `line ${i + 1}`)];
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  expect(await app.screen()).toContain("Paste 7 lines to #honk?");
+  await act(async () => app.mockInput.pressEscape());
+  await app.screenUntil((s) => !s.includes("Paste 7 lines"));
+
+  await act(async () => app.mockInput.pressKey("y", { ctrl: true }));
+  const screen = await app.screen();
+  expect(screen).not.toContain("Paste 7 lines");
+  expect(screen).not.toContain("old words");
+  expect(screen).not.toContain("hunter2");
+});

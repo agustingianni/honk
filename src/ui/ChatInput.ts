@@ -77,10 +77,30 @@ export class ChatInputRenderable extends InputRenderable {
   /** See ChatInputOptions.holdsSecret. */
   holdsSecret: ((text: string) => boolean) | undefined;
 
-  /** Ctrl+Y pastes the text saved last, as in a shell. */
+  /**
+   * Saves `text` for Ctrl+Y, as a delete does: a paste you cancelled. A text with a
+   * password in any line saves "" instead. A delete in such a line keeps the older text,
+   * which is still in the input; a cancelled paste is gone, so Ctrl+Y must not bring back
+   * something else in its place.
+   *
+   *   input.save("line 1\nline 2"); Ctrl+Y -> a paste of the two lines
+   */
+  save(text: string): void {
+    const k = killedFor(this.ctx);
+    k.text = text.split("\n").some((line) => this.holdsSecret?.(line)) ? "" : text;
+    // A delete after this starts its own text.
+    k.last = undefined;
+  }
+
+  /**
+   * Ctrl+Y pastes the text saved last, as in a shell. Text with line breaks, such as a
+   * paste you cancelled, comes again as a paste: the input is one line.
+   */
   override handleKeyPress(key: KeyEvent): boolean {
     if (key.ctrl && key.name === "y" && !key.meta && !key.shift && !key.super && !key.hyper) {
-      this.insertText(killedFor(this.ctx).text);
+      const text = killedFor(this.ctx).text;
+      if (text.includes("\n")) this.ctx.keyInput.processPaste(new TextEncoder().encode(text));
+      else this.insertText(text);
       return true;
     }
     return super.handleKeyPress(key);
