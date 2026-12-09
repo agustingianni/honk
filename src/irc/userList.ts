@@ -278,9 +278,9 @@ export class UserLists {
     for (const changes of this.kept.values()) changes.push({ kind: "rename", from, to });
     const chans = [...(this.nicks.get(fromKey) ?? [])];
     for (const key of chans) {
-      // The nick index says the nick is in this channel's list.
-      const list = this.channels.get(key)!;
-      const m = list.get(fromKey)!;
+      const list = this.channels.get(key);
+      const m = list?.get(fromKey);
+      if (!list || !m) continue;
       list.delete(fromKey);
       list.set(toKey, { ...m, nick: to });
       this.dirty.add(key);
