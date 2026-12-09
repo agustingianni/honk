@@ -46,13 +46,12 @@ export function isMissedLine(
   bufferName: string,
   message: ChatMessage,
 ): boolean {
-  return (
-    window !== undefined &&
-    Boolean(message.isHistory) &&
-    isReadableLine(message) &&
-    window.buffers.has(bufferName) &&
-    message.timestamp >= window.since - MISSED_MARGIN_MS
-  );
+  return Boolean(message.isHistory) && isReadableLine(message) && isInWindow(window, bufferName, message.timestamp);
+}
+
+/** True if a History line at `time`, going into `bufferName`, falls in `window`. */
+function isInWindow(window: MissedWindow | undefined, bufferName: string, time: number): boolean {
+  return window !== undefined && window.buffers.has(bufferName) && time >= window.since - MISSED_MARGIN_MS;
 }
 
 /**
@@ -119,6 +118,20 @@ export class MissedLines {
   /** Your nick when the connection was lost: a missed line that names it is for you. */
   nick(): string | undefined {
     return this.window?.nick;
+  }
+
+  /**
+   * Your nick when the connection was lost, if a History line at `time`, going into
+   * `bufferName`, falls in the window. Unlike isMissed it reads only the Buffer and the
+   * time: the Log asks it of each History line it stores (#734).
+   *
+   *   lost at 10:00 as "goose", #honk open
+   *   missedNickAt("#honk", 10:05) -> "goose"
+   *   missedNickAt("#honk", 09:50) -> undefined (before the drop)
+   *   missedNickAt("#later", 10:05) -> undefined (not open at the drop)
+   */
+  missedNickAt(bufferName: string, time: number): string | undefined {
+    return isInWindow(this.window, bufferName, time) ? this.window?.nick : undefined;
   }
 
   /** A missed line that is a mention: it goes in the next batch. */

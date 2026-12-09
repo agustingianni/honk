@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
@@ -48,7 +48,7 @@ async function start(opts: Options = {}) {
     seeding.close();
   }
   if (opts.log !== false) log = openLog(path, DEFAULT_LOG_SETTINGS).log!;
-  const manager = new IrcManager({ log, markReadDelayMs: 10 });
+  const manager = new IrcManager({ log, markReadDelayMs: 10, protocol: FAST_RECONNECT });
   m = manager;
   const fakes: Record<string, FakeIrcd> = {};
   for (const id of ["net", ...(opts.more ?? [])]) {
@@ -233,5 +233,21 @@ describe("IrcManager.mentions", () => {
     const list = m!.mentions();
     expect(list.rows.map(describeRow)).toEqual(["unread #honk bob: goose ping", "read #honk alice: goose: read this one"]);
     expect(list.note).toBe("older mentions need the Log");
+  });
+
+  test("a missed Mention of the nick you had before a reconnect stays listed after you read it (#734)", async () => {
+    const { fake } = await start();
+    // The dead connection still holds "goose": honk comes back as another nick.
+    fake.holdNick("goose");
+    fake.drop();
+    await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+    fake.say("alice", "#honk", "goose: you there?");
+    await until(() => m!.getSnapshot().servers[0]!.status === "connected" && has("net", "#honk", "you there?"), 5000);
+    expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
+    m!.setActive("net", "#honk");
+    m!.noteInput();
+    await readAndLeave();
+    await until(() => buffer("net", "#honk")!.unread === 0);
+    expect(rows()).toEqual(["read #honk alice: goose: you there?"]);
   });
 });

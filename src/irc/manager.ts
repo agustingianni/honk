@@ -25,7 +25,6 @@ import {
   chantypesOf,
   isPersonal,
   viaServer,
-  mentionsHighlight,
   mentionsNick,
   isChannelName,
   isDccName,
@@ -3546,6 +3545,7 @@ export class IrcManager {
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
       isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
+      namesMissedNick: (serverId, bufferName, text, time) => this.namesMissedNick(serverId, bufferName, text, time),
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
@@ -3722,13 +3722,21 @@ export class IrcManager {
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || isPersonal(kind)) return true;
-    const h = this.handles.get(serverId);
-    const nicks = [h?.state.nick, h?.control.missed.nick()];
-    const mapping = this.casemapping(serverId);
     return (
-      nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping)) ||
-      mentionsHighlight(message.text, this.highlightsOf(serverId))
+      this.isMentionIn(serverId, message.text) ||
+      this.namesNick(serverId, message.text, this.handles.get(serverId)?.control.missed.nick())
     );
+  }
+
+  /** See LogHost.namesMissedNick. */
+  private namesMissedNick(serverId: string, bufferName: string, text: string, time: number): boolean {
+    const missed = this.handles.get(serverId)?.control.missed;
+    return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), time));
+  }
+
+  /** True if `text` names `nick` as a whole word, with the server's casemapping. False with no nick. */
+  private namesNick(serverId: string, text: string, nick: string | undefined): boolean {
+    return nick !== undefined && mentionsNick(text, nick, this.casemapping(serverId));
   }
 
   /** Tells honk whether the terminal window has focus. See ReadMarkerTracker.isReading. */
