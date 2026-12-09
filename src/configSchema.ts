@@ -50,6 +50,7 @@ function serverSchema(): Schema {
       channels: {
         type: "object",
         description: 'The channels to join, in order, each with its settings: {"#honk": {}, "#locked": {"key": "sekrit"}}.',
+        propertyNames: { minLength: 1, pattern: "^[^ ,\\r\\n\\u0000]+$" },
         additionalProperties: {
           type: "object",
           properties: { key: { ...text("The channel's key (its password, mode +k), if it has one."), minLength: 1, pattern: "^[^ ,\\r\\n\\u0000]+$" } },

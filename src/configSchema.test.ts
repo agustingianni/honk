@@ -92,6 +92,9 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
           if (s) out.push(...problems(s, v, `${at}/${key}`));
         }
         break;
+      case "propertyNames":
+        for (const key of Object.keys(value as object)) out.push(...problems(rule as Schema, key, `${at}/${key}`));
+        break;
       case "additionalProperties": {
         const known = (schema.properties ?? {}) as Record<string, Schema>;
         for (const [key, v] of Object.entries(value as object)) {
@@ -391,4 +394,10 @@ describe("configSchema", () => {
     expect(enums.length).toBeGreaterThan(5);
     expect(enums.filter((values) => values.includes(null))).toEqual([]);
   });
+});
+
+test("the schema refuses a channel name honk refuses", () => {
+  const schema = configSchema();
+  expect(problems(schema, { servers: [{ host: "h", channels: { "#a,#b": {} } }] }).length).toBeGreaterThan(0);
+  expect(problems(schema, { servers: [{ host: "h", channels: { "#ok": { key: "k" } } }] })).toEqual([]);
 });

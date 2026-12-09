@@ -96,7 +96,10 @@ export function savedServer(s: {
 
 /** One line of JSON with spaces, as people write it: { "id": "x", "channels": ["#a", "#b"] }. */
 export function entryText(entry: SavedServer): string {
-  return `{ ${Object.entries(entry).map(([k, v]) => memberText(k, v)).join(", ")} }`;
+  const members = Object.entries(entry).map(([k, v]) =>
+    k === "channels" ? `"channels": ${channelsText(v as Record<string, { key?: string }>)}` : memberText(k, v),
+  );
+  return `{ ${members.join(", ")} }`;
 }
 
 /** One key and its value, with spaces: "channels": ["#a", "#b"]. */
@@ -109,14 +112,16 @@ function channelSettings(key: string | undefined): { key?: string } {
   return key === undefined ? {} : { key };
 }
 
-/** A value on one line, with spaces: ["#a", "#b"], or { "#a": {}, "#b": { "key": "k" } }. */
+/** A value on one line, with spaces: ["#a", "#b"]. */
 export function valueText(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map((x) => JSON.stringify(x)).join(", ")}]`;
-  if (typeof value === "object" && value !== null) {
-    const members = Object.entries(value).map(([k, v]) => memberText(k, v));
-    return members.length === 0 ? "{}" : `{ ${members.join(", ")} }`;
-  }
-  return JSON.stringify(value);
+  return Array.isArray(value) ? `[${value.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(value);
+}
+
+/** The "channels" of an entry, on one line with spaces: { "#a": {}, "#b": { "key": "k" } }. */
+function channelsText(channels: Record<string, { key?: string }>): string {
+  const member = ([name, c]: [string, { key?: string }]) =>
+    `${JSON.stringify(name)}: ${c.key === undefined ? "{}" : `{ "key": ${JSON.stringify(c.key)} }`}`;
+  return `{ ${Object.entries(channels).map(member).join(", ")} }`;
 }
 
 /**

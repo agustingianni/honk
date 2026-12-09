@@ -553,10 +553,17 @@ export function readChannels(
   }
   const channels: string[] = [];
   const channelKeys: Record<string, string> = {};
+  // By lowercase: the server's casemapping is not known yet, and every one folds A-Z.
+  const seen = new Map<string, string>();
   for (const [name, settings] of Object.entries(value)) {
     if (name.trim() === "" || !fitsJoin({ name })) {
       throw new ConfigError(`${path}: ${where} has ${JSON.stringify(name)}, which can't be a channel: no spaces, commas or line breaks`);
     }
+    const twin = seen.get(name.toLowerCase());
+    if (twin !== undefined) {
+      throw new ConfigError(`${path}: ${where} has ${JSON.stringify(twin)} and ${JSON.stringify(name)}, one channel to the server: keep one`);
+    }
+    seen.set(name.toLowerCase(), name);
     if (!isObject(settings)) {
       throw new ConfigError(`${path}: ${JSON.stringify(name)} in ${where} must be {} or {"key": "..."}`);
     }

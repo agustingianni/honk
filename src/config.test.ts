@@ -1200,3 +1200,9 @@ describe("channels: a map of each channel to its settings", () => {
     expect(fails({ "#locked": { key: "" } })).toContain('the "key" of "#locked"');
   });
 });
+
+test("two names of one channel, by case, are an error", () => {
+  expect(() => readChannels("honk.json", "h", { "#Honk": { key: "a" }, "#honk": {} })).toThrow(
+    'honk.json: "channels" of h has "#Honk" and "#honk", one channel to the server: keep one',
+  );
+});

@@ -61,3 +61,21 @@ test("/save writes the channels as a map with their keys, and only you can read 
   // A new honk started from the file joins #locked with its key.
   expect(readConfigServers(configPath)[0]?.channelKeys).toEqual({ "#locked": "sekrit" });
 });
+
+test("/reload that reconnects (a new login) still uses a key new in the file", async () => {
+  reloadWith(m, configPath, [config()]);
+  await m.connectServer(ID);
+  await until(() => joined("#honk"));
+  const said = reloadWith(m, configPath, [{ ...config(), realname: "new", channels: ["#honk", "#locked"], channelKeys: { "#locked": "sekrit" } }]);
+  expect(said).toContain("reconnected");
+  await until(() => joined("#locked"));
+  expect(joins().at(-1)).toContain("sekrit");
+});
+
+test("a key taken out of the file is no longer used", async () => {
+  reloadWith(m, configPath, [{ ...config(), autoConnect: false, channels: ["#locked"], channelKeys: { "#locked": "sekrit" } }]);
+  reloadWith(m, configPath, [{ ...config(), autoConnect: false, channels: ["#locked"] }]);
+  await m.connectServer(ID);
+  await until(() => joins().length > 0);
+  expect(joins()).toEqual(["JOIN #locked"]);
+});
