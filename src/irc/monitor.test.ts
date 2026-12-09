@@ -221,6 +221,26 @@ describe("with fakeircd", () => {
     expect(texts("dave")).toEqual(["hi", "dave is offline"]);
   });
 
+  test("/msg says it once when the server spells the nick in another case", async () => {
+    await connect(100);
+    m.openDm("alpha", "Dave");
+    await until(() => texts("Dave").includes("Dave is offline"));
+    irc.sendRaw(":fake.server 730 goose :dave!d@host");
+    irc.sendRaw(":fake.server 731 goose :dave");
+    await until(() => texts("Dave").includes("dave is offline"));
+    m.handleInput("/msg Dave hi");
+    await until(() => server().buffers["Dave"]?.messages.some((x) => x.delivery === "failed") === true);
+    expect(texts("Dave")).toEqual(["Dave is offline", "dave is back online", "dave is offline", "hi"]);
+  });
+
+  test("a /whois in the DM of a nick that is offline still gets its answer", async () => {
+    await connect(100);
+    m.openDm("alpha", "dave");
+    await until(() => texts("dave").includes("dave is offline"));
+    m.handleInput("/whois dave");
+    await until(() => texts("dave").includes("dave is not on this server."));
+  });
+
   test("a DM restored at startup shows nothing for the first answer", async () => {
     await connect(100, ["dave"]);
     await until(() => monitorLines().length === 1);

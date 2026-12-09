@@ -2855,13 +2855,14 @@ export class IrcManager {
     }
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
-    if (isErrorKind(name, "message") && subject[0]) this.outbox.refused(serverId, subject[0]);
+    const notSent = isErrorKind(name, "message") && subject[0] !== undefined && this.outbox.refused(serverId, subject[0]);
     const described = describeErrorReply(name, subject, text);
     if (described === null) return;
     const about = isErrorKind(name, "nick")
       ? undefined
       : subject.find((word) => word !== STATUS_BUFFER && this.hasBuffer(serverId, word));
-    if (name === "err_nosuchnick" && about && this.saysOffline(serverId, about)) return;
+    // Your message to dave was refused, and his DM just said "dave is offline".
+    if (name === "err_nosuchnick" && notSent && about && this.saysOffline(serverId, about)) return;
     const kind = replyKind(name);
     this.pushMessage(serverId, about ?? this.replyTarget(serverId), makeMessage(kind, described));
     if (requested) this.showInActiveFrom(serverId, kind, described);
@@ -2880,7 +2881,10 @@ export class IrcManager {
     const buf = server && server.buffers[bufferKey(server, nick)];
     if (buf?.kind !== "dm") return false;
     const last = buf.messages.findLast((msg) => !msg.isSelf);
-    return last?.kind === "system" && last.text === offlineText(buf.name);
+    if (last?.kind !== "system") return false;
+    // The 731 may spell the nick in another case than the DM's name.
+    const shown = last.text.slice(0, -offlineText("").length);
+    return last.text === offlineText(shown) && bufferKey(server, shown) === bufferKey(server, buf.name);
   }
 
   /**

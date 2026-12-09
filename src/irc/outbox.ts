@@ -302,12 +302,13 @@ export class Outbox {
    * The server refused a message to `target` (404, 401...): mark that line "not sent"
    * instead of letting the next PONG mark it delivered. The server answers in order, so
    * the refusal is for the oldest line to `target` that left: one whose delivery check
-   * runs, else a split line that is still leaving.
+   * runs, else a split line that is still leaving. Returns true when it marked a line.
    */
-  refused(serverId: string, target: string): void {
+  refused(serverId: string, target: string): boolean {
     const mapping = casemappingOf(this.host.server(serverId));
     const refused = this.delivery.reject(serverId, target, mapping) ?? this.takeLeaving(serverId, target, mapping);
     if (refused) this.fail(serverId, refused);
+    return refused !== undefined;
   }
 
   /** A line the server refused: "not sent", and no echo or PONG confirms it later. */
