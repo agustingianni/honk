@@ -94,14 +94,9 @@ export class DmMonitor {
     private readonly shared: (nick: string) => boolean,
   ) {}
 
-  /** Your own nick, which honk waits to take back. Only while `active`. */
+  /** Your own nick, which honk waits to take back. Only between `start` and `stop`. */
   get self(): string | undefined {
     return this.selfNick;
-  }
-
-  /** True between `start` on a server with MONITOR and the next `stop`. */
-  get active(): boolean {
-    return this.limit !== undefined;
   }
 
   /**
