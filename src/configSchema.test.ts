@@ -94,7 +94,12 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
         break;
       case "additionalProperties": {
         const known = (schema.properties ?? {}) as Record<string, Schema>;
-        for (const key of Object.keys(value as object)) if (!(key in known)) out.push(`${at}/${key}: unknown key`);
+        for (const [key, v] of Object.entries(value as object)) {
+          if (key in known) continue;
+          // false: no other key. A schema: each other key's value follows it (a map, such as "channels").
+          if (rule === false) out.push(`${at}/${key}: unknown key`);
+          else out.push(...problems(rule as Schema, v, `${at}/${key}`));
+        }
         break;
       }
       default:
@@ -238,7 +243,7 @@ describe("configSchema", () => {
           serverPasswordCommand: ["pass", "show", "soju"],
           authMethod: "scram",
           allowPlaintextPassword: false,
-          channels: ["#honk"],
+          channels: { "#honk": {}, "#locked": { key: "sekrit" } },
           autoConnect: false,
           logExclude: ["#secret"],
           highlights: ["deploy"],

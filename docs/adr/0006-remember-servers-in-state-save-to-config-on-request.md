@@ -79,10 +79,12 @@ and both happen when the user asks:
 - `/save` copies the current server into the `servers` array of the config.
   It saves the login honk uses on that server, if it has one: `username`,
   `password`, and `authMethod`. That is the login from `--password`, or from
-  `/register` and `/verify`. `/save` prints one line, such as "Saved HonkLab
+  `/register` and `/verify`. It saves the channels with their keys, in the
+  config's form: `"channels": { "#honk": {}, "#locked": { "key": "sekrit" } }`.
+  `/save` prints one line, such as "Saved HonkLab
   to /home/goose/.config/honk/config.json.", and never the password. When
-  the file gets a password, honk makes it mode 0600, so only you can read it
-  (not on Windows).
+  the file gets a password or a key, honk makes it mode 0600, so only you can
+  read it (not on Windows).
 - When the config already has that server (the same host and port), `/save`
   updates its entry instead: only the keys a command changed in this run.
   That is `username`, `password` and `authMethod` after `/register` or

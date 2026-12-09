@@ -47,7 +47,15 @@ function serverSchema(): Schema {
       serverPasswordCommand: command('A command whose first line of output is "serverPassword".'),
       authMethod: orNull(choice(AUTH_METHODS, 'How to log in to your account: "sasl" (the default with a password), "scram", "saslExternal" (with "tlsCert" and "tlsKey") or "NickServ".')),
       allowPlaintextPassword: bool("Send the password without TLS to a host that is not this machine."),
-      channels: words('The channels to join, such as ["#rust", "#honk"].'),
+      channels: {
+        type: "object",
+        description: 'The channels to join, in order, each with its settings: {"#honk": {}, "#locked": {"key": "sekrit"}}.',
+        additionalProperties: {
+          type: "object",
+          properties: { key: { ...text("The channel's key (its password, mode +k), if it has one."), minLength: 1, pattern: "^[^ ,\\r\\n\\u0000]+$" } },
+          additionalProperties: false,
+        },
+      },
       autoConnect: bool("Connect to this server when honk starts. True when left out."),
       logExclude: words('Buffer names this server never writes to the log, such as ["#secret"].'),
       highlights: orNull(words('Words that make a channel line a mention on this server, like your nick does. They add to the top-level "highlights".', nonBlank)),

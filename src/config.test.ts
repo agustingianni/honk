@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { configNotice, flaggedSettings, loadConfig } from "./config.ts";
+import { configNotice, flaggedSettings, loadConfig, readChannels } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { appDisplay, DEFAULT_APP_DISPLAY, SETTINGS, type SettingKey } from "./settings.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
@@ -68,7 +68,7 @@ describe("a wrong server entry", () => {
   test("a value of the wrong type is a ConfigError that names the key and the server", () => {
     const host = "irc.libera.chat";
     expect(configError({ servers: [{ host, channels: "#honk" }] })).toEndWith(
-      'honk.json: "channels" of irc.libera.chat must be a list of channels, such as ["#honk"], not "#honk"',
+      'honk.json: "channels" of irc.libera.chat must be a map of channels, such as {"#honk": {}, "#locked": {"key": "sekrit"}}',
     );
     expect(configError({ servers: [{ host, nick: 5 }] })).toEndWith('honk.json: "nick" of irc.libera.chat must be a string, not 5');
     expect(configError({ servers: [{ host, port: "6697" }] })).toEndWith(
@@ -980,7 +980,7 @@ describe("a server on the command line", () => {
   });
 
   test("a link does not add its channels to a configured server's, which join as before", () => {
-    const file = JSON.stringify({ servers: [{ id: "libera", host: "irc.libera.chat", channels: ["#honk"] }] });
+    const file = JSON.stringify({ servers: [{ id: "libera", host: "irc.libera.chat", channels: { "#honk": {} } }] });
     const config = load(["ircs://irc.libera.chat/#trap,#honk"], file);
     expect(config.servers[0]?.channels).toEqual(["#honk"]);
     expect(config.link).toEqual({ serverId: "libera", channels: ["#trap", "#honk"] });
@@ -1162,4 +1162,41 @@ test("flaggedSettings: each setting with a flag takes it, and a boolean flag tak
     // The URL after a boolean flag stays the server, as with --ascii ircs://irc.libera.chat.
     if (flag === "boolean") expect(flaggedSettings([`--${key}`, "ircs://irc.libera.chat"])).toEqual([key]);
   }
+});
+
+describe("channels: a map of each channel to its settings", () => {
+  const read = (channels: unknown) => readChannels("honk.json", "irc.example.org", channels);
+  const fails = (channels: unknown) => {
+    try {
+      read(channels);
+    } catch (err) {
+      return (err as Error).message;
+    }
+    return "no error";
+  };
+
+  test("keeps the order, and gives the keys", () => {
+    expect(read({ "#honk": {}, "#locked": { key: "sekrit" } })).toEqual({
+      channels: ["#honk", "#locked"],
+      channelKeys: { "#locked": "sekrit" },
+    });
+    expect(read({ "#honk": {} })).toEqual({ channels: ["#honk"] });
+    expect(read(undefined)).toEqual({ channels: [] });
+  });
+
+  test("the list of honk 0.3 shows the map to write", () => {
+    expect(fails(["#honk", "#rust"])).toBe(
+      'honk.json: "channels" of irc.example.org is a list. Write it as a map of channels: "channels": {"#honk":{},"#rust":{}}',
+    );
+  });
+
+  test("a wrong channel, setting or key says what is wrong, and never shows the key", () => {
+    expect(fails({ "#a b": {} })).toContain("can't be a channel");
+    expect(fails({ "#honk": "sekrit" })).toBe('honk.json: "#honk" in "channels" of irc.example.org must be {} or {"key": "..."}');
+    expect(fails({ "#honk": { kye: "sekrit" } })).toContain('has "kye": a channel takes only "key"');
+    const bad = fails({ "#locked": { key: "sek rit" } });
+    expect(bad).toContain('the "key" of "#locked"');
+    expect(bad).not.toContain("sek rit");
+    expect(fails({ "#locked": { key: "" } })).toContain('the "key" of "#locked"');
+  });
 });

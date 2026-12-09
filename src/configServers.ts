@@ -33,7 +33,8 @@ export interface SavedServer {
   username?: string;
   password?: string;
   authMethod?: AuthMethod;
-  channels?: string[];
+  /** The channels, each with its settings: {"#honk": {}, "#locked": {"key": "sekrit"}}. */
+  channels?: Record<string, { key?: string }>;
   tlsFingerprint?: string;
   tlsServerName?: string;
   /** The ignore list set with /ignore (#361). */
@@ -64,6 +65,8 @@ export function savedServer(s: {
   password?: string;
   authMethod?: AuthMethod;
   channels: readonly string[];
+  /** The keys of `channels` that have one. */
+  channelKeys?: Readonly<Record<string, string>>;
   /** A pin set with /trust or /connect -fingerprint (#180). */
   tlsFingerprint?: string;
   /** The name for SNI and the certificate check, from the config (#489). */
@@ -82,7 +85,7 @@ export function savedServer(s: {
     ...(s.username !== undefined ? { username: s.username } : {}),
     ...(s.password ? { password: s.password } : {}),
     ...(s.password && s.authMethod ? { authMethod: s.authMethod } : {}),
-    ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
+    ...(s.channels.length > 0 ? { channels: Object.fromEntries(s.channels.map((c) => [c, channelSettings(s.channelKeys?.[c])])) } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
     // Without TLS the config refuses it (config.ts).
     ...(s.tlsServerName && s.tls ? { tlsServerName: s.tlsServerName } : {}),
@@ -101,9 +104,19 @@ export function memberText(key: string, value: unknown): string {
   return `${JSON.stringify(key)}: ${valueText(value)}`;
 }
 
-/** A value on one line, with spaces: ["#a", "#b"]. */
+/** A channel's settings in the config: {} or {"key": "sekrit"}. */
+function channelSettings(key: string | undefined): { key?: string } {
+  return key === undefined ? {} : { key };
+}
+
+/** A value on one line, with spaces: ["#a", "#b"], or { "#a": {}, "#b": { "key": "k" } }. */
 export function valueText(value: unknown): string {
-  return Array.isArray(value) ? `[${value.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((x) => JSON.stringify(x)).join(", ")}]`;
+  if (typeof value === "object" && value !== null) {
+    const members = Object.entries(value).map(([k, v]) => memberText(k, v));
+    return members.length === 0 ? "{}" : `{ ${members.join(", ")} }`;
+  }
+  return JSON.stringify(value);
 }
 
 /**
@@ -287,7 +300,9 @@ export function saveServerToConfig(configPath: string, entry: SavedServer, chang
       return { result: "updated", ...leftOut };
     }
   }
-  writeFileAtomic(path, addServerToConfigText(before, entry), { secret: entry.password !== undefined });
+  // A password or a channel key: only you may read the file.
+  const secret = entry.password !== undefined || Object.values(entry.channels ?? {}).some((c) => c.key !== undefined);
+  writeFileAtomic(path, addServerToConfigText(before, entry), { secret });
   return { result: "saved" };
 }
 

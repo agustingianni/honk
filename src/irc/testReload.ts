@@ -24,6 +24,13 @@ export function testConfigPath(): string {
  * The file has no settings, so /reload puts each core setting back to its default.
  */
 export function reloadWith(m: IrcManager, configPath: string, servers: ServerConfig[]): string | undefined {
-  writeFileSync(configPath, JSON.stringify({ servers }, null, 2));
+  writeFileSync(configPath, JSON.stringify({ servers: servers.map(fileEntry) }, null, 2));
   return m.reloadConfig(NO_CLIENT_CHANGES).lines[0]?.text;
+}
+
+/** `config` as the file writes it: "channels" is a map, with each key inside its channel. */
+export function fileEntry(config: ServerConfig): Record<string, unknown> {
+  const { channels, channelKeys, ...rest } = config;
+  if (channels === undefined) return rest;
+  return { ...rest, channels: Object.fromEntries(channels.map((c) => [c, channelKeys?.[c] ? { key: channelKeys[c] } : {}])) };
 }

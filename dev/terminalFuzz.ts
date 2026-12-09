@@ -360,7 +360,7 @@ export async function fuzzOnce(seed: number, protocol: NotificationProtocol, rou
     JSON.stringify({
       notifications: protocol,
       logs: { enabled: false },
-      servers: [{ id: "fz", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#fz"] }],
+      servers: [{ id: "fz", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: { "#fz": {} } }],
     }),
   );
   const honk = spawnHonk(home, ["--config", config]);

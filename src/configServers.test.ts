@@ -31,7 +31,7 @@ test("the entry leaves out what the defaults already say", () => {
   expect(savedServer({ ...s, port: 7000, tls: false })).toEqual({ id: "a", host: "a.example", port: 7000, tls: false, nick: "goose" });
   expect(savedServer({ ...s, port: 6667, tls: true })).toEqual({ id: "a", host: "a.example", port: 6667, tls: true, nick: "goose" });
   expect(savedServer({ ...s, port: 6697, tls: false })).toEqual({ id: "a", host: "a.example", port: 6697, tls: false, nick: "goose" });
-  expect(savedServer({ ...s, port: 6697, tls: true, channels: ["#a"] }).channels).toEqual(["#a"]);
+  expect(savedServer({ ...s, port: 6697, tls: true, channels: ["#a"] }).channels).toEqual({ "#a": {} });
   // The Network's name, so the sidebar shows it before the server says it again.
   expect(savedServer({ ...s, name: "Anet", port: 6697, tls: true })).toEqual({ id: "a", name: "Anet", host: "a.example", nick: "goose" });
 });
@@ -61,8 +61,8 @@ test("the entry keeps the login: username, and a password with its authMethod (#
 });
 
 test("the entry is one line of JSON with spaces", () => {
-  expect(entryText({ ...otw, channels: ["#wargames", "#b"] })).toBe(
-    '{ "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames", "#b"] }',
+  expect(entryText({ ...otw, channels: { "#wargames": {}, "#b": { key: "k" } } })).toBe(
+    '{ "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose", "channels": { "#wargames": {}, "#b": { "key": "k" } } }',
   );
 });
 

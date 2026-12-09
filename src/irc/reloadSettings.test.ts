@@ -50,7 +50,7 @@ function start(config: object, startArgs: string[] = []) {
 
 test("a new top-level highlight is a Mention at once", async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  const server = { id: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"] };
+  const server = { id: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: { "#honk": {} } };
   const { path, write, reload } = start({ servers: [server] });
   for (const s of readConfigServers(path)) m!.addServer(s);
   await until(() => Boolean(findBuffer(m!.getSnapshot().servers[0], "#honk")));

@@ -189,7 +189,7 @@ test("/reload after /trust: a new channel alone needs no new connection", async 
   const irc = await FakeIrcd.start({ tls: true });
   cleanup.push(() => irc.stop());
   const configPath = join(tempDir("proxy-trust"), "config.json");
-  const entry = (channels: string[]) => ({ id: "file", host: "localhost", port: irc.port, tls: true, nick: "goose", channels });
+  const entry = (channels: string[]) => ({ id: "file", host: "localhost", port: irc.port, tls: true, nick: "goose", channels: Object.fromEntries(channels.map((c) => [c, {}])) });
   writeFileSync(configPath, JSON.stringify({ servers: [entry([])] }));
   const m = manager({ configPath, protocol: { ca: readFileSync(irc.certPath!, "utf-8") } });
   for (const s of readConfigServers(configPath)) m.addServer(s);

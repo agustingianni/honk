@@ -43,7 +43,7 @@ test("/save writes the server with its channels, then honk no longer remembers i
   const nick = server(ID)!.nick;
   m.runCommandOn(ID, "/save");
   await settle();
-  const entry = { id: ID, name: "Wargames", host: ID, port: irc.port, tls: false, nick, channels: ["#honk"] };
+  const entry = { id: ID, name: "Wargames", host: ID, port: irc.port, tls: false, nick, channels: { "#honk": {} } };
   expect(saved()).toEqual({ servers: [entry], theme: "nord" });
   // One line, without the JSON. No login: no "password" key, and the file keeps its mode.
   expect(texts(ID).at(-1)).toBe(`Saved Wargames to ${path}.`);
@@ -110,11 +110,11 @@ test("/save after /register writes the login, and a fresh honk started from the 
   m.runCommandOn(ID, "/save");
   await settle();
   const login = { username: nick, password: PASSWORD, authMethod: "sasl" };
-  expect(saved().servers).toEqual([{ id: ID, name: "Wargames", host: ID, port: irc.port, tls: false, nick, ...login, channels: ["#honk"] }]);
+  expect(saved().servers).toEqual([{ id: ID, name: "Wargames", host: ID, port: irc.port, tls: false, nick, ...login, channels: { "#honk": {} } }]);
   // The text edit keeps the file's formatting, as before.
   expect(readFileSync(path, "utf-8")).toBe(
     `{\n  "servers": [\n    { "id": "${ID}", "name": "Wargames", "host": "${ID}", "port": ${irc.port}, "tls": false, "nick": "${nick}", ` +
-      `"username": "${nick}", "password": "${PASSWORD}", "authMethod": "sasl", "channels": ["#honk"] }\n  ],\n  "theme": "nord"\n}\n`,
+      `"username": "${nick}", "password": "${PASSWORD}", "authMethod": "sasl", "channels": { "#honk": {} } }\n  ],\n  "theme": "nord"\n}\n`,
   );
   expect(texts(ID).at(-1)).toBe(`Saved Wargames to ${path}.`);
   expect(texts(ID).join("\n")).not.toContain(PASSWORD);

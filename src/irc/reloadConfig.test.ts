@@ -8,6 +8,7 @@ import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager, NO_CLIENT_CHANGES, needsReconnect } from "./manager.ts";
 import { findBuffer } from "./buffers.ts";
+import { fileEntry } from "./testReload.ts";
 
 let alpha: FakeIrcd;
 let beta: FakeIrcd;
@@ -32,7 +33,7 @@ const entry = (id: string, irc: FakeIrcd, channels = ["#honk"]): ServerConfig =>
 });
 
 function writeConfig(servers: ServerConfig[]): void {
-  writeFileSync(configPath, JSON.stringify({ servers }, null, 2));
+  writeFileSync(configPath, JSON.stringify({ servers: servers.map(fileEntry) }, null, 2));
 }
 
 /** /reload, and the line it says. */

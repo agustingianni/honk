@@ -4246,6 +4246,7 @@ export class IrcManager {
       password: config.password,
       authMethod: config.authMethod,
       channels,
+      channelKeys: this.channelKeys(this.handle(serverId), channels),
       tlsFingerprint: config.tlsFingerprint,
       tlsServerName: config.tlsServerName,
       ignore: config.ignore,
@@ -4359,6 +4360,8 @@ export class IrcManager {
         continue;
       }
       done.updated.push(server.name);
+      // A key new in the file joins its channel from now on; one honk is in keeps its own.
+      this.useKeys(entry.id, config.channelKeys);
       // A channel new in the file is joined now, not at the next login.
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(h, conn, []);
     }
