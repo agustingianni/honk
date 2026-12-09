@@ -66,7 +66,6 @@ export interface FetchImageOptions {
   maxBytes?: number;
   /** The limit for the whole download. FETCH_TIMEOUT_MS, or PROXY_FETCH_TIMEOUT_MS through a proxy, when left out. */
   timeoutMs?: number;
-  maxRedirects?: number;
   /** The addresses of a host name. The system resolver when left out. For tests. */
   resolve?: (host: string) => Promise<string[]>;
   /** Whether honk may connect to an address. isPublicAddress when left out. For tests. */
@@ -99,13 +98,13 @@ const DECLARED_TYPES: ReadonlyMap<string, ImageFormat> = new Map([
   ["image/webp", "webp"],
 ]);
 
-const REQUEST_HEADERS = {
+/** The headers of every request after Host: nothing about you. */
+const REQUEST_HEADERS =
   // Generic: no honk version for the image host to log.
-  "User-Agent": "Mozilla/5.0",
-  Accept: "image/png,image/jpeg,image/gif,image/webp",
-  "Accept-Encoding": "identity",
-  Connection: "close",
-};
+  "User-Agent: Mozilla/5.0\r\n" +
+  "Accept: image/png,image/jpeg,image/gif,image/webp\r\n" +
+  "Accept-Encoding: identity\r\n" +
+  "Connection: close\r\n";
 
 /** Text from a URL or the network, safe to show and short. */
 function shown(text: string, max = 80): string {
@@ -211,12 +210,6 @@ async function open(
   }
 }
 
-/** The request honk sends: a GET with REQUEST_HEADERS, and nothing about you. */
-function request(url: URL): string {
-  const head = Object.entries(REQUEST_HEADERS).map(([k, v]) => `${k}: ${v}\r\n`).join("");
-  return `GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${head}\r\n`;
-}
-
 type Answer = { kind: "redirect"; location: string } | { kind: "image"; bytes: Uint8Array; format: ImageFormat };
 
 /** The status and the headers of an answer, names in lowercase. A header sent twice keeps both values, joined by ", ". */
@@ -279,7 +272,6 @@ class Body {
   }
 
   push(data: Buffer): void {
-    if (this.complete) return;
     if (this.mode.kind === "close") return this.keep(data);
     if (this.mode.kind === "length") {
       const wanted = this.mode.length - this.total;
@@ -446,7 +438,7 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
     sock.once("error", onError);
     // Paused by socks5Connect, so no byte is lost before "data" is listened to.
     sock.resume();
-    sock.write(request(url));
+    sock.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${REQUEST_HEADERS}\r\n`);
   });
 }
 
@@ -468,7 +460,6 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
     signal,
     maxBytes = MAX_IMAGE_BYTES,
     timeoutMs = options.proxy ? PROXY_FETCH_TIMEOUT_MS : FETCH_TIMEOUT_MS,
-    maxRedirects = MAX_REDIRECTS,
     resolve = systemResolve,
     isAllowed = isPublicAddress,
     ca,
@@ -507,8 +498,8 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
       }
 
       if (answer.kind === "redirect") {
-        if (redirects >= maxRedirects) {
-          throw new PreviewError(`The link redirects more than ${maxRedirects} times, so honk stopped following it.`);
+        if (redirects >= MAX_REDIRECTS) {
+          throw new PreviewError(`The link redirects more than ${MAX_REDIRECTS} times, so honk stopped following it.`);
         }
         const next = checkImageUrl(answer.location, url);
         if (url.protocol === "https:" && next.protocol === "http:") {
