@@ -31,6 +31,11 @@ export interface ServerConfig {
   /** Send `password` or `serverPassword` without TLS, to a host that is not this machine (#153). */
   allowPlaintextPassword?: boolean;
   channels?: string[];
+  /**
+   * The keys of `channels`, by name, for a server honk remembers in state.json. Never read
+   * from the config file. honk joins each channel with its key.
+   */
+  channelKeys?: Record<string, string>;
   autoConnect?: boolean;
   /** Buffer names this Server never writes to the Log, such as "#secret". */
   logExclude?: string[];
