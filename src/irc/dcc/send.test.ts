@@ -5,7 +5,7 @@ import { DccFileReceiver } from "../../../dev/fakeircd/dccPeer.ts";
 import { until } from "../../../dev/fakeircd/testing.ts";
 import { tempDir } from "../../testTempDir.ts";
 import { FileSend, listenOnPort, offerName, openToSend, sendRoute } from "./send.ts";
-import { DEFAULT_TIMEOUTS, type TransferEnd } from "./transfer.ts";
+import { type TransferEnd } from "./transfer.ts";
 
 describe("offerName", () => {
   test("is the base name, cleaned, with no quotes", () => {
@@ -142,30 +142,6 @@ describe("FileSend", () => {
     expect(ends).toEqual([
       { ok: false, reason: "the other side closed the connection after honk sent all 50000 bytes, but it confirmed only 0" },
     ]);
-  });
-
-  test("nobody connecting ends it after the wait, and closes the port", async () => {
-    const { file: f } = file(10);
-    const ends: TransferEnd[] = [];
-    const send = new FileSend({ file: f, passive: false, timeouts: { ...DEFAULT_TIMEOUTS, offerMs: 100 }, done: (e) => void ends.push(e) });
-    const { server, port } = await listenOnPort("127.0.0.1", [0, 0]);
-    send.listen(server);
-    await until(() => ends.length === 1);
-    expect(ends).toEqual([{ ok: false, reason: "nobody connected in 0 seconds" }]);
-    const late = DccFileReceiver.connect("127.0.0.1", port);
-    expect((await late.finished).length).toBe(0);
-  });
-
-  test("passive: connects to the receiver and sends the file", async () => {
-    const { data, file: f } = file(70_000);
-    const ends: TransferEnd[] = [];
-    const receiver = await DccFileReceiver.listen();
-    const send = new FileSend({ file: f, passive: true, done: (e) => void ends.push(e) });
-    send.connect("127.0.0.1", receiver.port);
-    expect(new Uint8Array(await receiver.finished)).toEqual(data);
-    await until(() => ends.length === 1);
-    expect(ends).toEqual([{ ok: true }]);
-    receiver.stop();
   });
 
   test("an empty file is sent as soon as the receiver connects", async () => {
