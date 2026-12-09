@@ -96,16 +96,21 @@ test("after /close of the last server, the welcome screen has the nick it used, 
   expect(m.welcomeNick()).toBe("goose2");
 });
 
-test("/connect from the welcome screen opens the channel list at login only when it names no channel", async () => {
+test("/connect from the welcome screen with a channel does not open the channel list", async () => {
+  irc = await FakeIrcd.start({ network: "Wargames" });
+  m = new IrcManager();
+  let listed = false;
+  m.runFromWelcome(`/connect -notls 127.0.0.1 ${irc.port} #friction`, "alex", () => (listed = true));
+  // The list would open at login, which comes before the join.
+  await until(() => m.getSnapshot().servers[0]?.buffers["#friction"] !== undefined);
+  await settle();
+  expect(listed).toBe(false);
+});
+
+test("/connect from the welcome screen with no channel opens the channel list at login", async () => {
   irc = await FakeIrcd.start({ network: "Wargames" });
   m = new IrcManager();
   const listed: string[] = [];
-  m.runFromWelcome(`/connect -notls 127.0.0.1 ${irc.port} #friction`, "alex", (id) => listed.push(id));
-  await until(() => m.getSnapshot().servers[0]?.buffers["#friction"] !== undefined);
-  await settle();
-  expect(listed).toEqual([]);
-  m.disconnectAll();
-  m = new IrcManager();
   m.runFromWelcome(`/connect -notls 127.0.0.1 ${irc.port}`, "alex", (id) => listed.push(id));
   await until(() => listed.length === 1);
   expect(listed).toEqual([m.getSnapshot().servers[0]!.id]);
