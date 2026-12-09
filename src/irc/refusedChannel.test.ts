@@ -84,3 +84,20 @@ test("a /join the server refuses opens no buffer: the error shows where you are"
   await until(() => texts("#honk").includes(KEY_ERROR));
   expect(server()?.buffers["#locked"]).toBeUndefined();
 });
+
+test("a ban opens it dimmed too", async () => {
+  irc.ban("#banned");
+  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#banned"], autoConnect: true };
+  m.addServer(config, [], {}, "remembered");
+  await until(() => server()?.buffers["#banned"]?.kicked === true);
+  expect(texts("#banned")).toEqual(["Can't join #banned: you are banned from it."]);
+});
+
+test("a saved channel honk does not send (past CHANLIMIT) opens no buffer: the error shows in *status", async () => {
+  // CHANLIMIT=#:1: honk joins #honk, and never sends the JOIN for #locked.
+  irc.chanlimit = "#:1";
+  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#locked"], autoConnect: true };
+  m.addServer(config, [], {}, "remembered");
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Can't join #locked")));
+  expect(server()?.buffers["#locked"]).toBeUndefined();
+});

@@ -57,6 +57,8 @@ export class Joins {
   private leavingAll = false;
   /** The channels you ran /join for, by key, with when the request expires. */
   private readonly asked = new Map<string, number>();
+  /** The channels honk joined by itself at connect (autojoin), by key, until the server answers. */
+  private readonly autoJoins = new Set<string>();
 
   constructor(private readonly host: JoinsHost) {}
 
@@ -76,6 +78,16 @@ export class Joins {
     return expires !== undefined && expires > Date.now();
   }
 
+  /** honk sent the JOIN of `channels` by itself, at connect: not a /join of yours. */
+  sentAuto(channels: readonly string[]): void {
+    for (const name of channels) this.autoJoins.add(this.host.fold(name));
+  }
+
+  /** True (and forgets it) if honk joined `channel` by itself and has no answer yet. */
+  takeAuto(channel: string): boolean {
+    return this.autoJoins.delete(this.host.fold(channel));
+  }
+
   /**
    * Your JOIN of `channel` came. "part" for a channel you closed that a Bouncer replays:
    * the manager leaves it now. "asked" for one you ran /join for, whose topic then
@@ -86,6 +98,7 @@ export class Joins {
     this.leavingAll = false;
     const key = this.host.fold(channel);
     this.cycling.delete(key);
+    this.autoJoins.delete(key);
     if (this.left.has(key)) {
       // A Bouncer kept you in a channel you closed while it was down: leave it now.
       if (replayed) return "part";
@@ -175,13 +188,14 @@ export class Joins {
   }
 
   /**
-   * Forgets the requests waiting for a JOIN: the /join requests, the /cycles and the
-   * topics on join. The connection that would answer is gone, or the names in the
+   * Forgets the requests waiting for a JOIN: the /join requests, the /cycles, honk's own
+   * joins at connect and the topics on join. The connection that would answer is gone, or the names in the
    * answers may no longer match after a new casemapping.
    */
   forgetRequests(): void {
     this.cycling.clear();
     this.topicOnJoin.clear();
     this.asked.clear();
+    this.autoJoins.clear();
   }
 }

@@ -96,13 +96,13 @@ test("before the focus first moves, nothing is saved: the *status honk starts on
   expect(m.activeToSave()).toEqual(at("alpha", "#go"));
 });
 
-test("a saved channel that cannot be joined: honk stops waiting and shows the first channel", async () => {
+test("a saved channel the server refuses (a ban): it shows dimmed, with the reason in it", async () => {
   beta.ban("#rust");
   await start(at("beta", "#rust"));
   await m.connectServer("beta");
-  await until(() => active()?.buffer === "#go");
-  expect(active()).toEqual(at("beta", "#go"));
-  expect(m.activeToSave()).toEqual(at("beta", "#go"));
+  await until(() => m.getSnapshot().servers.find((s) => s.id === "beta")?.buffers["#rust"]?.kicked === true);
+  expect(active()).toEqual(at("beta", "#rust"));
+  expect(m.activeToSave()).toEqual(at("beta", "#rust"));
 });
 
 test("a saved channel past the server's CHANLIMIT: honk stops waiting and shows the first channel", async () => {
@@ -115,7 +115,7 @@ test("a saved channel past the server's CHANLIMIT: honk stops waiting and shows 
   expect(m.activeToSave()).toEqual(at("beta", "#go"));
 });
 
-test("a saved channel that cannot be joined, with no other channel: the *status on screen is saved", async () => {
+test("a saved channel the server refuses, with no other channel: it shows dimmed", async () => {
   beta.ban("#rust");
   m = new IrcManager();
   m.restoreActive(at("beta", "#rust"));
@@ -123,8 +123,8 @@ test("a saved channel that cannot be joined, with no other channel: the *status 
   await settle();
   expect(m.activeToSave()).toEqual(at("beta", "#rust"));
   await m.connectServer("beta");
-  await until(() => m.activeToSave()?.buffer !== "#rust");
-  expect(m.activeToSave()).toEqual(at("beta", STATUS_BUFFER));
+  await until(() => m.getSnapshot().servers.find((s) => s.id === "beta")?.buffers["#rust"]?.kicked === true);
+  expect(m.activeToSave()).toEqual(at("beta", "#rust"));
 });
 
 test("a saved channel the server forwards opens as the channel it forwards to", async () => {

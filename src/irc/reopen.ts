@@ -30,8 +30,11 @@ export interface ReopenHost {
   showAtStart(serverId: string, name: string): void;
   /** Shows the server's *status at startup, while honk waits for the channel to join. */
   showStatusWhileWaiting(serverId: string): void;
-  /** The channel to reopen could not be joined: see showFirstChannel in manager.ts. */
-  showFirstChannel(serverId: string): void;
+  /**
+   * `refused`, the channel to reopen, could not be joined: see showFirstChannel in
+   * manager.ts. It shows dimmed, if it has a buffer, else the first channel honk is in.
+   */
+  showFirstChannel(serverId: string, refused: string): void;
 }
 
 export class Reopen {
@@ -84,7 +87,7 @@ export class Reopen {
   joinFailed(serverId: string, channel: string): void {
     if (!this.isReopen(serverId, channel)) return;
     this.target = null;
-    this.host.showFirstChannel(serverId);
+    this.host.showFirstChannel(serverId, channel);
   }
 
   /** The focus moved: the buffer you chose shows, not the one honk waited for. */

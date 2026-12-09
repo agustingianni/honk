@@ -263,6 +263,13 @@ function isRecent(t: { time: number; timeFromServer: boolean }, now: number): bo
  * says it in words instead.
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
+
+/**
+ * The refusals of a JOIN honk sent by itself that open the channel dimmed (see
+ * openRefused): you must act, so a reconnect does not try it again. A full channel or a
+ * login that is still to come may let you in on the next try.
+ */
+const OPENS_REFUSED = new Set(["err_badchannelkey", "err_inviteonlychan", "err_bannedfromchan"]);
 /** For the NickServ method on a server that offers SASL (see hintSasl). */
 const SASL_HINT =
   'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
@@ -593,7 +600,7 @@ export class IrcManager {
     showStatusWhileWaiting: (serverId) => {
       this.active = { serverId, buffer: STATUS_BUFFER };
     },
-    showFirstChannel: (serverId) => this.showFirstChannel(serverId),
+    showFirstChannel: (serverId, refused) => this.showFirstChannel(serverId, refused),
   });
   /** The focus moved in this run (setActive), so `active` is not just the first *status. */
   private activeChosen = false;
@@ -1999,10 +2006,12 @@ export class IrcManager {
       want.push(joinKey ? { name, key: joinKey } : { name });
     }
     if (want.length === 0) return;
-    for (const r of session.join(want).refused) {
+    const { refused } = session.join(want);
+    for (const r of refused) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
       this.reopen.joinFailed(serverId, r.name);
     }
+    h.control.joins.sentAuto(want.map((c) => c.name).filter((name) => !refused.some((r) => r.name === name)));
   }
 
   /**
@@ -2861,8 +2870,9 @@ export class IrcManager {
         h.conn?.users.forget(joining);
         this.onKicked(h, joining, joins.key(joining));
       }
+      // Before Reopen gives up on it: a refused channel that was on screen shows, dimmed.
+      if (joins.takeAuto(joining) && OPENS_REFUSED.has(name)) this.openRefused(h, joining);
       this.reopen.joinFailed(serverId, joining);
-      if (!requested) this.openRefused(h, joining);
     }
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
@@ -3282,9 +3292,10 @@ export class IrcManager {
   }
 
   /**
-   * The server refused a channel honk joined by itself at connect: one of the config, or
-   * one saved in state.json. Its buffer opens, dimmed, as after a kick, so the error shows
-   * in it and you can close it, which stops honk joining it:
+   * The server refused a channel honk joined by itself at connect (one of the config, or
+   * one saved in state.json) for a reason you must fix: a key, an invite, a ban (see
+   * OPENS_REFUSED). Its buffer opens, dimmed, as after a kick, so the error shows in it
+   * and you can close it, which stops honk joining it:
    *
    *   honk -> JOIN #locked                        (saved, but not its key)
    *   :srv 475 goose #locked :Cannot join channel (+k)
@@ -3294,11 +3305,11 @@ export class IrcManager {
    */
   private openRefused(h: ServerHandle, channel: string): void {
     const serverId = h.state.id;
-    const fold = this.foldFor(serverId);
     if (hasBuffer(h.state, channel)) return;
-    if (!this.wantedChannels(serverId, h.state, false).some((name) => fold(name) === fold(channel))) return;
     const buf = this.ensureBuffer(h, channel, "channel", true);
-    if (buf) putBuffer(h.state, this.bufferKey(serverId, channel), { ...buf, kicked: true });
+    if (!buf) return;
+    putBuffer(h.state, this.bufferKey(serverId, channel), { ...buf, kicked: true });
+    this.emit();
   }
 
   /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
@@ -3934,12 +3945,14 @@ export class IrcManager {
    * The channel to reopen could not be joined: honk shows the first channel it is in, as
    * it would have without a saved buffer, and saves that. See Reopen.joinFailed.
    */
-  private showFirstChannel(serverId: string): void {
+  private showFirstChannel(serverId: string, refused: string): void {
     // The *status on screen is saved, unless a channel replaces it.
     this.activeChosen = true;
     const h = this.handles.get(serverId);
     if (!h || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
     const server = h.state;
+    // A refused channel of yours opens dimmed, with the reason in it (see openRefused).
+    if (hasBuffer(server, refused)) return this.setActive(serverId, refused);
     const session = h.conn?.session;
     const first = channelNames(server).find((name) => session?.isIn(name));
     if (first) this.setActive(serverId, first);
