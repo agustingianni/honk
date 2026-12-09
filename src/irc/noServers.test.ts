@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * A manager with no servers, as on the welcome screen: no Buffer is on screen, and the
@@ -13,7 +14,7 @@ let irc: FakeIrcd | undefined;
 let m: IrcManager;
 
 const notices = () => m.getSnapshot().notices.map((x) => x.text);
-const statusOf = (id: string) => m.getSnapshot().servers.find((s) => s.id === id)?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+const statusOf = (id: string) => findBuffer(m.getSnapshot().servers.find((s) => s.id === id), STATUS_BUFFER)?.messages.map((x) => x.text) ?? [];
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
 
@@ -102,7 +103,7 @@ test("/connect from the welcome screen with a channel does not open the channel 
   let listed = false;
   m.runFromWelcome(`/connect -notls 127.0.0.1 ${irc.port} #friction`, "alex", () => (listed = true));
   // The list would open at login, which comes before the join.
-  await until(() => m.getSnapshot().servers[0]?.buffers["#friction"] !== undefined);
+  await until(() => findBuffer(m.getSnapshot().servers[0], "#friction") !== undefined);
   await settle();
   expect(listed).toBe(false);
 });

@@ -1,15 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
+import { buffer as testBuffer, bufferNames, server as testServer } from "../testFixtures.ts";
 import {
   addBuffer,
   bufferKey,
-  createBuffer,
   channelPower,
+  createBuffer,
+  findBuffer,
   makeMessage,
   MAX_MESSAGES,
   mergeBuffers,
   placeLine,
   placeOwnLine,
+  putBuffer,
   powerOver,
   rankSymbol,
   removeBuffer,
@@ -30,7 +32,7 @@ function line(id: string, t: number, extra: Partial<ChatMessage> = {}): ChatMess
 
 describe("the Buffer list", () => {
   test("keeps *status first, then channels, then DMs, each by name", () => {
-    expect(server("bob", "#rust", "alice", "#bun").bufferOrder).toEqual([STATUS_BUFFER, "#bun", "#rust", "alice", "bob"]);
+    expect(bufferNames(server("bob", "#rust", "alice", "#bun"))).toEqual([STATUS_BUFFER, "#bun", "#rust", "alice", "bob"]);
   });
 
   test("finds a Buffer whatever the case of its name", () => {
@@ -44,8 +46,8 @@ describe("the Buffer list", () => {
   test("renames a DM, and keeps its order", () => {
     const s = server("#rust", "alice");
     expect(renameBuffer(s, "ALICE", "zed")).toBe("alice");
-    expect(s.buffers["zed"]?.name).toBe("zed");
-    expect(s.bufferOrder).toEqual([STATUS_BUFFER, "#rust", "zed"]);
+    expect(findBuffer(s, "zed")?.name).toBe("zed");
+    expect(bufferNames(s)).toEqual([STATUS_BUFFER, "#rust", "zed"]);
   });
 
   test("does not rename onto an open Buffer, or *status", () => {
@@ -58,14 +60,14 @@ describe("the Buffer list", () => {
 
   test("merges two DMs in time order and adds their unread counts", () => {
     const s = server("alice", "alice_");
-    s.buffers["alice"] = { ...s.buffers["alice"]!, messages: [line("a1", 1), line("a3", 3)], unread: 1 };
-    s.buffers["alice_"] = { ...s.buffers["alice_"]!, messages: [line("b2", 2)], unread: 2, hasMention: true };
+    putBuffer(s, "alice", { ...findBuffer(s, "alice")!, messages: [line("a1", 1), line("a3", 3)], unread: 1 });
+    putBuffer(s, "alice_", { ...findBuffer(s, "alice_")!, messages: [line("b2", 2)], unread: 2, hasMention: true });
     expect(mergeBuffers(s, "alice", "alice_")).toEqual({ from: "alice", into: "alice_" });
-    const into = s.buffers["alice_"]!;
+    const into = findBuffer(s, "alice_")!;
     expect(into.messages.map((m) => m.id)).toEqual(["a1", "b2", "a3"]);
     expect([into.unread, into.hasMention]).toEqual([3, true]);
-    expect(s.buffers["alice"]).toBeUndefined();
-    expect(s.bufferOrder).toEqual([STATUS_BUFFER, "alice_"]);
+    expect(findBuffer(s, "alice")).toBeUndefined();
+    expect(bufferNames(s)).toEqual([STATUS_BUFFER, "alice_"]);
   });
 
   test("closes a Buffer, but never *status", () => {
@@ -73,7 +75,7 @@ describe("the Buffer list", () => {
     expect(removeBuffer(s, "#RUST")).toBe("#rust");
     expect(removeBuffer(s, "#rust")).toBeUndefined();
     expect(removeBuffer(s, STATUS_BUFFER)).toBeUndefined();
-    expect(s.bufferOrder).toEqual([STATUS_BUFFER]);
+    expect(bufferNames(s)).toEqual([STATUS_BUFFER]);
   });
 });
 

@@ -16,16 +16,17 @@ import { fileStsStore, type SessionOptions } from "./protocol/index.ts";
 import { tcpTransport } from "./protocol/transport.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
 import { tempDir } from "../testTempDir.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const lines = (buffer: string) => server().buffers[buffer]?.messages ?? [];
+const lines = (buffer: string) => findBuffer(server(), buffer)?.messages ?? [];
 const texts = (buffer: string) => lines(buffer).map((x) => x.text);
 /** The texts of a buffer of the first server that `which` picks. */
 const textsOf = (which: (s: ServerState) => boolean, buffer: string) =>
-  m.getSnapshot().servers.find(which)?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  findBuffer(m.getSnapshot().servers.find(which), buffer)?.messages.map((x) => x.text) ?? [];
 const received = (command: string) => irc.received.filter((l) => l.command === command);
 
 async function start(
@@ -289,18 +290,18 @@ test("#180: /connect -fingerprint brings back a server closed in this run, pinne
 
 test("#149: the QUITs of a netsplit batch show, and leave the user list", async () => {
   await inHonk();
-  await until(() => server().buffers["#honk"]!.users.some((u) => u.nick === "bob"));
+  await until(() => findBuffer(server(), "#honk")!.users.some((u) => u.nick === "bob"));
   irc.sendRaw(":fake.irc BATCH +ns1 netsplit irc.a irc.b");
   irc.sendRaw("@batch=ns1 :bob!b@h QUIT :irc.a irc.b");
   irc.sendRaw(":fake.irc BATCH -ns1");
   await until(() => texts("#honk").includes("bob quit (irc.a irc.b)"));
-  await until(() => !server().buffers["#honk"]!.users.some((u) => u.nick === "bob"));
+  await until(() => !findBuffer(server(), "#honk")!.users.some((u) => u.nick === "bob"));
 });
 
 test("#177: the QUITs of a netsplit and the JOINs of a netjoin name the two servers", async () => {
   await inHonk();
   for (const nick of ["ann", "ben", "cat", "dan"]) irc.sendRaw(`:${nick}!u@h JOIN #honk`);
-  await until(() => server().buffers["#honk"]!.users.some((u) => u.nick === "dan"));
+  await until(() => findBuffer(server(), "#honk")!.users.some((u) => u.nick === "dan"));
   irc.sendRaw(":fake.irc BATCH +ns1 netsplit irc.a irc.b");
   for (const nick of ["ann", "ben", "cat"]) irc.sendRaw(`@batch=ns1 :${nick}!u@h QUIT :irc.a irc.b`);
   irc.sendRaw(":fake.irc BATCH -ns1");
@@ -482,7 +483,7 @@ test("#163: a paste goes out at a safe pace, with one PING per burst", async () 
 test("#164: many long channel names are joined in several JOIN lines", async () => {
   const channels = Array.from({ length: 45 }, (_, i) => `#typescript${String(i).padStart(2, "0")}`);
   await start({ channels });
-  await until(() => channels.every((c) => server().buffers[c] !== undefined), 5_000);
+  await until(() => channels.every((c) => findBuffer(server(), c) !== undefined), 5_000);
   const joins = received("JOIN");
   expect(joins.length).toBeGreaterThan(1);
   for (const l of joins) expect(Buffer.byteLength(l.raw)).toBeLessThanOrEqual(510);
@@ -507,11 +508,11 @@ test("#51 and #52: through a bouncer, replayed channels say no 'You joined', and
     },
   );
   await until(() => texts(STATUS_BUFFER).includes("Rejoined #honk, #rust (restored by the bouncer)."));
-  expect(server().buffers["#honk"]).toBeDefined();
+  expect(findBuffer(server(), "#honk")).toBeDefined();
   expect(texts("#honk")).not.toContain("You joined #honk");
   await irc.synced();
   expect(received("JOIN")).toHaveLength(0);
-  expect(server().buffers["#other"]).toBeUndefined();
+  expect(findBuffer(server(), "#other")).toBeUndefined();
 });
 
 const SASL_HINT =
@@ -678,7 +679,7 @@ test("#165: a channel joined with a key is rejoined with it after a reconnect", 
   await inHonk();
   irc.setKey("#secret", "pass");
   m.handleInput("/join #secret pass");
-  await until(() => server().buffers["#secret"] !== undefined);
+  await until(() => findBuffer(server(), "#secret") !== undefined);
   irc.drop();
   await until(() => received("JOIN").filter((l) => l.params[0]?.includes("#secret")).length === 2);
   const rejoin = received("JOIN").filter((l) => l.params[0]?.includes("#secret")).at(-1)!;
@@ -722,8 +723,8 @@ test("#187: the user list sorts nicks without case", async () => {
   irc.setUsers("#mixed", ["Zed", "alice", "Bob", "carol", "@Op", "@aop"]);
   m.handleInput("/join #mixed");
   // Not just "> 0": honk lists itself at its own JOIN, before the NAMES reply.
-  await until(() => server().buffers["#mixed"]?.users.length === 7);
-  expect(server().buffers["#mixed"]!.users.map((u) => u.prefix + u.nick)).toEqual([
+  await until(() => findBuffer(server(), "#mixed")?.users.length === 7);
+  expect(findBuffer(server(), "#mixed")!.users.map((u) => u.prefix + u.nick)).toEqual([
     "@aop",
     "@Op",
     "alice",
@@ -768,7 +769,7 @@ test("/msg :bob says the target is wrong, and opens no buffer", async () => {
   await inHonk();
   expect(() => m.handleInput("/msg :bob hi")).not.toThrow();
   await until(() => texts("#honk").at(-1) === 'Can\'t send to ":bob": a nick or channel name can\'t start with ":".');
-  expect(server().buffers[":bob"]).toBeUndefined();
+  expect(findBuffer(server(), ":bob")).toBeUndefined();
   expect(received("PRIVMSG")).toEqual([]);
 });
 
@@ -805,11 +806,11 @@ test("a WHOIS whose channels come in several 319 lines shows them all", async ()
 
 test("the user lists of open channels empty when honk stops on a ban", async () => {
   await inHonk();
-  await until(() => server().buffers["#honk"]!.users.length > 0);
+  await until(() => findBuffer(server(), "#honk")!.users.length > 0);
   irc.sendRaw(":fake.irc 465 $NICK :You are banned from this server (K-lined)");
   await until(() => server().status === "error");
   await Bun.sleep(50);
-  expect(server().buffers["#honk"]!.users).toEqual([]);
+  expect(findBuffer(server(), "#honk")!.users).toEqual([]);
 });
 
 test("/connect with another nick quits the old connection with 'Reconnecting'", async () => {

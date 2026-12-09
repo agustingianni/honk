@@ -61,3 +61,8 @@ export function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
   }
   throw new Error(`"${text}" is not on screen:\n${screen.join("\n")}`);
 }
+
+/** The names of the Buffers of `server`, in sidebar order. */
+export function bufferNames(server: ServerState | undefined): string[] {
+  return (server?.bufferOrder ?? []).flatMap((key) => server?.buffers[key]?.name ?? []);
+}

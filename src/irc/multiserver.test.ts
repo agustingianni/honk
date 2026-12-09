@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 let alpha: FakeIrcd;
 let beta: FakeIrcd;
@@ -9,7 +10,7 @@ let m: IrcManager;
 
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id)!;
 const texts = (id: string, buffer: string) =>
-  server(id).buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  findBuffer(server(id), buffer)?.messages.map((x) => x.text) ?? [];
 
 beforeEach(async () => {
   alpha = await FakeIrcd.start({ network: "alpha" });
@@ -32,7 +33,7 @@ beforeEach(async () => {
   }
   await m.connectServer("alpha");
   await m.connectServer("beta");
-  await until(() => Boolean(server("alpha").buffers["#honk"] && server("beta").buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server("alpha"), "#honk") && findBuffer(server("beta"), "#honk")));
   m.setActive("alpha", "#honk");
 });
 

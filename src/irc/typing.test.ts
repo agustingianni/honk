@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fakeClock } from "../fakeClock.ts";
 import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
-import { addBuffer } from "./buffers.ts";
+import { addBuffer, findBuffer } from "./buffers.ts";
 import { Typing } from "./typing.ts";
 
 /** Typing over one server in memory, on a fake clock, with the notices it sent. */
@@ -19,7 +19,7 @@ function setup(options: { canSend?: boolean } = {}) {
     },
     clock,
   );
-  const shown = (name: string) => server.buffers[name]?.typing ?? [];
+  const shown = (name: string) => findBuffer(server, name)?.typing ?? [];
   return { clock, server, sent, typing, shown };
 }
 

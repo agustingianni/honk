@@ -13,7 +13,7 @@ import {
   takeFailedHistoryRequest,
   takeHistoryRequest,
 } from "./history.ts";
-import { makeMessage } from "./buffers.ts";
+import { findBuffer, makeMessage } from "./buffers.ts";
 import { casemappingOf, chantypesOf } from "./names.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import type { LatestReply } from "./offlineTimes.ts";
@@ -319,7 +319,7 @@ describe("/history in a busy channel (#150)", () => {
     });
     await m.connectServer("alpha");
     const texts = () =>
-      m!.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers["#honk"]?.messages.map((x) => x.text) ?? [];
+      findBuffer(m!.getSnapshot().servers.find((s) => s.id === "alpha"), "#honk")?.messages.map((x) => x.text) ?? [];
     const latest = () => irc!.received.filter((l) => l.command === "CHATHISTORY").length;
     await until(() => latest() >= 1);
     // A line sent after the latest History comes after it, so that batch is handled.
@@ -358,7 +358,7 @@ describe("/history in a busy channel (#150)", () => {
       autoConnect: false,
     });
     await m.connectServer("alpha");
-    const buffer = () => m!.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers["#honk"];
+    const buffer = () => findBuffer(m!.getSnapshot().servers.find((s) => s.id === "alpha"), "#honk");
     const texts = () => buffer()?.messages.map((x) => x.text) ?? [];
     const history = () => irc!.received.filter((l) => l.command === "CHATHISTORY");
     await until(() => history().length >= 1);

@@ -5,6 +5,8 @@ import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { movedPin, type Pin, renamedPin, restoredPins, withPin } from "./pins.ts";
 import type { ServerConfig } from "../types.ts";
+import { bufferNames } from "../testFixtures.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** Pinned buffers (#268): the Pinned section's list, closing, restarts, and nick changes. */
 
@@ -48,7 +50,7 @@ let m: IrcManager;
 
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
 const pins = () => m.getSnapshot().pins;
-const texts = (id: string, buffer: string) => server(id)?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (id: string, buffer: string) => findBuffer(server(id), buffer)?.messages.map((x) => x.text) ?? [];
 const inChannel = (irc: FakeIrcd, channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
@@ -79,7 +81,7 @@ beforeEach(async () => {
   alpha = await FakeIrcd.start({ network: "alpha" });
   beta = await FakeIrcd.start({ network: "beta" });
   await start();
-  await until(() => Boolean(server("alpha")?.buffers["#honk"] && server("beta")?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server("alpha"), "#honk") && findBuffer(server("beta"), "#honk")));
 });
 
 afterEach(async () => {
@@ -97,7 +99,7 @@ test("/pin moves the channel to the Pinned section; /unpin puts it back", async 
   await settle();
   expect(pins()).toEqual([]);
   // Its group never lost it: the sidebar only hides a pinned buffer there.
-  expect(server("beta")?.bufferOrder).toEqual([STATUS_BUFFER, "#honk"]);
+  expect(bufferNames(server("beta"))).toEqual([STATUS_BUFFER, "#honk"]);
 });
 
 test("/pin in *status, on a pinned buffer, and /unpin on an unpinned one each say why and change nothing", async () => {
@@ -191,7 +193,7 @@ test("Alt+W does nothing on a pinned buffer", async () => {
   m.closeActive();
   expect(m.closeSoftly("alpha", "#honk")).toBe(false);
   await settle();
-  expect(server("alpha")?.buffers["#honk"]).toBeDefined();
+  expect(findBuffer(server("alpha"), "#honk")).toBeDefined();
   expect(texts("alpha", "#honk").length).toBe(lines);
   expect(pins()).toEqual([pin("alpha", "#honk")]);
 });
@@ -215,11 +217,11 @@ test("a kick keeps the pin, and after /join the channel is back in its place", a
   m.pin("alpha", "#honk");
   m.pin("beta", "#honk");
   alpha.kick("op", "#honk", "goose");
-  await until(() => server("alpha")?.buffers["#honk"]?.kicked === true);
+  await until(() => findBuffer(server("alpha"), "#honk")?.kicked === true);
   expect(pins()).toEqual([pin("alpha", "#honk"), pin("beta", "#honk")]);
   m.setActive("alpha", "#honk");
   m.handleInput("/join");
-  await until(() => server("alpha")?.buffers["#honk"]?.kicked === false);
+  await until(() => findBuffer(server("alpha"), "#honk")?.kicked === false);
   expect(pins()).toEqual([pin("alpha", "#honk"), pin("beta", "#honk")]);
 });
 
@@ -228,7 +230,7 @@ test("a pinned DM keeps its pin and place across a nick change", async () => {
   m.pin("alpha", "bob");
   m.pin("alpha", "#honk");
   alpha.sendRaw(":bob!b@fake.host NICK bobby");
-  await until(() => Boolean(server("alpha")?.buffers["bobby"]));
+  await until(() => Boolean(findBuffer(server("alpha"), "bobby")));
   expect(pins()).toEqual([pin("alpha", "bobby"), pin("alpha", "#honk")]);
 });
 
@@ -263,13 +265,13 @@ test("a new server that takes a closed server's id does not get its pins", async
   m.addServer(config("beta", alpha, { channels: [] }));
   await settle();
   expect(m.pinnedBuffers()).toEqual([]);
-  expect(server("beta")?.buffers["#honk"]).toBeUndefined();
+  expect(findBuffer(server("beta"), "#honk")).toBeUndefined();
 });
 
 describe("after a restart", () => {
   test("pins come back in their order, a pinned channel missing from the config is joined, and a pinned DM reopens", async () => {
     m.handleInput("/join #rust");
-    await until(() => Boolean(server("alpha")?.buffers["#rust"]));
+    await until(() => Boolean(findBuffer(server("alpha"), "#rust")));
     m.openDm("beta", "erin");
     m.pin("beta", "erin");
     m.pin("alpha", "#rust");
@@ -277,12 +279,12 @@ describe("after a restart", () => {
     await restart();
     expect(m.getSnapshot().pins).toEqual([pin("beta", "erin"), pin("alpha", "#rust"), pin("alpha", "#honk")]);
     await until(() => inChannel(alpha, "#rust") && inChannel(alpha, "#honk"));
-    expect(server("beta")?.buffers["erin"]?.kind).toBe("dm");
+    expect(findBuffer(server("beta"), "erin")?.kind).toBe("dm");
   });
 
   test("behind a Bouncer that restored channels, a pinned channel is not joined", async () => {
     m.handleInput("/join #rust");
-    await until(() => Boolean(server("alpha")?.buffers["#rust"]));
+    await until(() => Boolean(findBuffer(server("alpha"), "#rust")));
     m.pin("alpha", "#rust");
     alpha.bouncerNetId = "1";
     alpha.replayChannels = ["#honk"];
@@ -306,7 +308,7 @@ test("with the sidebar hiding read Buffers, Alt+Down skips them and walks to the
   expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
   // A new line shows beta's #honk again, and Alt+Down goes there past erin and the *status rows.
   beta.sendRaw(":bob!b@h PRIVMSG #honk :hello");
-  await until(() => (server("beta")?.buffers["#honk"]?.unread ?? 0) > 0);
+  await until(() => (findBuffer(server("beta"), "#honk")?.unread ?? 0) > 0);
   m.cycleBuffer(1);
   await settle();
   expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
@@ -316,7 +318,7 @@ test("with the sidebar hiding read Buffers, closing the one on screen goes to a 
   m.setSidebarHideRead(true);
   m.openDm("alpha", "erin");
   beta.sendRaw(":bob!b@h PRIVMSG #honk :hello");
-  await until(() => (server("beta")?.buffers["#honk"]?.unread ?? 0) > 0);
+  await until(() => (findBuffer(server("beta"), "#honk")?.unread ?? 0) > 0);
   m.setActive("alpha", "erin");
   // alpha's #honk, above erin, is read and hidden: the next one shown is beta's #honk.
   m.closeActive();

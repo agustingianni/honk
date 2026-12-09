@@ -8,6 +8,7 @@ import { oneServer, renderApp } from "./testApp.tsx";
 import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { tempDir } from "./testTempDir.ts";
+import { findBuffer } from "./irc/buffers.ts";
 
 let log: Log;
 
@@ -211,7 +212,7 @@ test("scrolling to the top of a Buffer loads older Lines from the Log, and the v
     expect(lines(await app.screen())).toContain(300);
     // Up to the top of the 200 Lines loaded when the Buffer opened. Reaching it loads
     // the 100 older Lines above, and the Lines on screen stay where they were.
-    const held = () => manager.getSnapshot().servers[0]!.buffers.alice!.messages.length;
+    const held = () => findBuffer(manager.getSnapshot().servers[0], "alice")!.messages.length;
     let screen = await app.screen();
     for (let i = 0; i < 40 && held() === 200; i++) {
       await act(pageUp);

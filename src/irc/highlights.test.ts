@@ -13,6 +13,7 @@ import { STATUS_BUFFER } from "./names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import type { MentionEvent } from "../notify.ts";
 import { tempDir } from "../testTempDir.ts";
+import { findBuffer } from "./buffers.ts";
 
 let alpha: FakeIrcd;
 let beta: FakeIrcd;
@@ -22,7 +23,7 @@ let logPath: string;
 let notified: MentionEvent[];
 
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id)!;
-const honk = (id: string) => server(id).buffers["#honk"]!;
+const honk = (id: string) => findBuffer(server(id), "#honk")!;
 const line = (id: string, text: string) => honk(id).messages.find((x) => x.text === text);
 
 /** The Log's chat lines as [text, mention]. */
@@ -68,7 +69,7 @@ beforeEach(async () => {
   }
   await m.connectServer("alpha");
   await m.connectServer("beta");
-  await until(() => Boolean(server("alpha").buffers["#honk"] && server("beta").buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server("alpha"), "#honk") && findBuffer(server("beta"), "#honk")));
   // Off #honk, so its lines are unread and their mentions mark the row.
   m.setActive("alpha", STATUS_BUFFER);
 });

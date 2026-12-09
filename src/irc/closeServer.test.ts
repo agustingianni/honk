@@ -3,6 +3,8 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { bufferNames } from "../testFixtures.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** Closing a server: /close in its *status, the omnibox, and Alt+W (closeActive). */
 
@@ -13,7 +15,7 @@ let m: IrcManager;
 const ids = () => m.getSnapshot().servers.map((s) => s.id);
 const active = () => m.getSnapshot().active;
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
-const texts = (id: string, buffer: string) => server(id)?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (id: string, buffer: string) => findBuffer(server(id), buffer)?.messages.map((x) => x.text) ?? [];
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
 
@@ -29,7 +31,7 @@ beforeEach(async () => {
   }
   await m.connectServer("alpha");
   await m.connectServer("beta");
-  await until(() => Boolean(server("alpha")?.buffers["#honk"] && server("beta")?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server("alpha"), "#honk") && findBuffer(server("beta"), "#honk")));
 });
 
 afterEach(async () => {
@@ -72,7 +74,7 @@ test("a closed server's connection ends", async () => {
 
 test("a closed server's DMs stay in openDms, which honk saves, so they open again at the next start", async () => {
   m.runCommandOn("beta", "/query erin");
-  await until(() => Boolean(server("beta")?.buffers["erin"]));
+  await until(() => Boolean(findBuffer(server("beta"), "erin")));
   m.runCommandOn("beta", "/close");
   await settle();
   expect(ids()).toEqual(["alpha"]);
@@ -111,7 +113,7 @@ test("Alt+W in a channel closes the channel", async () => {
   const part = beta.waitFor((l) => l.command === "PART");
   m.closeActive();
   await settle();
-  expect(server("beta")?.bufferOrder).toEqual([STATUS_BUFFER]);
+  expect(bufferNames(server("beta"))).toEqual([STATUS_BUFFER]);
   expect((await part).params).toEqual(["#honk"]);
 });
 
@@ -145,9 +147,9 @@ test("/connect to the host of a closed server brings it back with its config and
   m.setActive("beta", STATUS_BUFFER);
   m.handleInput(`/connect 127.0.0.1 ${alpha.port}`);
   // Its id and its config channel (#honk) come back, and so does the DM.
-  await until(() => Boolean(server("alpha")?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server("alpha"), "#honk")));
   expect(ids()).toEqual(["beta", "alpha"]);
-  expect(server("alpha")?.bufferOrder).toContain("erin");
+  expect(bufferNames(server("alpha"))).toContain("erin");
   expect(active()?.serverId).toBe("alpha");
 });
 

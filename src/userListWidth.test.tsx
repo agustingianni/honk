@@ -4,6 +4,7 @@ import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";
+import { findBuffer } from "./irc/buffers.ts";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
@@ -42,7 +43,7 @@ test("the user list grows when a long nick joins, keeps its width when it leaves
     autoConnect: false,
   });
   await manager.connectServer("alpha");
-  const usersOf = (name: string) => manager.getSnapshot().servers[0]?.buffers[name]?.users.length ?? 0;
+  const usersOf = (name: string) => findBuffer(manager.getSnapshot().servers[0], name)?.users.length ?? 0;
   await until(() => usersOf("#a") === 3 && usersOf("#b") === 2);
   await act(async () => manager.setActive("alpha", "#a"));
   const app = await renderApp({ off: "no log in this test" }, manager);

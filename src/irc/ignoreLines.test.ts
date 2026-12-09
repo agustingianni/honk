@@ -13,6 +13,7 @@ import { STATUS_BUFFER } from "./names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import type { MentionEvent } from "../notify.ts";
 import { tempDir } from "../testTempDir.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -21,7 +22,7 @@ let configPath: string;
 let notified: MentionEvent[];
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const buffer = (name: string) => server().buffers[name];
+const buffer = (name: string) => findBuffer(server(), name);
 const texts = (name: string) => buffer(name)?.messages.map((x) => x.text) ?? [];
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);

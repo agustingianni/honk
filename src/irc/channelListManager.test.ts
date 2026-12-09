@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { type ChannelListStore, memoryChannelListStore } from "./channelListStore.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
@@ -42,7 +43,7 @@ async function connected(channelListStore?: ChannelListStore): Promise<IrcManage
 const listOf = (m: IrcManager) => m.getSnapshot().servers[0]?.channelList;
 
 const statusTexts = () =>
-  manager.getSnapshot().servers[0]!.buffers[STATUS_BUFFER]!.messages.map((m) => m.text);
+  findBuffer(manager.getSnapshot().servers[0]!, STATUS_BUFFER)!.messages.map((m) => m.text);
 
 test("requestChannelList fills the list from LIST, and no reply shows as a Line", async () => {
   const m = await connected();

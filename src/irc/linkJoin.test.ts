@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { act } from "react";
 import { renderApp } from "../testApp.tsx";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * A link on the command line, such as `honk ircs://irc.libera.chat/#trap`, comes from
@@ -15,8 +16,8 @@ let m: IrcManager;
 
 const ID = "libera";
 const server = () => m.getSnapshot().servers.find((s) => s.id === ID);
-const texts = (buffer: string) => server()?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
-const joined = (channel: string) => (server()?.buffers[channel]?.users.length ?? 0) > 0;
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
+const joined = (channel: string) => (findBuffer(server(), channel)?.users.length ?? 0) > 0;
 const joins = () => irc.received.filter((l) => l.command === "JOIN").map((l) => l.raw);
 
 /** A new honk with the config channel #honk, started with the link ircs://host/#secret?key123. */
@@ -48,12 +49,12 @@ test("a link's channel opens on screen and sends no JOIN until Enter, then joins
   expect(joins()).toEqual(["JOIN #honk"]);
   expect(m.getSnapshot().active).toEqual({ serverId: ID, buffer: "#secret" });
   expect(texts("#secret")).toContain("Press Enter to join #secret on Libera.");
-  expect(server()?.buffers["#secret"]?.joinOnEnter).toBe(true);
+  expect(findBuffer(server(), "#secret")?.joinOnEnter).toBe(true);
 
   m.handleInput("");
   await until(() => joined("#secret"));
   expect(joins()).toEqual(["JOIN #honk", "JOIN #secret key123"]);
-  expect(server()?.buffers["#secret"]?.joinOnEnter).toBeFalsy();
+  expect(findBuffer(server(), "#secret")?.joinOnEnter).toBeFalsy();
 });
 
 test("Enter while honk connects joins the channel once it is logged in", async () => {

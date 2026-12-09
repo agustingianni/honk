@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { ECHO_WAIT_MS, EchoTracker, MAX_WAITING_ECHOES, type SentPart } from "./echo.ts";
 import { fakeClock } from "../fakeClock.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** A plain message part. */
 const msg = (text: string): SentPart => ({ kind: "message", text });
@@ -83,7 +84,7 @@ describe("your own lines with echo-message", () => {
   let irc: FakeIrcd;
   let m: IrcManager;
   const lines = (buffer = "dave") =>
-    (m.getSnapshot().servers[0]!.buffers[buffer]?.messages ?? []).filter(
+    (findBuffer(m.getSnapshot().servers[0]!, buffer)?.messages ?? []).filter(
       (x) => x.kind === "message" || x.kind === "action",
     );
   const texts = (buffer = "dave") => lines(buffer).map((x) => x.text);

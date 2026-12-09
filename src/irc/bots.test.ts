@@ -9,12 +9,13 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "fake")!;
-const honk = () => server().buffers["#honk"]!;
+const honk = () => findBuffer(server(), "#honk")!;
 const lineOf = (text: string) => honk().messages.find((x) => x.text === text);
 const bots = () => (honk().users ?? []).filter((u) => u.bot).map((u) => u.nick);
 
@@ -32,7 +33,7 @@ async function start(options: ConstructorParameters<typeof IrcManager>[0] = {}):
     autoConnect: false,
   });
   await m.connectServer("fake");
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
   irc.join("ci", "#honk");
   irc.join("alice", "#honk");
   await until(() => (honk().users ?? []).some((u) => u.nick === "alice"));
@@ -205,6 +206,6 @@ test("an old JOIN with the bot tag does not mark the nick", async () => {
 test("your own JOIN with the bot tag does not mark you", async () => {
   await start();
   irc.sendRaw("@bot :goose!g@host JOIN #other");
-  await until(() => Boolean(server().buffers["#other"]));
-  expect((server().buffers["#other"]!.users ?? []).filter((u) => u.bot)).toEqual([]);
+  await until(() => Boolean(findBuffer(server(), "#other")));
+  expect((findBuffer(server(), "#other")!.users ?? []).filter((u) => u.bot)).toEqual([]);
 });

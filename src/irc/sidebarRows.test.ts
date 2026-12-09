@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { addBuffer } from "./buffers.ts";
+import { addBuffer, findBuffer } from "./buffers.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { sidebarOrder, sidebarRows } from "./sidebarRows.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
@@ -8,7 +8,7 @@ import { buffer, server as testServer } from "../testFixtures.ts";
 function lab() {
   const server = testServer("lab");
   for (const name of [STATUS_BUFFER, "#bun", "#rust", "#zig", "erin"]) addBuffer(server, buffer(name));
-  server.buffers["#rust"]!.unread = 3;
+  findBuffer(server, "#rust")!.unread = 3;
   return server;
 }
 const pins = [{ serverId: "lab", buffer: "#bun" }];

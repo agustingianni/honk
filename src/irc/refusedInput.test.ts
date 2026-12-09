@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * A line honk refuses at once, with an error and nothing sent, comes back from
@@ -13,7 +14,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
@@ -42,7 +43,7 @@ test("text while not connected is refused", () => {
 /** Connected, in #rust, and on screen there. goose is not an op. */
 async function inRust(): Promise<void> {
   await m.connectServer("alpha");
-  await until(() => (server().buffers["#rust"]?.users.length ?? 0) > 0);
+  await until(() => (findBuffer(server(), "#rust")?.users.length ?? 0) > 0);
   m.setActive("alpha", "#rust");
 }
 
@@ -62,7 +63,7 @@ test("a /kick the server refuses later (482) is not refused: only errors at once
 test("/me in a channel you were kicked from is refused, as text there is", async () => {
   await inRust();
   irc.kick("op", "#rust", "goose", "spam");
-  await until(() => server().buffers["#rust"]?.kicked === true);
+  await until(() => findBuffer(server(), "#rust")?.kicked === true);
   expect(m.handleInput("hello")).toBe("refused");
   expect(m.handleInput("/me waves")).toBe("refused");
 });
@@ -80,5 +81,5 @@ test("a line typed in a buffer that is no longer the active one is refused, and 
   expect(m.handleInput("for rust", rust)).toBeUndefined();
   expect((await sent).params[0]).toBe("#rust");
   expect(irc.received.some((l) => l.command === "PART")).toBe(false);
-  expect(server().buffers["#rust"]).toBeDefined();
+  expect(findBuffer(server(), "#rust")).toBeDefined();
 });

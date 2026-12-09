@@ -22,6 +22,7 @@ import {
   overlayCaption,
   PREVIEWS_OFF_TEXT,
 } from "./ImagePreview.tsx";
+import { findBuffer } from "../irc/buffers.ts";
 
 // Counts every request, so a test can show that nothing was fetched.
 let requests = 0;
@@ -399,7 +400,7 @@ test("/preview alone opens the newest of seven image links, each in its own mess
   try {
     manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
     await manager.connectServer("alpha");
-    await until(() => manager.getSnapshot().servers[0]?.buffers["#honk"] !== undefined);
+    await until(() => findBuffer(manager.getSnapshot().servers[0], "#honk") !== undefined);
     await act(async () => manager.setActive("alpha", "#honk"));
     // No download: the test records which link the overlay asked for.
     const load = async (href: string): Promise<FetchedImage> => {
@@ -419,7 +420,7 @@ test("/preview alone opens the newest of seven image links, each in its own mess
       expect(opened).toEqual([]);
       // A link posted now does not take the place of the one on screen.
       irc.say("mallory", "#honk", "https://evil.example/x.png");
-      await until(() => newestImageLink(manager.getSnapshot().servers[0]!.buffers["#honk"]!.messages) === "https://evil.example/x.png");
+      await until(() => newestImageLink(findBuffer(manager.getSnapshot().servers[0]!, "#honk")!.messages) === "https://evil.example/x.png");
       await act(async () => app.mockInput.pressEnter());
       await app.screenUntil((s) => s.includes("4 x 3 PNG"));
       expect(opened).toEqual([`${base}photo.webp`]);
@@ -439,7 +440,7 @@ test("/preview from the omnibox closes it, and a click elsewhere closes the box 
   try {
     manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
     await manager.connectServer("alpha");
-    await until(() => manager.getSnapshot().servers[0]?.buffers["#honk"] !== undefined);
+    await until(() => findBuffer(manager.getSnapshot().servers[0], "#honk") !== undefined);
     await act(async () => manager.setActive("alpha", "#honk"));
     const load = async (href: string): Promise<FetchedImage> => {
       opened.push(href);

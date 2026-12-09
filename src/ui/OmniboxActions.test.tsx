@@ -2,7 +2,7 @@ import { afterEach, expect, jest, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { parseColor, type CapturedLine } from "@opentui/core";
 import { act } from "react";
-import { addBuffer } from "../irc/buffers.ts";
+import { addBuffer, findBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { allThemes } from "../themes/index.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
@@ -24,7 +24,7 @@ afterEach(() => {
 function lab(kicked: boolean): ServerState {
   const server = testServer("lab");
   for (const name of [STATUS_BUFFER, "#rust"]) addBuffer(server, buffer(name));
-  server.buffers["#rust"]!.kicked = kicked;
+  findBuffer(server, "#rust")!.kicked = kicked;
   return server;
 }
 

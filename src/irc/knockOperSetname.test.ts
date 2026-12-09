@@ -7,6 +7,7 @@ import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** /knock, /oper, /setname and /join 0 against fakeircd (#374): what goes out, and what shows. */
 
@@ -17,8 +18,8 @@ let log: Log;
 let dir: string;
 
 const server = (manager = m) => manager.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (name: string, manager = m) => server(manager).buffers[name]?.messages.map((x) => x.text) ?? [];
-const users = (name: string) => server().buffers[name]?.users.map((u) => u.prefix + u.nick) ?? [];
+const texts = (name: string, manager = m) => findBuffer(server(manager), name)?.messages.map((x) => x.text) ?? [];
+const users = (name: string) => findBuffer(server(), name)?.users.map((u) => u.prefix + u.nick) ?? [];
 const sentLines = (command: string) => irc.received.filter((l) => l.command === command).map((l) => l.raw);
 
 /** A manager logged in as `nick` on fakeircd, in `channels`. */
@@ -136,9 +137,9 @@ test("/setname shows its answer even when the name stays the same, also after a 
 test("/join 0 sends nothing until you confirm, then JOIN 0 closes every channel", async () => {
   await runUntil("/join 0", "#rust", "Leave all 2 channels on alpha? Type /join 0 again to leave.");
   expect(sentLines("JOIN").filter((l) => l === "JOIN 0")).toEqual([]);
-  expect(server().buffers["#rust"]).toBeDefined();
+  expect(findBuffer(server(), "#rust")).toBeDefined();
   m.handleInput("/join 0");
-  await until(() => !server().buffers["#rust"] && !server().buffers["#go"]);
+  await until(() => !findBuffer(server(), "#rust") && !findBuffer(server(), "#go"));
   expect(sentLines("JOIN").filter((l) => l === "JOIN 0")).toEqual(["JOIN 0"]);
   expect(texts(STATUS_BUFFER)).not.toContain("#0");
 
@@ -155,8 +156,8 @@ test("/join 0 on a server that sends no PART changes nothing", async () => {
   irc.ignorePart("#rust");
   await runUntil("/join 0", "#rust", "Leave all 2 channels on alpha? Type /join 0 again to leave.");
   m.handleInput("/join 0");
-  await until(() => !server().buffers["#go"]);
-  expect(server().buffers["#rust"]).toBeDefined();
+  await until(() => !findBuffer(server(), "#go"));
+  expect(findBuffer(server(), "#rust")).toBeDefined();
   m.disconnectAll();
   await m.connectServer("alpha");
   await until(() => sentLines("JOIN").filter((l) => l === "JOIN #rust").length === 1);

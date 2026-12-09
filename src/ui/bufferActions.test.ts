@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { putBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { buffer, nicks, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
@@ -65,7 +66,7 @@ test("a channel offers Set Topic, Ban List, Close, Pin, Load Older Messages, Sea
 
 test("a kicked channel offers Rejoin in place of Set Topic and Ban List", () => {
   const kicked = lab();
-  kicked.buffers["#go"] = buffer("#go", { kicked: true });
+  putBuffer(kicked, "#go", buffer("#go", { kicked: true }));
   const rows = actionsFor(onLab("#go"), [kicked]);
   expect(rows.slice(0, 2)).toEqual([
     { label: "Rejoin #go", runs: "lab #go /join" },

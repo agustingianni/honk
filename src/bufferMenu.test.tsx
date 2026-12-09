@@ -7,6 +7,7 @@ import { IrcManager } from "./irc/manager.ts";
 import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
 import { DOUBLE_CLICK_MS, stopClickClock } from "./ui/Clickable.tsx";
+import { findBuffer } from "./irc/buffers.ts";
 
 /** A right-click on a sidebar row, or on a channel name in a message, opens its actions (#497). */
 
@@ -40,7 +41,7 @@ async function inRust() {
     autoConnect: false,
   });
   await manager.connectServer("alpha");
-  await until(() => alpha().buffers["#rust"]?.users.length === 2 && alpha().buffers["#go"] !== undefined);
+  await until(() => findBuffer(alpha(), "#rust")?.users.length === 2 && findBuffer(alpha(), "#go") !== undefined);
   await act(async () => manager.setActive("alpha", "#rust"));
   const app = await renderApp({ off: "no log in this test" }, manager);
   destroy = app.destroy;

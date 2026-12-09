@@ -19,6 +19,8 @@ import { storedMessages } from "./scrollback.ts";
 import { BACKFILL_SINCE } from "./backfill.ts";
 import { timestampParam } from "../irc/protocol/message.ts";
 import { tempDir } from "../testTempDir.ts";
+import { bufferNames } from "../testFixtures.ts";
+import { findBuffer } from "../irc/buffers.ts";
 
 /** How long a test waits for History after a reconnect. */
 const HISTORY_WAIT_MS = 5000;
@@ -114,7 +116,7 @@ async function connect(
     opts.beforeConnect?.(manager);
     if (!connect) return manager;
     await manager.connectServer("net");
-    await until(() => server().buffers[channel]?.messages.some((x) => x.kind === "join") === true);
+    await until(() => findBuffer(server(), channel)?.messages.some((x) => x.kind === "join") === true);
     manager.setActive("net", channel);
     return manager;
   };
@@ -203,7 +205,7 @@ test("a mode change shows in its channel, enters the Log as an Event, and reads 
   fake.sendRaw(":ChanServ!s@services MODE #honk +o $NICK");
   await until(() => rows().some((r) => r.kind === "mode"));
   expect(rows().find((r) => r.kind === "mode")).toMatchObject({ buffer: "#honk", nick: "ChanServ", text: "+o goose", self: 0 });
-  const onScreen = () => m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages.map((x) => x.text);
+  const onScreen = () => findBuffer(m!.getSnapshot().servers[0]!, "#honk")!.messages.map((x) => x.text);
   expect(onScreen()).toContain("ChanServ sets +o goose");
 
   quitSynced();
@@ -291,7 +293,7 @@ test("your line whose Echo never came is not logged", async () => {
   await until(() => fake.heldEchoCount === 1);
   // The PONG after it came back; the line still waits for its Echo.
   await until(() =>
-    server().buffers["#honk"]!.messages.some((x) => x.text === "lost in the void" && !x.delivery),
+    findBuffer(server(), "#honk")!.messages.some((x) => x.text === "lost in the void" && !x.delivery),
   );
   fake.drop();
   await until(() => server().status !== "connected");
@@ -325,7 +327,7 @@ async function nickServ(inputs: string[], withhold: string[] = []) {
   ctx.fake.join("NickServ", "#honk");
   for (const input of inputs) ctx.manager.handleInput(input);
   await until(() => ctx.rows().some((r) => r.buffer === "NickServ"));
-  const mine = () => ctx.server().buffers["NickServ"]!.messages.filter((x) => x.isSelf);
+  const mine = () => findBuffer(ctx.server(), "NickServ")!.messages.filter((x) => x.isSelf);
   const logged = () => ctx.rows().filter((r) => r.buffer === "NickServ").map((r) => r.text);
   return { ...ctx, mine, logged };
 }
@@ -349,7 +351,7 @@ test("your IDENTIFY sent from your other IRC client shows with its password hidd
   const { fake, server, rows } = await connect();
   fake.sendRaw(":goose!g@h PRIVMSG NickServ :IDENTIFY goose hunter2");
   await until(() => rows().some((r) => r.buffer === "NickServ"));
-  expect(server().buffers["NickServ"]!.messages.map((x) => x.text)).toEqual(["IDENTIFY (hidden)"]);
+  expect(findBuffer(server(), "NickServ")!.messages.map((x) => x.text)).toEqual(["IDENTIFY (hidden)"]);
 });
 
 test("the History copy of your hidden IDENTIFY is a Replay, and gives it its msgid (#427)", async () => {
@@ -359,7 +361,7 @@ test("the History copy of your hidden IDENTIFY is a Replay, and gives it its msg
   fake.sendRaw(`@batch=h;msgid=id1;time=${time} :goose!g@h PRIVMSG NickServ :IDENTIFY goose hunter2`);
   fake.sendRaw(":fake.irc BATCH -h");
   fake.say("NickServ", "goose", "after");
-  await until(() => server().buffers["NickServ"]!.messages.some((x) => x.text === "after"));
+  await until(() => findBuffer(server(), "NickServ")!.messages.some((x) => x.text === "after"));
   expect(mine().map((x) => [x.text, x.msgid])).toEqual([["IDENTIFY (hidden)", "id1"]]);
 });
 
@@ -487,7 +489,7 @@ test("after a reconnect, honk asks for the History the Log misses and stores and
   expect(away.toSorted()).toEqual(Array.from({ length: 60 }, (_, i) => `away ${i + 1}`).toSorted());
   expect(texts().filter((t) => t === "before")).toHaveLength(1);
   // The Log's own requests reached the screen too, so it has no hole.
-  const onScreen = shown(server().buffers["#honk"]!.messages);
+  const onScreen = shown(findBuffer(server(), "#honk")!.messages);
   expect(onScreen.filter((t) => t.startsWith("away ")).toSorted()).toEqual(away.toSorted());
   checkIndex();
 });
@@ -500,7 +502,7 @@ test("without labeled-response, a /history with no reply during a fill leaves th
       f.chathistoryLimit = 20;
     },
   });
-  const onScreen = () => shown(server().buffers["#honk"]!.messages);
+  const onScreen = () => shown(findBuffer(server(), "#honk")!.messages);
   fake.say("alice", "#honk", "before");
   await until(() => onScreen().includes("before"));
   log!.setSyncMarker("net", Date.now());
@@ -639,7 +641,7 @@ test("a REDACT inside a History batch deletes a Line of the same batch on screen
   fake.sendRaw(`@batch=r1;time=${at(3)};msgid=h2 :alice!a@h REDACT #honk h1`);
   fake.sendRaw(":fake.irc BATCH -r1");
   await until(() => rows().some((r) => r.msgid === "h3"));
-  const buf = server().buffers["#honk"]!;
+  const buf = findBuffer(server(), "#honk")!;
   expect(buf.messages.filter((x) => x.isHistory).map((x) => [x.from, x.text, x.isMention ?? false])).toEqual([
     ["alice", "[message deleted by alice]", false],
     ["bob", "plain line", false],
@@ -658,7 +660,7 @@ test("a REDACT that comes before its Line, in an earlier batch, still deletes it
   fake.sendRaw(`@batch=r2;time=${at(1)};msgid=h1 :alice!a@h PRIVMSG #honk :my token is 42`);
   fake.sendRaw(":fake.irc BATCH -r2");
   await until(() => rows().some((r) => r.msgid === "h1"));
-  expect(server().buffers["#honk"]!.messages.find((x) => x.msgid === "h1")?.text).toBe("[message deleted by alice]");
+  expect(findBuffer(server(), "#honk")!.messages.find((x) => x.msgid === "h1")?.text).toBe("[message deleted by alice]");
   expect(rows().find((r) => r.msgid === "h1")?.redacted_by).toBe("alice");
   expect(search("token")).toEqual([]);
 });
@@ -670,7 +672,7 @@ test("a live REDACT while the History batch with its Line is still open deletes 
   fake.sendRaw(":alice!a@h REDACT #honk h1");
   fake.sendRaw(":fake.irc BATCH -r1");
   await until(() => rows().some((r) => r.msgid === "h1"));
-  expect(server().buffers["#honk"]!.messages.find((x) => x.msgid === "h1")?.text).toBe("[message deleted by alice]");
+  expect(findBuffer(server(), "#honk")!.messages.find((x) => x.msgid === "h1")?.text).toBe("[message deleted by alice]");
   expect(rows().find((r) => r.msgid === "h1")?.redacted_by).toBe("alice");
 });
 
@@ -708,7 +710,7 @@ test("a Buffer opens with its last 200 Lines from the Log, and loadOlder pages b
       seeding.redact("net", "x1", "bob", start + 301_000);
     },
   });
-  const messages = () => server().buffers["#honk"]!.messages;
+  const messages = () => findBuffer(server(), "#honk")!.messages;
   const first = shown(messages());
   expect(first).toHaveLength(200);
   expect(first[0]).toBe("old 52");
@@ -751,7 +753,7 @@ test("after a restart, the screen shows the Log and then the History it missed, 
   // 60 lines while honk is closed: more than the 50 the screen asks for on join.
   for (let i = 1; i <= 60; i++) fake.say("alice", "#honk", `away ${i}`);
   await start();
-  const onScreen = () => shown(m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages);
+  const onScreen = () => shown(findBuffer(m!.getSnapshot().servers[0]!, "#honk")!.messages);
   await until(() => onScreen().includes("away 1"), HISTORY_WAIT_MS);
 
   expect(onScreen().filter((t) => t === "before")).toHaveLength(1);
@@ -789,7 +791,7 @@ test("loadOlder above a Line not from the Log keeps the Log's Lines of the same 
   manager.handleInput("/clear");
   // A live Line in the same second as the Log's Lines. It enters the Log too.
   fake.sendRaw(`@msgid=live3;time=${new Date(t).toISOString()} :alice!a@h PRIVMSG #honk :z`);
-  const messages = () => server().buffers["#honk"]!.messages;
+  const messages = () => findBuffer(server(), "#honk")!.messages;
   await until(() => shown(messages()).includes("z"));
   expect(manager.loadOlder("net", "#honk")).toBe(2);
   await Promise.resolve();
@@ -801,7 +803,7 @@ test("scrolling to the top of a channel you just joined shows your join once", a
   await until(() => rows().some((r) => r.kind === "join" && r.self === 1));
   expect(manager.loadOlder("net", "#honk")).toBe(0);
   await Promise.resolve();
-  const joins = server().buffers["#honk"]!.messages.filter((x) => x.kind === "join");
+  const joins = findBuffer(server(), "#honk")!.messages.filter((x) => x.kind === "join");
   expect(joins.map((x) => x.text)).toEqual(["You joined #honk"]);
 });
 
@@ -815,7 +817,7 @@ test("your join shows once at the top even when the server clock is behind or th
   for (const name of ["#skew", "#honk"]) {
     while (manager.loadOlder("net", name) > 0);
     await Promise.resolve();
-    const joins = server().buffers[name]!.messages.filter((x) => x.kind === "join");
+    const joins = findBuffer(server(), name)!.messages.filter((x) => x.kind === "join");
     expect(joins.map((x) => x.msgid ?? "live")).toEqual(name === "#skew" ? ["j1"] : [expect.any(String), "j2"]);
   }
 });
@@ -834,10 +836,10 @@ test("a Buffer holds at most 5000 Lines, and then is marked full", async () => {
   });
   while (manager.loadOlder("net", "#honk") > 0);
   await Promise.resolve();
-  const messages = server().buffers["#honk"]!.messages;
+  const messages = findBuffer(server(), "#honk")!.messages;
   expect(messages).toHaveLength(5000);
   expect(messages[0]!.text).toBe("old 102");
-  expect(server().buffers["#honk"]!.scrollbackFull).toBe(true);
+  expect(findBuffer(server(), "#honk")!.scrollbackFull).toBe(true);
 });
 
 test("a DM sent while honk was closed enters the Log once after the next start, and opens with a badge", async () => {
@@ -845,7 +847,7 @@ test("a DM sent while honk was closed enters the Log once after the next start, 
   quitSynced();
   fake.say("dave", "goose", "you there?");
   await start();
-  const dm = () => m!.getSnapshot().servers[0]!.buffers["dave"];
+  const dm = () => findBuffer(m!.getSnapshot().servers[0]!, "dave");
   await until(() => dm()?.messages.some((x) => x.text === "you there?") === true, HISTORY_WAIT_MS);
 
   // It names nobody, so it is no Mention in the Log (#707), but a DM line is still for you.
@@ -861,7 +863,7 @@ test("a DM open as BOB when honk quit, that Bob wrote to while honk was closed, 
   // The server names him Bob: the DM open as BOB is the same one.
   fake.say("Bob", "goose", "you there?");
   await start(["BOB"]);
-  const dm = () => server().buffers["BOB"];
+  const dm = () => findBuffer(server(), "BOB");
   await until(() => dm()?.messages.some((x) => x.text === "you there?") === true, HISTORY_WAIT_MS);
   expect(dm()!.hasMention).toBe(true);
 });
@@ -869,7 +871,7 @@ test("a DM open as BOB when honk quit, that Bob wrote to while honk was closed, 
 test("a quiet DM open when honk quit opens again with its Lines, its read marker and its History", async () => {
   const { fake, manager, server, start } = await connect();
   fake.say("erin", "goose", "hello");
-  await until(() => server().buffers["erin"]?.messages.some((x) => x.text === "hello") === true);
+  await until(() => findBuffer(server(), "erin")?.messages.some((x) => x.text === "hello") === true);
   manager.openDm("net", "bob");
   const openDms = manager.openDms();
   expect(openDms).toEqual({ net: ["bob", "erin"] });
@@ -877,8 +879,8 @@ test("a quiet DM open when honk quit opens again with its Lines, its read marker
 
   await start(openDms.net);
   // Before any History: the Buffers come back with what the Log has.
-  expect(server().bufferOrder).toEqual(["*status", "#honk", "bob", "erin"]);
-  expect(shown(server().buffers["erin"]!.messages)).toEqual(["hello"]);
+  expect(bufferNames(server())).toEqual(["*status", "#honk", "bob", "erin"]);
+  expect(shown(findBuffer(server(), "erin")!.messages)).toEqual(["hello"]);
   const asked = (command: string, sub: string, target: string) =>
     fake.received.some((l) => l.command === command && l.params[0] === sub && l.params[1] === target);
   const markRead = (target: string) =>
@@ -904,7 +906,7 @@ test("through a bouncer, a DM open when honk quit shows its Lines from the Log o
     },
   });
   await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin[m]"), HISTORY_WAIT_MS);
-  expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
+  expect(shown(findBuffer(server(), "erin[m]")!.messages)).toEqual(["hello"]);
 
   // Only once: a reconnect leaves it as it is.
   const targets = () => fake.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "TARGETS").length;
@@ -912,7 +914,7 @@ test("through a bouncer, a DM open when honk quit shows its Lines from the Log o
   await whileAway(m!, () => {});
   // TARGETS comes after the MOTD, so after 005.
   await until(() => targets() > before, HISTORY_WAIT_MS);
-  expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
+  expect(shown(findBuffer(server(), "erin[m]")!.messages)).toEqual(["hello"]);
 });
 
 test("a DM you clear before the connection is ready stays cleared", async () => {
@@ -936,8 +938,8 @@ test("a DM you clear before the connection is ready stays cleared", async () => 
   // request comes after its reply, so once it shows, the reply was handled too.
   await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin"), HISTORY_WAIT_MS);
   fake.say("frank", "goose", "later");
-  await until(() => shown(server().buffers["frank"]?.messages ?? []).includes("later"));
-  expect(shown(server().buffers["erin"]!.messages)).toEqual([]);
+  await until(() => shown(findBuffer(server(), "frank")?.messages ?? []).includes("later"));
+  expect(shown(findBuffer(server(), "erin")!.messages)).toEqual([]);
 });
 
 test("the DMs to save follow a nick change and a closed DM", async () => {
@@ -945,7 +947,7 @@ test("the DMs to save follow a nick change and a closed DM", async () => {
   manager.openDm("net", "bob");
   manager.openDm("net", "erin");
   fake.sendRaw(":bob!b@fake.host NICK bobby");
-  await until(() => Boolean(server().buffers["bobby"]));
+  await until(() => Boolean(findBuffer(server(), "bobby")));
   expect(manager.openDms()).toEqual({ net: ["bobby", "erin"] });
   manager.setActive("net", "erin");
   manager.handleInput("/part");
@@ -967,7 +969,7 @@ test("a line from a server clock far ahead shows once after a restart, and the L
   const asked = () => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "#honk");
   await until(asked, HISTORY_WAIT_MS);
   await fake.synced();
-  const onScreen = shown(m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages);
+  const onScreen = shown(findBuffer(m!.getSnapshot().servers[0]!, "#honk")!.messages);
   expect(onScreen.filter((t) => t === "from 2099")).toHaveLength(1);
   expect(texts().filter((t) => t === "from 2099")).toHaveLength(1);
 });
@@ -982,7 +984,7 @@ test("load older does not show a line from a server clock far ahead a second tim
   fake.say("alice", "#honk", "from 2099");
   fake.now = () => Date.now();
   await until(() => texts().includes("from 2099"));
-  const messages = () => server().buffers["#honk"]!.messages;
+  const messages = () => findBuffer(server(), "#honk")!.messages;
   expect(shown(messages())).toEqual(["a little ahead", "from 2099"]);
   // The Log stored "from 2099" at the time it came, before "a little ahead".
   manager.loadOlder("net", "#honk");
@@ -999,7 +1001,7 @@ test("a live line from a server clock far ahead shows at the time it came, and m
   fake.say("alice", "#honk", "and after it");
   fake.now = () => Date.now();
   await until(() => rows().some((r) => r.text === "from 2099"));
-  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "from 2099")!;
+  const line = findBuffer(server(), "#honk")!.messages.find((x) => x.text === "from 2099")!;
   expect(line.timestamp).toBeGreaterThanOrEqual(before);
   expect(line.timestamp).toBeLessThan(YEAR_2099);
   expect(line.serverTime).toBe(YEAR_2099);
@@ -1010,7 +1012,7 @@ test("a live line from a server clock far ahead shows at the time it came, and m
   manager.setActive("net", "*status");
   await fake.synced();
   const marks = fake.received.filter((l) => l.command === "MARKREAD").map((l) => l.params[1]);
-  const onTime = server().buffers["#honk"]!.messages.find((x) => x.text === "on time")!;
+  const onTime = findBuffer(server(), "#honk")!.messages.find((x) => x.text === "on time")!;
   expect(marks).toEqual([`timestamp=${new Date(onTime.timestamp).toISOString()}`]);
   expect(rows().filter((r) => r.text === "from 2099")).toHaveLength(1);
 });
@@ -1028,7 +1030,7 @@ test("a live line whose time tag has no Z shows and is logged at the time it cam
   const before = Date.now();
   fake.sendRaw(`@time=${NO_ZONE} :alice!a@h PRIVMSG #honk :no zone`);
   await until(() => rows().some((r) => r.text === "no zone"));
-  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "no zone")!;
+  const line = findBuffer(server(), "#honk")!.messages.find((x) => x.text === "no zone")!;
   expect(line.timestamp).toBeGreaterThanOrEqual(before);
   expect(line.timeFromServer).toBe(false);
   const [row] = logTimes(query, "no zone");
@@ -1045,7 +1047,7 @@ test("a draft/multiline message whose BATCH time has no Z shows and is logged at
   fake.sendRaw(`@batch=m;time=${NO_ZONE} :alice!a@h PRIVMSG #honk :two`);
   fake.sendRaw(":fake.irc BATCH -m");
   await until(() => rows().some((r) => r.text === "one\ntwo"));
-  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "one\ntwo")!;
+  const line = findBuffer(server(), "#honk")!.messages.find((x) => x.text === "one\ntwo")!;
   expect(line.timestamp).toBeGreaterThanOrEqual(before);
   expect(line.timeFromServer).toBe(false);
   expect(logTimes(query, "one\ntwo")).toEqual([{ ts: line.timestamp, ts_server: 0 }]);
@@ -1058,7 +1060,7 @@ test("a History line whose time tag has no Z shows and is logged at the time it 
   fake.sendRaw(`@batch=h;msgid=hz;time=${NO_ZONE} :bob!b@h PRIVMSG #honk :old no zone`);
   fake.sendRaw(":fake.irc BATCH -h");
   await until(() => rows().some((r) => r.text === "old no zone"));
-  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "old no zone")!;
+  const line = findBuffer(server(), "#honk")!.messages.find((x) => x.text === "old no zone")!;
   expect(line.timestamp).toBeGreaterThanOrEqual(before);
   expect(line.timeFromServer).toBe(false);
   expect(logTimes(query, "old no zone")).toEqual([{ ts: line.timestamp, ts_server: 0 }]);
@@ -1073,14 +1075,14 @@ test("60 DMs while honk was closed: the Log fills the gap past the first 50, eac
 
   const all = Array.from({ length: 60 }, (_, i) => `dm ${i + 1}`).toSorted();
   expect(texts().filter((t) => t.startsWith("dm ")).toSorted()).toEqual(all);
-  const onScreen = shown(m!.getSnapshot().servers[0]!.buffers["dave"]!.messages);
+  const onScreen = shown(findBuffer(m!.getSnapshot().servers[0]!, "dave")!.messages);
   expect(onScreen.filter((t) => t.startsWith("dm ")).toSorted()).toEqual(all);
 });
 
 test("on the first start, with no Sync marker, honk does not ask who wrote to you", async () => {
   const { fake, server } = await connect();
   fake.say("alice", "#honk", "a live line after the MOTD");
-  await until(() => shown(server().buffers["#honk"]!.messages).includes("a live line after the MOTD"));
+  await until(() => shown(findBuffer(server(), "#honk")!.messages).includes("a live line after the MOTD"));
   expect(fake.received.some((l) => l.command === "CHATHISTORY" && l.params[0] === "TARGETS")).toBe(false);
 });
 
@@ -1105,7 +1107,7 @@ test.each([
   });
   await until(() => texts().includes("while away"), HISTORY_WAIT_MS);
 
-  expect(shown(server().buffers["dave"]!.messages)).toEqual(["hi", "while away"]);
+  expect(shown(findBuffer(server(), "dave")!.messages)).toEqual(["hi", "while away"]);
 });
 
 /**
@@ -1254,36 +1256,36 @@ describe("openLogLine: a search hit in its real Buffer (#119)", () => {
     manager.setActive("net", STATUS_BUFFER);
     const { view, line } = hitFor(query, "old 20");
     const id = manager.openLogLine(view.serverId, view.buffer, line)?.lineId;
-    expect(server().buffers["#honk"]!.messages.find((m) => m.id === id)?.text).toBe("old 20");
+    expect(findBuffer(server(), "#honk")!.messages.find((m) => m.id === id)?.text).toBe("old 20");
     expect(manager.getSnapshot().active).toEqual({ serverId: "net", buffer: "#honk" });
   });
 
   test("a hit older than the Buffer holds loads older pages until it is in the Buffer", async () => {
     const { manager, server, query } = await connect({ noCaps: true, seed: seeded(700) });
-    expect(shown(server().buffers["#honk"]!.messages)[0]).toBe("old 501");
+    expect(shown(findBuffer(server(), "#honk")!.messages)[0]).toBe("old 501");
     const { view, line } = hitFor(query, "old 150");
     const id = manager.openLogLine(view.serverId, view.buffer, line)?.lineId;
     expect(id).toBeDefined();
     // The snapshot follows a moment later.
-    await until(() => server().buffers["#honk"]!.messages.some((m) => m.id === id));
-    expect(server().buffers["#honk"]!.messages.find((m) => m.id === id)?.text).toBe("old 150");
+    await until(() => findBuffer(server(), "#honk")!.messages.some((m) => m.id === id));
+    expect(findBuffer(server(), "#honk")!.messages.find((m) => m.id === id)?.text).toBe("old 150");
   });
 
   test("a hit with more than 5000 Lines after it is left to the Context view, and the Buffer stays as it was", async () => {
     const { manager, server, query } = await connect({ noCaps: true, seed: seeded(5200) });
-    const before = server().buffers["#honk"]!.messages.length;
+    const before = findBuffer(server(), "#honk")!.messages.length;
     const { view, line } = hitFor(query, "old 100");
     expect(manager.openLogLine(view.serverId, view.buffer, line)).toBeUndefined();
-    expect(server().buffers["#honk"]!.messages).toHaveLength(before);
+    expect(findBuffer(server(), "#honk")!.messages).toHaveLength(before);
   });
 
   test("a hit that does not match a Line newer than the Buffer's oldest loads nothing", async () => {
     const { manager, server, query } = await connect({ noCaps: true, seed: seeded(300) });
-    const before = server().buffers["#honk"]!.messages.length;
+    const before = findBuffer(server(), "#honk")!.messages.length;
     const { view, line } = hitFor(query, "old 250");
     // Its row id matches no Line on screen.
     expect(manager.openLogLine(view.serverId, view.buffer, { ...line, id: 999_999 })).toBeUndefined();
-    expect(server().buffers["#honk"]!.messages).toHaveLength(before);
+    expect(findBuffer(server(), "#honk")!.messages).toHaveLength(before);
   });
 
   test("a live Line on screen without a msgid matches its Log row that got one later", async () => {
@@ -1318,7 +1320,7 @@ test("a kick of you is logged as a Mention, and reads as it does live after a re
   ]);
   quitSynced();
   await start();
-  const shown = server().buffers["#honk"]!.messages.map((x) => x.text);
+  const shown = findBuffer(server(), "#honk")!.messages.map((x) => x.text);
   expect(shown).toContain("op kicked you from #honk (spam)");
   expect(shown).toContain("bob was kicked by op (spam)");
 });
@@ -1359,7 +1361,7 @@ describe("the backfill of a new Network (#243)", () => {
     // Lines of #honk, which hold your own JOIN too.
     const buffers = server().buffers;
     expect(Object.keys(buffers).toSorted()).toEqual(["#honk", STATUS_BUFFER, "dave"].toSorted());
-    expect(shown(buffers["#honk"]!.messages)).toEqual(filled("#honk", 130).slice(81).map((t) => t.slice("#honk: ".length)));
+    expect(shown(findBuffer(server(), "#honk")!.messages)).toEqual(filled("#honk", 130).slice(81).map((t) => t.slice("#honk: ".length)));
     expect(fake.received.some((l) => l.command === "MARKREAD" && (l.params[0] === "erin" || l.params[0] === "#old"))).toBe(false);
     checkIndex();
   });
@@ -1429,17 +1431,17 @@ describe("a read marker kept in the Log, for a server without draft/read-marker 
     manager.setFocused(true);
     manager.noteInput();
     fake.say("alice", "#honk", "read on screen");
-    await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "read on screen"));
+    await until(() => findBuffer(server(), "#honk")!.messages.some((x) => x.text === "read on screen"));
     // Longer than markReadDelayMs: honk marks #honk read when you leave it.
     await Bun.sleep(50);
     manager.setActive("net", STATUS_BUFFER);
     fake.say("bob", "#honk", "chat you missed");
     fake.say("alice", "#honk", "goose: did the fix land?");
-    await until(() => server().buffers["#honk"]!.unread === 2);
+    await until(() => findBuffer(server(), "#honk")!.unread === 2);
     quitSynced();
 
     await start();
-    const honk = server().buffers["#honk"]!;
+    const honk = findBuffer(server(), "#honk")!;
     expect(honk.messages.map((x) => x.text)).toContain("read on screen");
     expect(honk.unread).toBe(2);
     expect(honk.hasMention).toBe(true);
@@ -1451,16 +1453,16 @@ describe("a read marker kept in the Log, for a server without draft/read-marker 
     manager.setFocused(true);
     manager.noteInput();
     fake.say("alice", "goose", "read on screen");
-    await until(() => server().buffers["alice"] !== undefined);
+    await until(() => findBuffer(server(), "alice") !== undefined);
     manager.setActive("net", "alice");
     await Bun.sleep(50);
     manager.setActive("net", "#honk");
     fake.say("alice", "goose", "are you around?");
-    await until(() => server().buffers["alice"]!.unread === 1);
+    await until(() => findBuffer(server(), "alice")!.unread === 1);
     quitSynced();
 
     await start(["alice"]);
-    const alice = server().buffers["alice"]!;
+    const alice = findBuffer(server(), "alice")!;
     expect(alice.messages.map((x) => x.text)).toContain("read on screen");
     expect(alice.unread).toBe(1);
     expect(alice.hasMention).toBe(true);
@@ -1480,22 +1482,22 @@ describe("a read marker kept in the Log, for a server without draft/read-marker 
     manager.setFocused(true);
     manager.noteInput();
     fake.say("alice", "#honk", "read on screen");
-    await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "read on screen"));
+    await until(() => findBuffer(server(), "#honk")!.messages.some((x) => x.text === "read on screen"));
     await Bun.sleep(50);
     manager.setActive("net", STATUS_BUFFER);
     fake.renameChannel("#honk", "#goose");
-    await until(() => server().buffers["#goose"] !== undefined);
+    await until(() => findBuffer(server(), "#goose") !== undefined);
     fake.say("bob", "#goose", "chat you missed");
-    await until(() => server().buffers["#goose"]!.unread === 1);
+    await until(() => findBuffer(server(), "#goose")!.unread === 1);
 
     // A new Buffer reads its marker from the Log, as after a restart. Without focus,
     // the joined #goose on screen is not marked read at once.
     manager.setFocused(false);
     manager.handleInput("/part #goose");
-    await until(() => server().buffers["#goose"] === undefined);
+    await until(() => findBuffer(server(), "#goose") === undefined);
     manager.handleInput("/join #goose");
-    await until(() => server().buffers["#goose"]?.messages.some((x) => x.text === "You joined #goose") === true);
-    const goose = server().buffers["#goose"]!;
+    await until(() => findBuffer(server(), "#goose")?.messages.some((x) => x.text === "You joined #goose") === true);
+    const goose = findBuffer(server(), "#goose")!;
     expect(goose.messages.map((x) => x.text)).toContain("read on screen");
     expect(goose.unread).toBe(1);
     expect(firstUnreadText(goose)).toBe("chat you missed");

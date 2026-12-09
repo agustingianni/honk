@@ -8,12 +8,13 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { WHOX_TOKEN } from "./replies.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "fake")!;
-const honk = () => server().buffers["#honk"]!;
+const honk = () => findBuffer(server(), "#honk")!;
 const users = () => honk().users ?? [];
 const away = () => users().filter((u) => u.away).map((u) => u.nick);
 
@@ -32,7 +33,7 @@ async function start(ircd?: FakeIrcd, options: ConstructorParameters<typeof IrcM
     autoConnect: false,
   });
   await m.connectServer("fake");
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
   irc.join("alice", "#honk");
   await until(() => users().some((u) => u.nick === "alice"));
 }
@@ -115,7 +116,7 @@ test("the WHO row for your own nick does not mark you away: your /away does, in 
   await until(() => server().away === "lunch");
   m.runCommandOn("fake", "/join #rust");
   await until(() => irc.received.some((l) => l.raw === "WHO #rust"));
-  const rust = () => server().buffers["#rust"]?.users ?? [];
+  const rust = () => findBuffer(server(), "#rust")?.users ?? [];
   // The WHO of #rust shows goose with G. Then a line that comes after it.
   irc.join("alice", "#rust");
   await until(() => rust().some((u) => u.nick === "alice"));
@@ -140,7 +141,7 @@ test("the WHO after a join waits behind the lines you type, as History does", as
   await start(irc, { protocol: { rate: { burst: 1, perSecond: 10 } } });
   m.handleInput("/join #rust");
   for (let i = 1; i <= 10; i++) m.handleInput(`/msg alice early ${i}`);
-  await until(() => Boolean(server().buffers["#rust"]));
+  await until(() => Boolean(findBuffer(server(), "#rust")));
   m.handleInput("/msg alice typed after the join");
   const order = () => irc.received.map((l) => l.raw);
   await until(() => order().includes("WHO #rust") && order().includes("PRIVMSG alice :typed after the join"));

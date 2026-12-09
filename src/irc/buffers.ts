@@ -117,6 +117,11 @@ export function makeMessage(
   };
 }
 
+/** The Buffer of this server called `name`, ignoring case, if there is one. */
+export function findBuffer(server: ServerState | undefined, name: string): BufferState | undefined {
+  return server?.buffers[bufferKey(server, name)];
+}
+
 /** True if this server has a Buffer called `name`, ignoring case. */
 export function hasBuffer(server: ServerState, name: string): boolean {
   return Boolean(server.buffers[bufferKey(server, name)]);

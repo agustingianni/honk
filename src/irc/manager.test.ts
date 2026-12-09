@@ -6,12 +6,13 @@ import { IrcManager } from "./manager.ts";
 import { timestampParam } from "./protocol/message.ts";
 import { MISSED_TARGETS_PAGES } from "./missed.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 const allTexts = () => Object.keys(server().buffers).flatMap(texts);
 const invited = () => allTexts().some((t) => t.includes(" invited "));
 
@@ -29,7 +30,7 @@ beforeEach(async () => {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
   m.setActive("alpha", "#honk");
 });
 
@@ -49,7 +50,7 @@ test("an invite for you offers to join, and honk does not join on its own", asyn
   await until(invited);
   expect(server().invites).toEqual([{ channel: "#secret", by: "alice" }]);
   // The invite line's names are clickable: a click on #secret joins it.
-  expect(server().buffers["#honk"]!.messages.at(-1)!.clickableNames).toBe(true);
+  expect(findBuffer(server(), "#honk")!.messages.at(-1)!.clickableNames).toBe(true);
   expect(irc.received.filter((l) => l.command === "JOIN").map((l) => l.params[0])).toEqual(["#honk"]);
 });
 
@@ -68,7 +69,7 @@ test("joining the channel you were invited to ends the invite", async () => {
   irc.sendRaw(":alice!a@h INVITE $NICK #secret");
   await until(() => server().invites?.length === 1);
   m.handleInput("/join #secret");
-  await until(() => Boolean(server().buffers["#secret"]));
+  await until(() => Boolean(findBuffer(server(), "#secret")));
   expect(server().invites ?? []).toEqual([]);
 });
 
@@ -80,7 +81,7 @@ test("an invite to a channel you are in offers no join, so a later /part does no
 
 test("a click on a channel you were kicked from joins it, as after a new invite", async () => {
   irc.sendRaw(":alice!a@h KICK #honk $NICK :out");
-  await until(() => server().buffers["#honk"]?.kicked === true);
+  await until(() => findBuffer(server(), "#honk")?.kicked === true);
   const join = irc.waitFor((l) => l.command === "JOIN" && l.params[0] === "#honk");
   m.openChannel("alpha", "#honk");
   await join;
@@ -127,12 +128,12 @@ test("an invite for someone else to a channel you are not in goes to *status, no
   await until(invited);
   expect(texts(STATUS_BUFFER)).toContain("alice invited bob to #other");
   expect(texts("carol")).toEqual([]);
-  expect(server().buffers["#other"]).toBeUndefined();
+  expect(findBuffer(server(), "#other")).toBeUndefined();
 });
 
 test("an invite whose channel is the name of a DM does not go into that DM", async () => {
   m.handleInput("/query dave");
-  await until(() => Boolean(server().buffers["dave"]));
+  await until(() => Boolean(findBuffer(server(), "dave")));
   m.setActive("alpha", "#honk");
   irc.sendRaw(":alice!a@h INVITE bob dave");
   await until(invited);
@@ -149,7 +150,7 @@ test("an invite for your new nick after /nick says you were invited", async () =
 });
 
 const said = (buffer: string) =>
-  server().buffers[buffer]?.messages.filter((x) => x.kind !== "join" && x.kind !== "system") ?? [];
+  findBuffer(server(), buffer)?.messages.filter((x) => x.kind !== "join" && x.kind !== "system") ?? [];
 
 test("a NICK onto the nick of an open DM merges the two, and the screen follows", async () => {
   irc.sendRaw(":robert!r@h PRIVMSG $NICK :hi from robert");
@@ -157,7 +158,7 @@ test("a NICK onto the nick of an open DM merges the two, and the screen follows"
   await until(() => texts("bob").includes("hi from bob") && texts("robert").includes("hi from robert"));
   m.setActive("alpha", "bob");
   irc.sendRaw(":bob!b@h NICK robert");
-  await until(() => !server().buffers["bob"]);
+  await until(() => !findBuffer(server(), "bob"));
   expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "robert" });
 });
 
@@ -208,12 +209,12 @@ test("a REDACT that targets your nick deletes the Line in the sender's DM", asyn
 test("a REDACT for a msgid honk does not have changes nothing", async () => {
   irc.sendRaw("@msgid=x7 :alice!a@h PRIVMSG #honk :hello");
   await until(() => texts("#honk").includes("hello"));
-  const before = server().buffers["#honk"];
+  const before = findBuffer(server(), "#honk");
   irc.sendRaw(":alice!a@h REDACT #honk nope");
   irc.sendRaw(":bob!b@h PRIVMSG #honk :after");
   await until(() => texts("#honk").includes("after"));
   expect(said("#honk").map((x) => x.text)).toEqual(["hello", "after"]);
-  expect(before?.messages[0]).toBe(server().buffers["#honk"]!.messages[0]);
+  expect(before?.messages[0]).toBe(findBuffer(server(), "#honk")!.messages[0]);
 });
 
 test("a REDACT in a DM from someone else, such as an operator, still deletes the Line", async () => {
@@ -260,7 +261,7 @@ test("a DM you missed is loaded with its badge when more than one TARGETS page o
   await busyChannels(60);
   await dropAndReconnect(() => irc.say("bob", "goose", "are you there?"));
   await until(() => texts("bob").includes("are you there?"));
-  expect(server().buffers["bob"]!.unread).toBe(1);
+  expect(findBuffer(server(), "bob")!.unread).toBe(1);
   expect(targetsAsked().length).toBeGreaterThan(1);
 });
 
@@ -329,7 +330,7 @@ test("a DM open as BOB that Bob wrote to while you were away is asked once, and 
   const reports: string[][] = [];
   m.onMissedMentions((events: MentionEvent[]) => reports.push(events.map((e) => e.text)));
   m.handleInput("/query BOB");
-  await until(() => Boolean(server().buffers["BOB"]));
+  await until(() => Boolean(findBuffer(server(), "BOB")));
   m.setActive("alpha", "#honk");
   // The server names him Bob: the DM open as BOB is the same one.
   await dropAndReconnect(() => irc.say("Bob", "goose", "are you there?"));
@@ -344,7 +345,7 @@ test("with CASEMAPPING=ascii, dan[ and the open DM dan{ are two people, and each
   // The next connection gets ascii in its 005.
   irc.casemapping = "ascii";
   m.handleInput("/query dan{");
-  await until(() => Boolean(server().buffers["dan{"]));
+  await until(() => Boolean(findBuffer(server(), "dan{")));
   m.setActive("alpha", "#honk");
   await dropAndReconnect(() => irc.say("dan[", "goose", "hi"));
   await until(() => latestAsked().length === 2);

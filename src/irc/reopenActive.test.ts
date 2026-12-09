@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import type { ActiveBuffer, ServerConfig } from "../types.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The buffer on screen when honk quit opens again at the next start (see restoreActive). */
 
@@ -16,7 +17,7 @@ const active = () => m.getSnapshot().active;
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
 const joined = (id: string, channel: string) =>
-  Boolean(m.getSnapshot().servers.find((s) => s.id === id)?.buffers[channel]);
+  Boolean(findBuffer(m.getSnapshot().servers.find((s) => s.id === id), channel));
 
 function config(id: string, irc: FakeIrcd, extra: Partial<ServerConfig> = {}): ServerConfig {
   return { id, name: id, host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#go", "#rust"], autoConnect: false, ...extra };

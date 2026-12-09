@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { addBuffer } from "../irc/buffers.ts";
+import { addBuffer, findBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ConnectionStatus, ServerState } from "../types.ts";
@@ -13,7 +13,7 @@ import { serverColors, theme } from "../theme.ts";
 function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
   const server = testServer("lab", [], { status, config: { id: "lab", host, nick: "goose" } });
   for (const name of [STATUS_BUFFER, "#rust", "erin"]) addBuffer(server, buffer(name));
-  server.buffers["#rust"]!.unread = 3;
+  findBuffer(server, "#rust")!.unread = 3;
   return server;
 }
 
@@ -273,11 +273,11 @@ test("the click that focuses the terminal window closes nothing", async () => {
 test("a kicked channel's name is muted, a channel you are in is not", async () => {
   const muted = parseColor(theme.fgMuted);
   const server = lab("connected");
-  server.buffers["#rust"]!.unread = 0;
+  findBuffer(server, "#rust")!.unread = 0;
   const joined = await render(server);
   expect((await joined.colorOf("rust")).equals(muted)).toBe(false);
   destroy?.();
-  server.buffers["#rust"]!.kicked = true;
+  findBuffer(server, "#rust")!.kicked = true;
   const kicked = await render(server);
   expect((await kicked.colorOf("rust")).equals(muted)).toBe(true);
 });
@@ -292,12 +292,12 @@ test("the sigil before a name is muted, the name is not", async () => {
 
 test("a channel that mentions you shows its count filled; a DM's count is not filled", async () => {
   const server = lab("connected");
-  server.buffers["#rust"]!.hasMention = true;
+  findBuffer(server, "#rust")!.hasMention = true;
   // Every line of a DM is a mention, and its "@" says so already.
-  server.buffers["erin"]!.hasMention = true;
-  server.buffers["erin"]!.unread = 2;
+  findBuffer(server, "erin")!.hasMention = true;
+  findBuffer(server, "erin")!.unread = 2;
   // A mention with no unread line, as a kick of you leaves.
-  server.buffers[STATUS_BUFFER]!.hasMention = true;
+  findBuffer(server, STATUS_BUFFER)!.hasMention = true;
   const s = await render(server);
   const rows = await s.screen();
   const red = parseColor(theme.red);
@@ -314,8 +314,8 @@ test("a channel that mentions you shows its count filled; a DM's count is not fi
 
 test("a filled count and a plain one keep their digits in the same column", async () => {
   const server = lab("connected");
-  server.buffers["#rust"]!.hasMention = true;
-  server.buffers["erin"]!.unread = 7;
+  findBuffer(server, "#rust")!.hasMention = true;
+  findBuffer(server, "erin")!.unread = 7;
   const s = await render(server);
   const rows = await s.screen();
   const rust = rows[await s.rowOf("#rust")]!;
@@ -473,7 +473,7 @@ test("with the filter on, the sidebar shows the Pinned, unread and active Buffer
 
 test("with the filter on, *status shows while its Server is not connected", async () => {
   const off = lab("disconnected");
-  off.buffers["#rust"]!.unread = 0;
+  findBuffer(off, "#rust")!.unread = 0;
   const sidebar = await render(off, [], 24, { hideRead: true, active: { serverId: "lab", buffer: "#rust" } });
   expect((await sidebar.screen()).join("\n")).toContain("*status");
 });
