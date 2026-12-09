@@ -90,6 +90,22 @@ describe("DmMonitor", () => {
     expect(mon.status("online", "erin!e@host")).toEqual([]);
   });
 
+  test("saidOffline: from a shown 731 until a 730, never for a first answer that showed nothing", () => {
+    const { mon } = make();
+    mon.start(10, ["dave"]);
+    // A DM restored at startup: its first answer shows nothing, so it said nothing.
+    mon.status("offline", "dave");
+    expect(mon.saidOffline("dave")).toBe(false);
+    mon.sync(["dave", "erin"]);
+    mon.status("offline", "erin");
+    expect(mon.saidOffline("Erin")).toBe(true);
+    mon.status("online", "erin!e@host");
+    expect(mon.saidOffline("erin")).toBe(false);
+    mon.status("offline", "erin");
+    mon.sync(["dave"]);
+    expect(mon.saidOffline("erin")).toBe(false);
+  });
+
   test("a nick that is not monitored shows nothing", () => {
     const { mon } = make();
     mon.start(10, ["dave"]);
@@ -211,6 +227,34 @@ describe("with fakeircd", () => {
     await connect(100);
     m.openDm("alpha", "dave");
     await until(() => texts("dave").includes("dave is offline"));
+  });
+
+  test("/msg to a nick that is offline says so once", async () => {
+    await connect(100);
+    m.handleInput("/msg dave hi");
+    // The 401 marks "hi" not sent, and shows nothing: "dave is offline" said it already.
+    await until(() => server().buffers["dave"]?.messages.some((x) => x.delivery === "failed") === true);
+    expect(texts("dave")).toEqual(["hi", "dave is offline"]);
+  });
+
+  test("/msg says it once when the server spells the nick in another case", async () => {
+    await connect(100);
+    m.openDm("alpha", "Dave");
+    await until(() => texts("Dave").includes("Dave is offline"));
+    irc.sendRaw(":fake.server 730 goose :dave!d@host");
+    irc.sendRaw(":fake.server 731 goose :dave");
+    await until(() => texts("Dave").includes("dave is offline"));
+    m.handleInput("/msg Dave hi");
+    await until(() => server().buffers["Dave"]?.messages.some((x) => x.delivery === "failed") === true);
+    expect(texts("Dave")).toEqual(["Dave is offline", "dave is back online", "dave is offline", "hi"]);
+  });
+
+  test("a /whois in the DM of a nick that is offline still gets its answer", async () => {
+    await connect(100);
+    m.openDm("alpha", "dave");
+    await until(() => texts("dave").includes("dave is offline"));
+    m.handleInput("/whois dave");
+    await until(() => texts("dave").includes("dave is not on this server."));
   });
 
   test("a DM restored at startup shows nothing for the first answer", async () => {

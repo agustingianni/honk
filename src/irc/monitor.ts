@@ -77,6 +77,8 @@ export class DmMonitor {
   private readonly opened = new Set<string>();
   /** Nicks whose 731 waits for their QUIT in a channel you share. */
   private readonly quitting = new Set<string>();
+  /** Nicks whose DM said "dave is offline", until a 730 says they are back. */
+  private readonly toldOffline = new Set<string>();
   /** Your own nick, which honk waits to take back: first in the list. */
   private selfNick: string | undefined;
   /** The open DMs at the last start or sync, in sidebar order. */
@@ -134,6 +136,15 @@ export class DmMonitor {
     this.open.clear();
     this.opened.clear();
     this.quitting.clear();
+    this.toldOffline.clear();
+  }
+
+  /**
+   * True when the DM of `nick` said "dave is offline" and no 730 came since. A 401 for a
+   * message to dave would say the same again (see showNumericReply in manager.ts).
+   */
+  saidOffline(nick: string): boolean {
+    return this.toldOffline.has(this.fold(nick));
   }
 
   /** The open DMs changed: one opened, closed, or renamed. */
@@ -165,17 +176,24 @@ export class DmMonitor {
       const show = before === undefined ? presence === "offline" && this.opened.has(key) : before !== presence;
       this.opened.delete(key);
       this.quitting.delete(key);
+      if (presence === "online") this.toldOffline.delete(key);
       // Your own nick, with no DM open for it.
       if (!show || !this.open.has(key)) continue;
       if (presence === "offline" && this.shared(nick)) this.quitting.add(key);
-      else changes.push({ nick, presence });
+      else changes.push(this.told({ nick, presence }));
     }
     return changes;
   }
 
   /** `nick` quit in a channel you share. Returns the change to show, if its 731 came first. */
   quit(nick: string): PresenceChange | undefined {
-    return this.quitting.delete(this.fold(nick)) ? { nick, presence: "offline" } : undefined;
+    return this.quitting.delete(this.fold(nick)) ? this.told({ nick, presence: "offline" }) : undefined;
+  }
+
+  /** A change the DM shows: remembers an "offline" for `saidOffline`. */
+  private told(change: PresenceChange): PresenceChange {
+    if (change.presence === "offline") this.toldOffline.add(this.fold(change.nick));
+    return change;
   }
 
   /**
@@ -202,6 +220,7 @@ export class DmMonitor {
     for (const { key } of removed) {
       this.sent.delete(key);
       this.quitting.delete(key);
+      this.toldOffline.delete(key);
     }
     for (const [key, nick] of added) this.sent.set(key, { nick });
     for (const list of monitorLists(removed.map(({ nick }) => nick))) this.send(["-", list]);

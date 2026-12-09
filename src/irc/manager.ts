@@ -2865,12 +2865,17 @@ export class IrcManager {
     }
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
-    if (isErrorKind(name, "message") && subject[0]) this.outbox.refused(serverId, subject[0]);
+    const notSent = isErrorKind(name, "message") && subject[0] !== undefined && this.outbox.refused(serverId, subject[0]);
     const described = describeErrorReply(name, subject, text);
     if (described === null) return;
     const about = isErrorKind(name, "nick")
       ? undefined
       : subject.find((word) => word !== STATUS_BUFFER && this.hasBuffer(serverId, word));
+    // Your message to dave was refused, and his DM said "dave is offline" already:
+    //   honk -> MONITOR + dave, PRIVMSG dave :hi       (/msg dave hi)
+    //   :srv 731 goose :dave                          "dave is offline"
+    //   :srv 401 goose dave :No such nick/channel     nothing shows; "hi" is marked not sent
+    if (name === "err_nosuchnick" && notSent && about && h.conn?.nickWatch.saidOffline(about)) return;
     const kind = replyKind(name);
     this.pushMessage(serverId, about ?? this.replyTarget(serverId), makeMessage(kind, described));
     if (requested) this.showInActiveFrom(serverId, kind, described);
