@@ -8,7 +8,7 @@
  *                         ctcp: { command: "ACTION", text: "waves" }, ... }
  */
 
-import { nickOf } from "./message.ts";
+import { nickOf, type Param, type Params } from "./message.ts";
 import type { Reply, RequestOptions } from "./requests.ts";
 import { type LineTime, timeOf } from "../../clock.ts";
 import { HISTORY_TYPES, linesOf, type Batch, type Line } from "./stream.ts";
@@ -111,7 +111,7 @@ export function multilineMessage(b: Batch): HistoryMessage | undefined {
 
 /** What fetchHistory needs: a Session. */
 export interface HistoryClient {
-  request(command: string, params: readonly string[], o?: RequestOptions): Promise<Reply>;
+  request(command: string, params: Params, o?: RequestOptions): Promise<Reply>;
   readonly chathistoryLimit: number | undefined;
 }
 
@@ -122,7 +122,7 @@ export interface HistoryClient {
 export async function fetchHistory(
   c: HistoryClient,
   cmd: HistoryCommand,
-  target: string,
+  target: Param,
   at: string,
   limit: number,
   o: Omit<RequestOptions, "match"> = {},

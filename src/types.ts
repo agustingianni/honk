@@ -1,5 +1,6 @@
 import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/protocol/casemapping.ts";
+import type { Param } from "./irc/protocol/message.ts";
 import type { LogSettings } from "./log/log.ts";
 import type { Bouncer } from "./irc/protocol/session.ts";
 import type { AuthMethod } from "./irc/protocol/sasl.ts";
@@ -387,9 +388,10 @@ export type BufferKey = string & { readonly __bufferKey: true };
 
 /**
  * A Buffer's name as the server and you spell it, such as "#Rust". Any string is one,
- * except a BufferKey: the typecheck stops a key from becoming a name.
+ * except a BufferKey: the typecheck stops a key from becoming a name. The same type as
+ * a param of a line honk sends (Param), so a key never goes out either.
  */
-export type BufferName = string & { readonly __bufferKey?: never };
+export type BufferName = Param;
 
 export interface BufferState {
   name: BufferName;

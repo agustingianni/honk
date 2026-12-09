@@ -4705,7 +4705,7 @@ export class IrcManager {
     if (limits && lines.length > 1) {
       // Cutting only adds lines: a paste over the limit is refused before it is cut.
       if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
-      const batches = this.batchesFor(session, buffer, lines.join("\n"), limits);
+      const batches = this.batchesFor(session, nameOfKey(this.handles.get(serverId)?.state, buffer), lines.join("\n"), limits);
       return typeof batches === "string" ? undefined : batches.length;
     }
     if (plain === undefined) return undefined;
@@ -4774,7 +4774,7 @@ export class IrcManager {
    * to confirm the batch before it (SendQueue.pushGroup). Refuses a paste of
    * more than MAX_MULTILINE_PASTE_LINES lines.
    */
-  private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
+  private sendBatches(serverId: string, session: Session, buffer: BufferName, text: string, limits: MultilineLimits): boolean {
     const batches = this.batchesFor(session, buffer, text, limits);
     if (typeof batches === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", batches));
@@ -4787,7 +4787,7 @@ export class IrcManager {
   }
 
   /** The batches `text` goes out as (see multilineBatches), or why it can't go. */
-  private batchesFor(session: Session, buffer: string, text: string, limits: MultilineLimits): MultilinePart[][] | string {
+  private batchesFor(session: Session, buffer: BufferName, text: string, limits: MultilineLimits): MultilinePart[][] | string {
     const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
     if (typeof lines === "string") return lines;
     if (lines.length > MAX_MULTILINE_PASTE_LINES) return pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES);
@@ -4801,7 +4801,7 @@ export class IrcManager {
   private send(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     parts: readonly string[],

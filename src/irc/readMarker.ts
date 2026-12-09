@@ -18,7 +18,7 @@
  * read: they get the "new messages" divider and the unread count.
  */
 
-import type { ActiveBuffer, BufferName, ChatMessage, MessageKind } from "../types.ts";
+import type { ActiveBuffer, ChatMessage, MessageKind } from "../types.ts";
 import { systemClock, type Clock } from "../clock.ts";
 import { parseTimestampParam } from "./ircLine.ts";
 import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
@@ -158,9 +158,10 @@ export interface ReadMarkerCallbacks {
   newestTime(serverId: string, buffer: string): number | undefined;
   /**
    * Moves the marker: `MARKREAD <buffer> timestamp=<time>` to a server with the cap,
-   * or the local marker in the Log for one without it (#706).
+   * or the local marker in the Log for one without it (#706). `buffer` may be a key:
+   * the manager finds the Buffer and sends its name.
    */
-  send(serverId: string, buffer: BufferName, time: number): void;
+  send(serverId: string, buffer: string, time: number): void;
   /** The server's casemapping, which decides which buffer names are one. See nameKey. */
   casemapping(serverId: string): Casemapping;
   /**

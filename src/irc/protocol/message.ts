@@ -121,8 +121,9 @@ export class InvalidLineError extends Error {
 
 /**
  * A param of a line honk sends: any string except a Buffer's key (BufferKey in
- * types.ts). A key is folded, such as "#rust", and the server must get the name,
- * "#Rust", so the typecheck refuses a key here. Same shape as BufferName.
+ * types.ts, whose brand this names). A key is folded, such as "#rust", and the server
+ * must get the name, "#Rust", so the typecheck refuses a key here. BufferName is this
+ * type.
  */
 export type Param = string & { readonly __bufferKey?: never };
 
