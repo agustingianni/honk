@@ -655,7 +655,7 @@ export class IrcManager {
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.statusmsgOf(serverId),
     isBot: (serverId, nick) => this.handles.get(serverId)?.conn?.users.isBot(nick) === true,
-    isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
+    namesYou: (serverId, buffer, text) => this.namesYou(serverId, buffer, text),
   });
 
   /**
@@ -1067,7 +1067,7 @@ export class IrcManager {
     if (!this.hidingLine) this.pushMessage(serverId, buffer, message);
   }
 
-  /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
+  /** True if `text` names your nick now or one of your Highlight words. See namesYou for the rest. */
   private isMentionIn(serverId: string, text: string): boolean {
     return isMentionIn(this.handles.get(serverId)?.state, text, this.highlightsOf(serverId));
   }
@@ -3740,14 +3740,27 @@ export class IrcManager {
 
   /**
    * True if `text` in Buffer `bufferName` names you: your nick now, one of your
-   * Highlight words, or, for a History line at `historyTime` in the missed window, the
-   * nick you had when the connection dropped (see MissedLines.missedNickAt). A live
-   * line that names the old nick is not for you. The screen and the Log both ask this.
+   * Highlight words, or the nick you had before a drop. The screen, notifications and
+   * the Log all ask this. The nick from before the drop counts for
+   *
+   * - any line, live or History, while honk waits to take that nick back (nickWatch.ts):
+   *   people still call you by it;
+   * - a History line at `historyTime` in the missed window (MissedLines.missedNickAt).
+   *
+   *   10:00  drop as goose; honk is back as goose_, waits to take goose back
+   *   10:06  live "goose: hello??"  -> true
+   *   10:08  honk is goose again    -> the nick now covers it
+   *
+   * A nick that was not yours at the drop never counts, even while honk waits for it:
+   * someone else may be using it.
    */
   private namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean {
     if (this.isMentionIn(serverId, text)) return true;
+    const h = this.handles.get(serverId);
+    const missed = h?.control.missed;
+    const regaining = h?.conn?.nickWatch.regaining();
+    if (this.same(serverId, regaining, missed?.began()?.nick) && this.namesNick(serverId, text, regaining)) return true;
     if (historyTime === undefined) return false;
-    const missed = this.handles.get(serverId)?.control.missed;
     return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), historyTime));
   }
 
