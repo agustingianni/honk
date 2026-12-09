@@ -256,12 +256,19 @@ describe("IrcManager.mentions", () => {
     fake.holdNick("goose");
     fake.drop();
     await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
-    await until(() => m!.getSnapshot().servers[0]!.status === "connected", 5000);
+    // Back in #honk: its second "You joined".
+    const joins = () => buffer("net", "#honk")!.messages.filter((x) => x.kind === "join" && x.from === undefined).length;
+    await until(() => joins() === 2, 5000);
     expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
     m!.setActive("net", STATUS_BUFFER);
-    // A read marker: the screen checks whether a line after it is for you.
-    fake.setReadMarker("#honk", Date.now() - 1000);
-    await Bun.sleep(50);
+    // A read marker: the screen checks whether a line after it is for you. The unread
+    // line it covers going read shows that honk has it.
+    fake.say("alice", "#honk", "no mention here");
+    await until(() => buffer("net", "#honk")!.unread === 1);
+    const marker = Date.now() + 100;
+    fake.setReadMarker("#honk", marker);
+    await until(() => buffer("net", "#honk")!.unread === 0);
+    await until(() => Date.now() > marker);
     fake.say("alice", "#honk", "goose: still there?");
     await until(() => buffer("net", "#honk")!.unread > 0);
     expect(buffer("net", "#honk")!.hasMention).toBe(false);
