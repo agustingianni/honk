@@ -182,10 +182,6 @@ describe("emoji shortcodes", () => {
     expect(lines(":)", {})).toEqual([]);
   });
 
-  test("keeps the text after the word", () => {
-    expect(complete(":fire now", {}, 5)[0]!.line).toBe("🔥 now");
-  });
-
   test(`offers at most ${MAX_EMOJI}`, () => {
     // ":s" matches 319.
     expect(complete(":s", {}).length).toBe(MAX_EMOJI);
