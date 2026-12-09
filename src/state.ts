@@ -38,6 +38,7 @@ import { type AddedServer, newServerId, sameHost, serversFor } from "./config.ts
 import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
+import { fitsJoin } from "./irc/protocol/splitter.ts";
 import type { Pin } from "./irc/pins.ts";
 import type { ActiveBuffer, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -243,9 +244,15 @@ function serverListOf(value: unknown): RememberedServer[] {
 function keysOf(value: unknown, channels: readonly string[]): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;
   const kept = Object.entries(value).filter(
-    (e): e is [string, string] => channels.includes(e[0]) && typeof e[1] === "string" && /^[^\s,\0]+$/.test(e[1]),
+    (e): e is [string, string] =>
+      channels.includes(e[0]) && typeof e[1] === "string" && e[1] !== "" && fitsJoin({ name: e[0], key: e[1] }),
   );
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}
+
+/** The saved keys of `r`, as the ServerConfig field honk joins its channels with. */
+function channelKeysOf(r: RememberedServer): Pick<ServerConfig, "channelKeys"> {
+  return r.keys ? { channelKeys: { ...r.keys } } : {};
 }
 
 /** A server to add at startup, and whether it is one honk remembers (see IrcManager.addServer). */
@@ -295,8 +302,7 @@ export function startServers(
       const nick = added?.nickGiven ? config.nick : same.nick;
       const pin = same.tlsFingerprint ? { tlsFingerprint: same.tlsFingerprint } : {};
       const where = plain ? { port: same.port, tls: same.tls } : {};
-      const keys = same.keys ? { channelKeys: { ...same.keys } } : {};
-      const back = { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...keys, ...pin };
+      const back = { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...channelKeysOf(same), ...pin };
       if (!added?.link) return { config: back, added: "remembered" };
       return { config: back, added: "remembered", link: { savedNick: added.linkNick ? same.nick : nick, savedConnect: same.connect } };
     }
@@ -314,7 +320,7 @@ export function startServers(
       tls: r.tls,
       nick: r.nick,
       channels: [...r.channels],
-      ...(r.keys ? { channelKeys: { ...r.keys } } : {}),
+      ...channelKeysOf(r),
       autoConnect: r.connect,
       ...(r.tlsFingerprint ? { tlsFingerprint: r.tlsFingerprint } : {}),
     };

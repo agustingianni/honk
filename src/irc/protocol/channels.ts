@@ -174,6 +174,19 @@ export class Channels {
     }
   }
 
+  /**
+   * The key honk joins `name` with on this Session, if it knows the channel: one we are
+   * in, one whose JOIN is on the way, or one to rejoin. `{ key: undefined }` is a channel
+   * with no key; undefined is one this Session does not know.
+   */
+  joinKey(name: string): { key: string | undefined } | undefined {
+    const k = this.fold(name);
+    if (this.joined.has(k)) return { key: this.joined.get(k)?.key };
+    if (this.pending.has(k)) return { key: this.pending.get(k) };
+    if (this.rejoin.has(k)) return { key: this.rejoin.get(k)?.key };
+    return undefined;
+  }
+
   /** The key of `name`, a channel we are in, if it has one. */
   keyOf(name: string): string | undefined {
     return this.joined.get(this.fold(name))?.key;

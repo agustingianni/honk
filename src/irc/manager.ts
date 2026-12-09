@@ -1559,8 +1559,9 @@ export class IrcManager {
     h.conn = undefined;
     conn.unsubscribe();
     // The next Session joins with the keys this one knew, and rememberedServers saves them.
-    for (const c of [...conn.session.channels, ...conn.session.rejoining]) {
-      if (c.key !== undefined) h.control.joins.useKey(c.name, c.key);
+    for (const name of this.wantedChannels(serverId, h.state, true)) {
+      const key = conn.session.joinKey(name)?.key;
+      if (key !== undefined) h.control.joins.useKey(name, key);
     }
     conn.session.stop(reason);
     // Its lists leave the screen now: the next Session starts with none.
@@ -3387,13 +3388,18 @@ export class IrcManager {
     return this.handle(serverId).control.linkOnly?.savedNick ?? server.config.nick;
   }
 
-  /** Joins these channels with these keys, by name, until honk is in them (#319). */
-  private useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}): void {
-    const joins = this.handle(serverId).control.joins;
+  /**
+   * Joins these channels with these keys, by name, until honk is in them (#319).
+   * `keepKnown`: not a channel honk has a key for already (see keyFor).
+   */
+  private useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}, o: { keepKnown?: boolean } = {}): void {
+    const h = this.handle(serverId);
     const session = this.liveSession(serverId);
     for (const [name, key] of Object.entries(keys)) {
       // Already in it: no JOIN comes to clear the key, and the Session has its own.
-      if (!session?.isIn(name)) joins.useKey(name, key);
+      if (session?.isIn(name)) continue;
+      if (o.keepKnown && this.keyFor(h, name) !== undefined) continue;
+      h.control.joins.useKey(name, key);
     }
   }
 
@@ -3409,8 +3415,7 @@ export class IrcManager {
     if (!h) return;
     const server = h.state;
     // A link changes no key honk has (one saved in state.json, say): a web page chose it.
-    const joins = h.control.joins;
-    this.useKeys(serverId, Object.fromEntries(Object.entries(keys ?? {}).filter(([name]) => joins.key(name) === undefined)));
+    this.useKeys(serverId, keys, { keepKnown: true });
     const joinsAnyway = new Set(this.wantedChannels(serverId, server, true).map((name) => this.key(serverId, name)));
     const waiting: string[] = [];
     for (const name of channels) {
@@ -3524,10 +3529,10 @@ export class IrcManager {
   private cycle(serverId: string, channel: string, reason: string): string {
     const session = this.liveSession(serverId);
     if (!session) return reason;
-    const joins = this.handle(serverId).control.joins;
-    const key = session.keyOf(channel) ?? joins.key(channel);
+    const h = this.handle(serverId);
+    const key = this.keyFor(h, channel);
     const sent = session.isIn(channel) ? session.part(channel, reason) : reason;
-    joins.cycle(channel, key);
+    h.control.joins.cycle(channel, key);
     session.join([key === undefined ? { name: channel } : { name: channel, key }]);
     return sent;
   }
@@ -3960,8 +3965,9 @@ export class IrcManager {
    * see docs/adr/0006.
    */
   rememberedServers(): RememberedServer[] {
-    const entry = (id: string, config: ServerConfig, name: string, channels: string[], stayOff: boolean, keys: ServerConfig["channelKeys"]) => {
+    const entry = (id: string, config: ServerConfig, name: string, channels: string[], stayOff: boolean) => {
       const { port, tls } = resolvePort(config);
+      const keys = config.channelKeys;
       return {
         id,
         host: config.host,
@@ -3969,7 +3975,7 @@ export class IrcManager {
         tls,
         nick: config.nick,
         channels,
-        ...(keys && Object.keys(keys).length > 0 ? { keys } : {}),
+        ...(keys ? { keys } : {}),
         ...(name !== config.host ? { name } : {}),
         connect: !stayOff,
         // Without TLS nothing checks a pin (after /connect -notls): not saved.
@@ -3979,14 +3985,14 @@ export class IrcManager {
     const open = [...this.handles].flatMap(([id, h]) => {
       if (h.control.added !== "remembered") return [];
       const server = h.state;
-      const config = { ...server.config, nick: this.savedNick(id, server) };
       const channels = this.wantedChannels(id, server, true);
-      return [entry(id, config, server.name, channels, this.savedStayOff(id), this.channelKeys(h, channels))];
+      const config = { ...server.config, nick: this.savedNick(id, server), channelKeys: this.channelKeys(h, channels) };
+      return [entry(id, config, server.name, channels, this.savedStayOff(id))];
     });
     // Closed for this run with Alt+W or a click: it comes back at the next start.
     const closed = [...this.closedServers].flatMap(([id, c]) =>
       c.added === "remembered" && !c.forgotten
-        ? [entry(id, c.config, c.config.name ?? c.config.host, c.config.channels ?? [], c.stayOff, c.config.channelKeys)]
+        ? [entry(id, c.config, c.config.name ?? c.config.host, c.config.channels ?? [], c.stayOff)]
         : [],
     );
     return [...open, ...closed];
@@ -3999,24 +4005,24 @@ export class IrcManager {
    *   MODE #locked +k newkey        -> {"#locked": "newkey"}
    *   MODE #locked -k               -> {}
    *
-   * The Session knows the key of a channel you are in, or one it will rejoin. Joins knows
-   * the rest: a key saved in state.json, or one from a closed connection or a kick.
+   * See keyFor.
    */
   private channelKeys(h: ServerHandle, channels: readonly string[]): Record<string, string> | undefined {
-    const session = h.conn?.session;
-    const fold = this.foldFor(h.state.id);
-    const rejoin = new Map((session?.rejoining ?? []).map((c) => [fold(c.name), c.key]));
-    const keys: Record<string, string> = {};
-    for (const name of channels) {
-      // What the Session knows wins, also "no key": a channel that lost its +k.
-      const key = session?.isIn(name)
-        ? session.keyOf(name)
-        : rejoin.has(fold(name))
-          ? rejoin.get(fold(name))
-          : h.control.joins.key(name);
-      if (key !== undefined) keys[name] = key;
-    }
-    return Object.keys(keys).length > 0 ? keys : undefined;
+    const entries = channels.flatMap((name) => {
+      const key = this.keyFor(h, name);
+      return key === undefined ? [] : [[name, key] as const];
+    });
+    return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+  }
+
+  /**
+   * The key honk joins `channel` with. What the Session knows wins, also "no key" (a
+   * channel that lost its +k); else Joins: a key from state.json, a closed connection,
+   * a kick or a link.
+   */
+  private keyFor(h: ServerHandle, channel: string): string | undefined {
+    const known = h.conn?.session.joinKey(channel);
+    return known ? known.key : h.control.joins.key(channel);
   }
 
   /**

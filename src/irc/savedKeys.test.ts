@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { emptyState, loadState, saveState, startServers } from "../state.ts";
+import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 
 /** The key of a channel on a remembered server is saved in state.json, so a restart joins it (docs/adr/0006). */
@@ -27,9 +27,17 @@ afterEach(async () => {
   await irc.stop();
 });
 
+/** /connect with #honk, then /join #locked sekrit. */
+async function joinLocked(): Promise<void> {
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
+  await until(() => joined("#honk"));
+  m.handleInput("/join #locked sekrit");
+  await until(() => joined("#locked"));
+}
+
 /** Saves state.json as honk does at quit, and starts a new honk from it. */
 async function restart(): Promise<void> {
-  const path = join(mkdtempSync(join(tmpdir(), "honk-keys-")), "state.json");
+  const path = join(tempDir("keys"), "state.json");
   saveState(path, { ...emptyState(), servers: { cfg: m.rememberedServers() } });
   m.disconnectAll();
   m = new IrcManager();
@@ -37,10 +45,7 @@ async function restart(): Promise<void> {
 }
 
 test("a key given to /join is saved, and the next start joins with it", async () => {
-  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
-  await until(() => joined("#honk"));
-  m.handleInput("/join #locked sekrit");
-  await until(() => joined("#locked"));
+  await joinLocked();
   expect(m.rememberedServers()[0]?.keys).toEqual({ "#locked": "sekrit" });
   await restart();
   await until(() => joined("#locked"));
@@ -57,10 +62,7 @@ test("a MODE +k while you are in it saves the new key; -k forgets it", async () 
 });
 
 test("after /disconnect the key is still saved, and /connect joins with it", async () => {
-  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
-  await until(() => joined("#honk"));
-  m.handleInput("/join #locked sekrit");
-  await until(() => joined("#locked"));
+  await joinLocked();
   m.runCommandOn(ID, "/disconnect");
   await until(() => server()?.status === "disconnected");
   expect(m.rememberedServers()[0]?.keys).toEqual({ "#locked": "sekrit" });
@@ -71,17 +73,14 @@ test("after /disconnect the key is still saved, and /connect joins with it", asy
 });
 
 test("closing the channel forgets its key", async () => {
-  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
-  await until(() => joined("#honk"));
-  m.handleInput("/join #locked sekrit");
-  await until(() => joined("#locked"));
+  await joinLocked();
   m.runCommandOn(ID, "/part #locked");
   await Bun.sleep(0);
   expect(m.rememberedServers()[0]?.keys).toBeUndefined();
 });
 
 test("state.json is readable only by you", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "honk-keys-")), "state.json");
+  const path = join(tempDir("keys"), "state.json");
   saveState(path, emptyState());
   if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
 });
