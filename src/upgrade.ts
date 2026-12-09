@@ -137,27 +137,17 @@ export function checksumFor(sums: string, asset: string): string | undefined {
   return undefined;
 }
 
-async function sha256OfFile(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  // Read in chunks: the binary is over 100 MB.
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  return hash.digest("hex");
-}
-
 /**
- * The text of a network error, without the advice Bun adds for developers:
- * "The socket connection was closed unexpectedly. For more information, pass
- * `verbose: true` in the second argument to fetch()" -> its first sentence.
+ * The text of a network error, or the abort reason when `signal` caused it.
+ * It leaves out the advice Bun adds for developers: "The socket connection was
+ * closed unexpectedly. For more information, pass `verbose: true` in the second
+ * argument to fetch()" -> its first sentence.
  */
-function networkReason(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err);
-  return text.replace(/ For more information, pass `verbose: true`[\s\S]*$/, "");
-}
-
-/** The text of a network error, or the abort reason when `signal` caused it. */
 function failureReason(err: unknown, signal?: AbortSignal): string {
   // An aborted fetch() rejects with the signal's reason, but say it either way.
-  return networkReason(signal?.aborted ? signal.reason : err);
+  const cause = signal?.aborted ? signal.reason : err;
+  const text = cause instanceof Error ? cause.message : String(cause);
+  return text.replace(/ For more information, pass `verbose: true`[\s\S]*$/, "");
 }
 
 /**
@@ -198,29 +188,6 @@ async function withIdleTimeout<T>(ms: number, fn: (idle: IdleTimeout) => Promise
 }
 
 /**
- * Throws when the number of bytes that arrived differs from Content-Length.
- * Bun 1.4.5 reports a connection that closes early as an error, but older
- * versions sometimes ended the body as if it were complete.
- */
-export function checkLength(url: string, res: Response, received: number) {
-  // With a Content-Encoding, fetch() unpacks the body, and Content-Length
-  // counts the packed bytes. GitHub sends release assets without one.
-  if (res.headers.get("content-encoding")) return;
-  const promised = Number(res.headers.get("content-length"));
-  if (!(promised > 0)) return; // no Content-Length
-  if (received < promised) {
-    throw new UpgradeError(
-      `download failed: ${url}: the connection closed after ${received} of ${promised} bytes`,
-    );
-  }
-  if (received > promised) {
-    throw new UpgradeError(
-      `download failed: ${url}: got ${received} bytes, but the server said ${promised}`,
-    );
-  }
-}
-
-/**
  * Downloads `url` and passes each chunk of the body to `onChunk`. It fails when
  * no data arrives for `idleMs`. An error that `onChunk` throws passes through
  * as is.
@@ -245,7 +212,6 @@ function download(
       res.body?.cancel().catch(() => {});
       throw new UpgradeError(`download failed: ${url} answered ${res.status}`);
     }
-    let received = 0;
     const reader = res.body?.getReader();
     while (reader) {
       let next: Awaited<ReturnType<typeof reader.read>>;
@@ -255,7 +221,6 @@ function download(
         throw failed(err);
       }
       if (next.done) break;
-      received += next.value.length;
       // A slow disk is not a network stall: the timer waits while the chunk is written.
       idle.stop();
       try {
@@ -267,25 +232,7 @@ function download(
       }
       idle.restart();
     }
-    checkLength(url, res, received);
   });
-}
-
-/** Downloads a small text file, such as SHA256SUMS. */
-async function downloadText(url: string, idleMs: number): Promise<string> {
-  const chunks: Uint8Array[] = [];
-  await download(url, idleMs, (chunk) => {
-    chunks.push(chunk);
-  });
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
-function cannotWrite(path: string, err: unknown): UpgradeError {
-  const code = (err as NodeJS.ErrnoException).code;
-  const sudo = code === "EACCES" || code === "EPERM" || code === "EROFS";
-  return new UpgradeError(
-    `cannot write to ${dirname(path)} (${code ?? String(err)}).${sudo ? " honk upgrade never uses sudo." : ""}`,
-  );
 }
 
 /**
@@ -295,7 +242,11 @@ function cannotWrite(path: string, err: unknown): UpgradeError {
  */
 async function downloadFile(url: string, path: string, idleMs: number): Promise<void> {
   const toCannotWrite = (err: unknown): never => {
-    throw cannotWrite(path, err);
+    const code = (err as NodeJS.ErrnoException).code;
+    const sudo = code === "EACCES" || code === "EPERM" || code === "EROFS";
+    throw new UpgradeError(
+      `cannot write to ${dirname(path)} (${code ?? String(err)}).${sudo ? " honk upgrade never uses sudo." : ""}`,
+    );
   };
   const file = await open(path, "w").catch(toCannotWrite);
   try {
@@ -366,8 +317,11 @@ export async function upgrade(o: UpgradeOptions): Promise<void> {
   const base = `${o.githubUrl}/${REPO}/releases/download/${encodeURIComponent(latest)}`;
 
   // The small file first, so a release without this asset fails before the big download.
-  const sums = await downloadText(`${base}/SHA256SUMS`, o.idleTimeoutMs);
-  const expected = checksumFor(sums, asset);
+  const sums: Uint8Array[] = [];
+  await download(`${base}/SHA256SUMS`, o.idleTimeoutMs, (chunk) => {
+    sums.push(chunk);
+  });
+  const expected = checksumFor(Buffer.concat(sums).toString(), asset);
   if (!expected) throw new UpgradeError(`the ${latest} SHA256SUMS has no entry for ${asset}`);
 
   // Download and unpack next to the binary, then rename over it. On one file
@@ -379,7 +333,10 @@ export async function upgrade(o: UpgradeOptions): Promise<void> {
     o.log(`downloading ${asset} ${latest}`);
     await downloadFile(`${base}/${asset}`, gz, o.idleTimeoutMs);
 
-    const actual = await sha256OfFile(gz);
+    const hash = createHash("sha256");
+    // Read in chunks: the binary is over 100 MB.
+    for await (const chunk of createReadStream(gz)) hash.update(chunk as Buffer);
+    const actual = hash.digest("hex");
     if (actual !== expected) {
       throw new UpgradeError(`checksum mismatch for ${asset} (expected ${expected}, got ${actual})`);
     }
