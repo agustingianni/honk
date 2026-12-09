@@ -23,7 +23,7 @@ import { casemappingOf, sameNick } from "./names.ts";
 import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
 import { batchText, formatMessage, InvalidLineError, isMarker, multilineLines, multilineParts, type MultilinePart, type Session } from "./protocol/index.ts";
 import { hidePasswords } from "./protocol/redact.ts";
-import type { ChatMessage, ServerState } from "../types.ts";
+import type { BufferName, ChatMessage, ServerState } from "../types.ts";
 
 /** The command a chat line goes out as: a notice as NOTICE, the rest as PRIVMSG. */
 function commandOf(kind: ChatKind): "PRIVMSG" | "NOTICE" {
@@ -43,7 +43,7 @@ function sentPart(kind: ChatKind, text: string): SentPart {
  */
 export function splitForSend(
   session: Session,
-  target: string,
+  target: BufferName,
   kind: ChatKind,
   text: string,
 ): string[] | string {
@@ -59,12 +59,12 @@ export function splitForSend(
  * The lines of a message to `target` for draft/multiline batches, each as its parts,
  * as multilineParts cuts them. Or why it can't go out, as splitForSend says it.
  */
-export function splitForMultiline(session: Session, target: string, text: string, maxBytes: number): MultilinePart[][] | string {
+export function splitForMultiline(session: Session, target: BufferName, text: string, maxBytes: number): MultilinePart[][] | string {
   return fitting(target, () => multilineParts(text, Math.min(session.room("PRIVMSG", target), maxBytes)));
 }
 
 /** What `split` returns, or why the text can't go out to `target`. */
-function fitting<T>(target: string, split: () => T): T | string {
+function fitting<T>(target: BufferName, split: () => T): T | string {
   try {
     return split();
   } catch (err) {
@@ -143,7 +143,7 @@ export class Outbox {
   send(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     parts: readonly string[],
@@ -162,7 +162,7 @@ export class Outbox {
    * each a call. It shows as one Line, and its Echo comes back as one message with the
    * same text. The batch goes out whole (see Session.sendGroup).
    */
-  sendMultiline(serverId: string, session: Session, target: string, parts: readonly MultilinePart[]): void {
+  sendMultiline(serverId: string, session: Session, target: BufferName, parts: readonly MultilinePart[]): void {
     const text = batchText(parts);
     const ref = `honk${++this.batches}`;
     const wires = multilineLines("PRIVMSG", target, ref, parts);
@@ -189,7 +189,7 @@ export class Outbox {
   private track(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     echoParts: SentPart[],

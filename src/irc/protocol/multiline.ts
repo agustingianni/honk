@@ -12,7 +12,7 @@
 
 import { MULTILINE_BATCH } from "./history.ts";
 import { parseKv, wholeNumber } from "./isupport.ts";
-import { formatMessage } from "./message.ts";
+import { formatMessage, type Param } from "./message.ts";
 import { byteLength, splitText } from "./splitter.ts";
 
 /** What one multiline message may hold, from the cap value. No maxLines: only bytes count. */
@@ -92,7 +92,7 @@ export function multilineBatches(lines: readonly (readonly MultilinePart[])[], l
 /** The wire lines of one batch with reference `ref`, as in the example at the top. */
 export function multilineLines(
   command: "PRIVMSG" | "NOTICE",
-  target: string,
+  target: Param,
   ref: string,
   parts: readonly MultilinePart[],
 ): string[] {

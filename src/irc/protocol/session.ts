@@ -27,6 +27,7 @@ import {
   parseSource,
   timestampParam,
   type Message,
+  type Params,
   type Tags,
 } from "./message.ts";
 import { MULTILINE_BATCH } from "./history.ts";
@@ -698,7 +699,7 @@ export class Session implements Disposable {
    * InvalidLineError for a line over 510 bytes without its tags, which a server would
    * refuse (ergo, 417) or cut (InspIRCd, Solanum).
    */
-  send(command: string, params: readonly string[] = [], o: { tags?: Tags; lane?: Lane } = {}): boolean {
+  send(command: string, params: Params = [], o: { tags?: Tags; lane?: Lane } = {}): boolean {
     const body = formatMessage(command, params);
     const line = o.tags ? formatMessage(command, params, o.tags) : body;
     return this.sendLine(line, body, `${command} line`, o.lane ?? "user");

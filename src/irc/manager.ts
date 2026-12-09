@@ -168,6 +168,7 @@ import {
   renameBuffer,
   updateLines,
   canPin,
+  nameOfKey,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
@@ -974,7 +975,7 @@ export class IrcManager {
       fold,
       chantypes: () => this.chantypes(serverId),
       openDms: () => dmNames(handle.state),
-      bufferName: (nick) => this.bufferKey(serverId, nick),
+      bufferKey: (nick) => this.bufferKey(serverId, nick),
       missed: () => missed.began(),
       startMissed: (since, nick) => missed.lost(since, nick, []),
       addMissed: (buffers) => missed.add(buffers),
@@ -3235,7 +3236,7 @@ export class IrcManager {
     this.pins =
       to === undefined
         ? withoutPin(this.pins, serverId, from)
-        : renamedPin(this.pins, serverId, from, to, h.state.buffers[to]?.name ?? (to as string));
+        : renamedPin(this.pins, serverId, from, to, nameOfKey(h.state, to));
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
     h.control.history.forgetEdge(from);
@@ -3978,7 +3979,7 @@ export class IrcManager {
   private activeByName(): NamedBuffer | undefined {
     if (!this.active) return undefined;
     const { serverId, buffer } = this.active;
-    return { serverId, buffer: this.handles.get(serverId)?.state.buffers[buffer]?.name ?? (buffer as string) };
+    return { serverId, buffer: nameOfKey(this.handles.get(serverId)?.state, buffer) };
   }
 
   /**
