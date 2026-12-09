@@ -10,7 +10,8 @@ saved.
 "servers": {
   "/home/goose/.config/honk/config.json": [
     { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "port": 6697, "tls": true,
-      "nick": "goose", "channels": ["#wargames"], "name": "OverTheWire", "connect": true }
+      "nick": "goose", "channels": ["#wargames", "#locked"], "keys": { "#locked": "sekrit" },
+      "name": "OverTheWire", "connect": true }
   ]
 }
 ```
@@ -20,15 +21,21 @@ saved.
   back disconnected. Open DMs already come back this way.
 - Its channels are the channel buffers you had open on it. `/join` adds one,
   and `/part` or `/close` removes it.
+- A channel's key is saved with it, under `keys`: the key you gave `/join`,
+  or the one a `MODE +k` set while you were in the channel. A `MODE -k`
+  removes it, and so does closing the channel. Without the key, every start
+  would try the channel and fail.
 - A typed `/close` in its *status forgets it. Alt+W and a middle click close
   it for this run only, as they do for a config server.
-- No password is ever saved in state.json. A password is saved only when you
+- No login password is ever saved in state.json. A password is saved only when you
   type `/save`, and then it goes in the config file. So a server added with a
   password (`--password`) is not remembered: honk could not log in the same
   way at the next start. A server that got a login from `/register` stays
   remembered without it, and honk says "Type /save to log in at every start."
 - A certificate pin set with `/trust` or `/connect -fingerprint` is saved: it
   is not a secret, and without it the server fails its TLS check at the next start.
+- Channel keys are secrets, so honk writes state.json with mode 0600: only you
+  can read it (not on Windows).
 - Each config file has its own list, keyed by its path. A test run with
   `--config test.json` does not connect to the servers of the usual config.
 - Running `honk --server host` for a remembered server keeps what honk
@@ -59,6 +66,8 @@ connect to the web page's server.
   then is saved. A `--nick` you type next to the link is saved too.
 - The link's channels open but wait for Enter before honk joins them. A
   channel you join that way, or with `/join`, is saved, as after any `/join`.
+  So is the key that the link gave it (`irc://host/#locked?sekrit`): until
+  you press Enter, the key is for this run only.
 - A typed `/connect`, also `/connect ircs://host`, is remembered as before:
   the user typed it, a web page did not. But a link's server closed with
   Alt+W and brought back with `/connect` stays a link's server.
@@ -114,6 +123,12 @@ by itself is a surprise there.
 - **Ask after the first connection: "Save this server?".** It interrupts the
   first connection, which is the moment honk tries to make easy. Most clients
   do not ask: WeeChat, irssi and The Lounge save without a question.
+- **Never save a channel key.** A key would then be a password in
+  state.json, which honk writes by itself. But a key is not a login: everyone
+  in the channel knows it, and it is often in the topic. Without it, a keyed
+  channel fails at every start, and the user must type `/join #chan key`
+  again each time. irssi, WeeChat and HexChat all save keys with the channels
+  they join.
 - **A separate `servers.json`.** `state.json` already keeps the open DMs, the
   pins and the renamed channels by server id, and has the same rules: a
   missing or broken file means nothing is remembered, and it never stops
