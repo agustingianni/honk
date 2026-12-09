@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { isTerminalTitle, terminalTitle } from "./terminalTitle.ts";
 import { buffer, server } from "./testFixtures.ts";
-import type { ActiveBuffer, BufferState, ServerState, StoreSnapshot } from "./types.ts";
+import type { ActiveBuffer, BufferKey, BufferState, ServerState, StoreSnapshot } from "./types.ts";
 
 function snapshot(servers: ServerState[], active: ActiveBuffer | null): StoreSnapshot {
   return { servers, active, pins: [], update: null, notices: [] };
@@ -9,7 +9,8 @@ function snapshot(servers: ServerState[], active: ActiveBuffer | null): StoreSna
 
 /** The title with `buffers` (by key) on server "libera" and the one at `key` on screen. */
 function titleOf(buffers: Record<string, BufferState>, key: string, extra: Partial<ServerState> = {}): string {
-  const libera = { ...server("libera"), buffers, bufferOrder: Object.keys(buffers), ...extra };
+  const keyed = buffers as Record<BufferKey, BufferState>;
+  const libera = { ...server("libera"), buffers: keyed, bufferOrder: Object.keys(keyed) as BufferKey[], ...extra };
   return terminalTitle(snapshot([libera], { serverId: "libera", buffer: key }));
 }
 

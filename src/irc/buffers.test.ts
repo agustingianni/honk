@@ -18,7 +18,7 @@ import {
   renameBuffer,
 } from "./buffers.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import type { ChatMessage, ServerState } from "../types.ts";
+import type { BufferKey, ChatMessage, ServerState } from "../types.ts";
 
 function server(...names: string[]): ServerState {
   const s = testServer("lab");
@@ -37,15 +37,15 @@ describe("the Buffer list", () => {
 
   test("finds a Buffer whatever the case of its name", () => {
     const s = server("#Rust");
-    expect(bufferKey(s, "#rust")).toBe("#Rust");
-    expect(bufferKey(s, "#go")).toBe("#go");
+    expect(bufferKey(s, "#rust") as string).toBe("#Rust");
+    expect(bufferKey(s, "#go") as string).toBe("#go");
     // rfc1459: "[" and "{" are the same letter in two cases.
-    expect(bufferKey(server("goose[m]"), "GOOSE{M}")).toBe("goose[m]");
+    expect(bufferKey(server("goose[m]"), "GOOSE{M}") as string).toBe("goose[m]");
   });
 
   test("renames a DM, and keeps its order", () => {
     const s = server("#rust", "alice");
-    expect(renameBuffer(s, "ALICE", "zed")).toBe("alice");
+    expect(renameBuffer(s, "ALICE", "zed") as string).toBe("alice");
     expect(findBuffer(s, "zed")?.name).toBe("zed");
     expect(bufferNames(s)).toEqual([STATUS_BUFFER, "#rust", "zed"]);
   });
@@ -62,7 +62,7 @@ describe("the Buffer list", () => {
     const s = server("alice", "alice_");
     putBuffer(s, "alice", { ...findBuffer(s, "alice")!, messages: [line("a1", 1), line("a3", 3)], unread: 1 });
     putBuffer(s, "alice_", { ...findBuffer(s, "alice_")!, messages: [line("b2", 2)], unread: 2, hasMention: true });
-    expect(mergeBuffers(s, "alice", "alice_")).toEqual({ from: "alice", into: "alice_" });
+    expect(mergeBuffers(s, "alice", "alice_")).toEqual({ from: "alice" as BufferKey, into: "alice_" as BufferKey });
     const into = findBuffer(s, "alice_")!;
     expect(into.messages.map((m) => m.id)).toEqual(["a1", "b2", "a3"]);
     expect([into.unread, into.hasMention]).toEqual([3, true]);
@@ -72,7 +72,7 @@ describe("the Buffer list", () => {
 
   test("closes a Buffer, but never *status", () => {
     const s = server("#rust");
-    expect(removeBuffer(s, "#RUST")).toBe("#rust");
+    expect(removeBuffer(s, "#RUST") as string).toBe("#rust");
     expect(removeBuffer(s, "#rust")).toBeUndefined();
     expect(removeBuffer(s, STATUS_BUFFER)).toBeUndefined();
     expect(bufferNames(s)).toEqual([STATUS_BUFFER]);

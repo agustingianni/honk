@@ -6,7 +6,7 @@ import { createBuffer } from "./irc/buffers.ts";
 import { bufferKindFor } from "./irc/names.ts";
 import { DEFAULT_CHANTYPES } from "./irc/protocol/isupport.ts";
 import type { StoredLine } from "./log/storedLine.ts";
-import type { BufferState, NickEntry, ServerState } from "./types.ts";
+import type { BufferKey, BufferState, NickEntry, ServerState } from "./types.ts";
 
 /** An empty buffer whose kind comes from its name (*status, a channel, or a DM), with `extra` on top. */
 export function buffer(name: string, extra: Partial<BufferState> = {}): BufferState {
@@ -39,7 +39,7 @@ export function server(id: string, buffers: BufferState[] = [], extra: Partial<S
     chantypes: DEFAULT_CHANTYPES,
     tls: false,
     buffers: Object.fromEntries(buffers.map((b) => [b.name, b])),
-    bufferOrder: buffers.map((b) => b.name),
+    bufferOrder: buffers.map((b): BufferKey => b.name as string as BufferKey),
     ...extra,
   };
 }

@@ -6,7 +6,7 @@
  */
 
 import type { Clock } from "../clock.ts";
-import { putBuffer } from "./buffers.ts";
+import { findBuffer, putBuffer } from "./buffers.ts";
 import { casemappingOf, sameNick } from "./names.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import type { ServerState } from "../types.ts";
@@ -78,7 +78,7 @@ export class Typing {
   received(serverId: string, buffer: string, nick: string, state: TypingState): void {
     if (state === "done") return this.stopped(serverId, buffer, nick);
     const server = this.host.server(serverId);
-    if (!server?.buffers[buffer]) return;
+    if (!findBuffer(server, buffer)) return;
     const { shown } = this.of(serverId);
     const folded = nameKey(nick, casemappingOf(server));
     const key = `${buffer}\0${folded}`;
@@ -153,7 +153,7 @@ export class Typing {
     const shown = this.servers.get(serverId)?.shown;
     for (const [key, s] of shown ?? []) if (s.buffer === buffer) this.drop(serverId, key);
     const server = this.host.server(serverId);
-    const buf = server?.buffers[buffer];
+    const buf = findBuffer(server, buffer);
     if (!server || !buf?.typing?.length) return;
     putBuffer(server, buffer, { ...buf, typing: [] });
     this.host.emit();
@@ -230,7 +230,7 @@ export class Typing {
   /** Adds `nick` to the Buffer's typing list, or removes it, in any case. */
   private setShown(serverId: string, buffer: string, nick: string, on: boolean): void {
     const server = this.host.server(serverId);
-    const buf = server?.buffers[buffer];
+    const buf = findBuffer(server, buffer);
     if (!server || !buf) return;
     const mapping = casemappingOf(server);
     const now = buf.typing ?? [];

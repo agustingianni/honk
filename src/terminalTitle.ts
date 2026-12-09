@@ -4,6 +4,7 @@ import type { IrcManager } from "./irc/manager.ts";
 import { plainLine } from "./safeText.ts";
 import type { StoreSnapshot } from "./types.ts";
 import { bufferDisplayName, waitingBuffers } from "./ui/display.ts";
+import { findBuffer } from "./irc/buffers.ts";
 
 /**
  * The terminal title for `snapshot`: the buffer on screen, after the number of
@@ -23,7 +24,7 @@ import { bufferDisplayName, waitingBuffers } from "./ui/display.ts";
 export function terminalTitle(snapshot: StoreSnapshot): string {
   const { active, servers } = snapshot;
   const server = active ? servers.find((s) => s.id === active.serverId) : undefined;
-  const buf = active && server?.buffers[active.buffer];
+  const buf = active && findBuffer(server, active.buffer);
   const shown = !server || !buf ? "" : buf.kind === "status" ? server.name : bufferDisplayName(buf);
   const name = plainLine(shown).trim();
   const waiting = waitingBuffers(snapshot).length;

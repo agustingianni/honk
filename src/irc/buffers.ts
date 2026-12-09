@@ -10,7 +10,7 @@
 import { casemappingOf, sameNick, STATUS_BUFFER, viaServer } from "./names.ts";
 import { parsePrefix } from "./protocol/channels.ts";
 import { DEFAULT_PREFIX } from "./protocol/isupport.ts";
-import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
+import type { BufferKey, BufferKind, BufferName, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
 import { messageTime } from "../clock.ts";
 import type { LineTags } from "./ircLine.ts";
 
@@ -19,7 +19,7 @@ export const MAX_MESSAGES = 500;
 /** Hard cap once history (/history, CHATHISTORY playback) has grown a buffer past MAX_MESSAGES. */
 export const MAX_MESSAGES_WITH_HISTORY = 5000;
 
-export function createBuffer(name: string, kind: BufferKind): BufferState {
+export function createBuffer(name: BufferName, kind: BufferKind): BufferState {
   return {
     name,
     kind,
@@ -39,19 +39,22 @@ export function hasBadge(buf: BufferState): boolean {
 }
 
 /** Buffer order for the sidebar: *status, then channels, then DMs, each sorted by name. */
-export function sortBufferOrder(server: ServerState, order: string[]): string[] {
+export function sortBufferOrder(server: ServerState, order: BufferKey[]): BufferKey[] {
   return order.sort((a, b) => {
     if (a === STATUS_BUFFER) return -1;
     if (b === STATUS_BUFFER) return 1;
     // Channels first; DMs and DCC chats after them, together.
-    const rank = (name: string) => (server.buffers[name]?.kind === "channel" ? 0 : 1);
+    const rank = (key: BufferKey) => (server.buffers[key]?.kind === "channel" ? 0 : 1);
     return rank(a) - rank(b) || a.localeCompare(b);
   });
 }
 
 /** The names of a server's DM Buffers, in sidebar order. */
 export function dmNames(server: ServerState): string[] {
-  return server.bufferOrder.filter((name) => server.buffers[name]?.kind === "dm");
+  return server.bufferOrder.flatMap((key) => {
+    const buf = server.buffers[key];
+    return buf?.kind === "dm" ? [buf.name] : [];
+  });
 }
 
 /** The names of a server's channel Buffers, in sidebar order. */
@@ -66,9 +69,9 @@ export function channelNames(server: ServerState): string[] {
  * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
  * case-insensitive), or `name` itself if there is none yet.
  */
-export function bufferKey(server: ServerState, name: string): string {
-  if (server.buffers[name]) return name;
-  return server.bufferOrder.find((b) => same(server, b, name)) ?? name;
+export function bufferKey(server: ServerState, name: string): BufferKey {
+  if (server.buffers[name as BufferKey]) return name as BufferKey;
+  return server.bufferOrder.find((b) => same(server, b, name)) ?? (name as BufferKey);
 }
 
 /** True when this server sees two names as one: "#Rust" and "#rust". */
@@ -124,25 +127,26 @@ export function findBuffer(server: ServerState | undefined, name: string): Buffe
 
 /** True if this server has a Buffer called `name`, ignoring case. */
 export function hasBuffer(server: ServerState, name: string): boolean {
-  return Boolean(server.buffers[bufferKey(server, name)]);
+  return Boolean(findBuffer(server, name));
 }
 
 /** Replaces Buffer `name` by `buf`. A new object, so React sees the change. */
 export function putBuffer(server: ServerState, name: string, buf: BufferState): void {
-  server.buffers = { ...server.buffers, [name]: buf };
+  server.buffers = { ...server.buffers, [bufferKey(server, name)]: buf };
 }
 
 /** Adds a new Buffer and puts it in its place in the sidebar order. */
 export function addBuffer(server: ServerState, buf: BufferState): void {
-  putBuffer(server, buf.name, buf);
-  server.bufferOrder = sortBufferOrder(server, [...server.bufferOrder, buf.name]);
+  const key = bufferKey(server, buf.name);
+  server.buffers = { ...server.buffers, [key]: buf };
+  server.bufferOrder = sortBufferOrder(server, [...server.bufferOrder, key]);
 }
 
 /**
  * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
  * Returns the old key if it renamed.
  */
-export function renameBuffer(server: ServerState, from: string, to: string): string | undefined {
+export function renameBuffer(server: ServerState, from: string, to: string): BufferKey | undefined {
   const key = bufferKey(server, from);
   const buf = server.buffers[key];
   if (!buf || key === to) return undefined;
@@ -151,11 +155,12 @@ export function renameBuffer(server: ServerState, from: string, to: string): str
   const toKey = bufferKey(server, to);
   if (toKey !== key && server.buffers[toKey]) return undefined;
 
+  const newKey = to as BufferKey;
   const { [key]: _, ...rest } = server.buffers;
-  server.buffers = { ...rest, [to]: { ...buf, name: to } };
+  server.buffers = { ...rest, [newKey]: { ...buf, name: to } };
   server.bufferOrder = sortBufferOrder(
     server,
-    server.bufferOrder.map((b) => (b === key ? to : b)),
+    server.bufferOrder.map((b) => (b === key ? newKey : b)),
   );
   return key;
 }
@@ -171,7 +176,7 @@ export function mergeBuffers(
   server: ServerState,
   from: string,
   into: string,
-): { from: string; into: string } | undefined {
+): { from: BufferKey; into: BufferKey } | undefined {
   const fromKey = bufferKey(server, from);
   const intoKey = bufferKey(server, into);
   const src = server.buffers[fromKey];
@@ -223,7 +228,7 @@ export function canConnect(server: ServerState): boolean {
 
 /** True if `name` is a channel you were kicked from, still open. See BufferState.kicked. */
 export function isKicked(server: ServerState, name: string): boolean {
-  return server.buffers[bufferKey(server, name)]?.kicked === true;
+  return findBuffer(server, name)?.kicked === true;
 }
 
 /**
@@ -288,7 +293,7 @@ export function powerOver(server: ServerState, name: string, nick: string): "op"
 
 /** The user list entry of `nick` in channel `name`, compared in the server's case. Undefined outside a channel. */
 export function channelMember(server: ServerState, name: string, nick: string): NickEntry | undefined {
-  const buf = server.buffers[bufferKey(server, name)];
+  const buf = findBuffer(server, name);
   if (buf?.kind !== "channel") return undefined;
   return buf.users.find((u) => sameNick(u.nick, nick, casemappingOf(server)));
 }
@@ -300,7 +305,7 @@ export function canPin(buf: BufferState): boolean {
 }
 
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
-export function removeBuffer(server: ServerState, name: string): string | undefined {
+export function removeBuffer(server: ServerState, name: string): BufferKey | undefined {
   const key = bufferKey(server, name);
   if (key === STATUS_BUFFER || !server.buffers[key]) return undefined;
   const { [key]: _, ...rest } = server.buffers;
@@ -385,15 +390,21 @@ export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
 }
 
 /**
- * The key of the Buffer that shows Line `id`: `name` if it does, or else the Buffer
+ * The name of the Buffer that shows Line `id`: `name` if it does, or else the Buffer
  * that has it now. A DM follows the other person to a new nick, renamed or merged into
  * their other DM, so your line to "bob" can be in "bobby" by the time the server
  * confirms it.
  */
 export function bufferWithLine(server: ServerState, name: string, id: string): string | undefined {
   // From the newest Line: a line you just sent is near the end.
-  const has = (key: string) => server.buffers[key]?.messages.findLast((m) => m.id === id) !== undefined;
-  return has(name) ? name : server.bufferOrder.find(has);
+  const has = (buf: BufferState | undefined) => buf?.messages.findLast((m) => m.id === id) !== undefined;
+  const named = findBuffer(server, name);
+  if (has(named)) return named!.name;
+  for (const key of server.bufferOrder) {
+    const buf = server.buffers[key];
+    if (has(buf)) return buf!.name;
+  }
+  return undefined;
 }
 
 /** Replaces the Lines with these ids in Buffer `name` by `update(line)`. */
@@ -403,14 +414,14 @@ export function updateLines(
   ids: ReadonlySet<string>,
   update: (m: ChatMessage) => ChatMessage,
 ): void {
-  const buf = server.buffers[name];
+  const buf = findBuffer(server, name);
   if (!buf) return;
   putBuffer(server, name, { ...buf, messages: buf.messages.map((m) => (ids.has(m.id) ? update(m) : m)) });
 }
 
 /** Moves your Line whose Echo set its time to its place among other Lines. See placeOwnLine. */
 export function moveOwnLine(server: ServerState, name: string, id: string): void {
-  const buf = server.buffers[name];
+  const buf = findBuffer(server, name);
   if (!buf) return;
   const messages = [...buf.messages];
   if (placeOwnLine(messages, id)) putBuffer(server, name, { ...buf, messages });

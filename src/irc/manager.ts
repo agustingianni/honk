@@ -7,7 +7,9 @@ import { hostPort } from "./protocol/socks5.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
   ActiveBuffer,
+  BufferKey,
   BufferKind,
+  BufferName,
   BufferState,
   ChatMessage,
   DccSettings,
@@ -32,6 +34,7 @@ import {
   routeLine,
   sameNick,
   STATUS_BUFFER,
+  STATUS_KEY,
 } from "./names.ts";
 import {
   type Casemapping,
@@ -147,6 +150,7 @@ import {
   createBuffer,
   channelNames,
   dmNames,
+  findBuffer,
   hasBadge,
   hasBuffer,
   makeMessage,
@@ -1398,8 +1402,8 @@ export class IrcManager {
       // read right before the next one comes.
       modeSyntax: this.log?.modeSyntax(config.id),
       tls: resolvePort(config).tls,
-      buffers: { [STATUS_BUFFER]: statusBuf },
-      bufferOrder: [STATUS_BUFFER],
+      buffers: { [STATUS_KEY]: statusBuf },
+      bufferOrder: [STATUS_KEY],
     };
     const h = this.addHandle(server);
     this.takeNotices();
@@ -2982,7 +2986,7 @@ export class IrcManager {
    */
   private ensureBuffer(
     h: ServerHandle,
-    name: string,
+    name: BufferName,
     kind: BufferKind = bufferKindFor(name, this.chantypes(h.state.id)),
     asked = false,
   ): BufferState | null {
@@ -3184,9 +3188,9 @@ export class IrcManager {
    * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
    * case-insensitive), or `name` itself if there is none yet.
    */
-  private bufferKey(serverId: string, name: string): string {
+  private bufferKey(serverId: string, name: string): BufferKey {
     const server = this.handles.get(serverId)?.state;
-    return server ? bufferKey(server, name) : name;
+    return server ? bufferKey(server, name) : (name as BufferKey);
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
@@ -3425,7 +3429,7 @@ export class IrcManager {
     if (!this.active) return;
     const { serverId, buffer } = this.active;
     const server = this.handles.get(serverId)?.state;
-    const buf = server?.buffers[buffer];
+    const buf = server?.buffers[this.bufferKey(serverId, buffer)];
     if (!server || !buf?.joinOnEnter) return;
     if (this.liveSession(serverId)) return void this.commands.run("join");
     putBuffer(server, buffer, { ...buf, joinOnEnter: false });
@@ -3549,7 +3553,7 @@ export class IrcManager {
   /** The LogRecorder for `log`, with what it needs to know about each server. */
   private createLogRecorder(log: Log, backfillAfterMs: number | undefined): LogRecorder {
     return new LogRecorder(log, {
-      bufferName: (serverId, name) => this.bufferKey(serverId, name),
+      bufferName: (serverId, name) => findBuffer(this.handles.get(serverId)?.state, name)?.name ?? name,
       isStatus: (serverId, name) => this.same(serverId, name, STATUS_BUFFER),
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
@@ -3559,7 +3563,7 @@ export class IrcManager {
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
-          ?.state.buffers[bufferName]?.messages.findLast((m) => m.id === messageId),
+          ?.state.buffers[this.bufferKey(serverId, bufferName)]?.messages.findLast((m) => m.id === messageId),
       newestServerTime: (serverId) => this.handles.get(serverId)?.control.newestServerTime,
       hasCap: (serverId, cap) => this.handles.get(serverId)?.conn?.session.caps.has(cap) === true,
       requestFill: (serverId, target, fill) => {
@@ -3588,7 +3592,7 @@ export class IrcManager {
    */
   private pushMessage(
     serverId: string,
-    targetName: string,
+    targetName: BufferName,
     message: ChatMessage,
     batch?: HistoryBatch,
     beforeLineId?: string,
@@ -3597,7 +3601,7 @@ export class IrcManager {
     if (!h) return false;
     const server = h.state;
     const bufferName = this.bufferKey(serverId, targetName);
-    const buf = this.ensureBuffer(h, bufferName);
+    const buf = this.ensureBuffer(h, targetName);
     if (!buf) return false;
     // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
     // server: a server could send one "from =bob" to fake the chat.
@@ -3787,7 +3791,7 @@ export class IrcManager {
   private markReadTime(serverId: string, bufferName: string): number | undefined {
     const session = this.liveSession(serverId);
     const { state: server, control: ctrl } = this.handle(serverId);
-    const buf = server.buffers[bufferName];
+    const buf = server.buffers[this.bufferKey(serverId, bufferName)];
     if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
     if (!session.caps.has(READ_MARKER_CAP) && !this.log) return undefined;
     return newestServerTime(buf.messages);
@@ -3800,7 +3804,7 @@ export class IrcManager {
    */
   private sendReadMarker(serverId: string, bufferName: string, time: number): void {
     const session = this.liveSession(serverId);
-    const buf = this.handles.get(serverId)?.state.buffers[bufferName];
+    const buf = this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, bufferName)];
     if (!session || !buf || !viaServer(buf.kind)) return;
     if (session.caps.has(READ_MARKER_CAP)) session.markRead(bufferName, time);
     else this.log?.setReadAt(serverId, { name: buf.name, kind: buf.kind }, time);
@@ -3863,9 +3867,10 @@ export class IrcManager {
    */
   private markedRead(serverId: string, bufferName: string): void {
     const server = this.handles.get(serverId)?.state;
-    const buf = server?.buffers[bufferName];
+    const key = this.bufferKey(serverId, bufferName);
+    const buf = server?.buffers[key];
     if (!server || !buf || !hasBadge(buf)) return;
-    putBuffer(server, bufferName, { ...buf, unread: 0, hasMention: false });
+    putBuffer(server, key, { ...buf, unread: 0, hasMention: false });
     this.emit();
   }
 
@@ -3875,9 +3880,10 @@ export class IrcManager {
    */
   private clearReadDivider(serverId: string, bufferName: string): void {
     const server = this.handles.get(serverId)?.state;
-    const buf = server?.buffers[bufferName];
+    const key = this.bufferKey(serverId, bufferName);
+    const buf = server?.buffers[key];
     if (server && buf?.firstUnreadId && !hasBadge(buf)) {
-      putBuffer(server, bufferName, { ...buf, firstUnreadId: undefined });
+      putBuffer(server, key, { ...buf, firstUnreadId: undefined });
     }
   }
 
@@ -4406,7 +4412,7 @@ export class IrcManager {
 
   /** True if the sidebar shows this pin: its server is open now. */
   private isShown(pin: Pin): boolean {
-    return this.handles.get(pin.serverId)?.state.buffers[pin.buffer] !== undefined;
+    return this.handles.get(pin.serverId)?.state.buffers[this.bufferKey(pin.serverId, pin.buffer)] !== undefined;
   }
 
   /** The pins the sidebar shows. */
@@ -4573,11 +4579,11 @@ export class IrcManager {
    * start with "="), and puts it on screen. Its key.
    */
   private openDccChat(serverId: string, nick: string): string {
-    const key = this.bufferKey(serverId, `=${nick}`);
+    const name = `=${nick}`;
     const h = this.handles.get(serverId);
-    if (h) this.ensureBuffer(h, key, "dcc", true);
-    this.setActive(serverId, key);
-    return key;
+    if (h) this.ensureBuffer(h, name, "dcc", true);
+    this.setActive(serverId, name);
+    return this.bufferKey(serverId, name);
   }
 
   /**
@@ -4590,11 +4596,11 @@ export class IrcManager {
     if (server?.buffers[key]?.kind !== "dcc") return undefined;
     const chat = this.dcc.chatIn(serverId, key);
     if (!chat?.say(text, action)) {
-      this.pushMessage(serverId, key, makeMessage("error", "This DCC chat has ended. Accept a new offer to chat again."));
+      this.pushMessage(serverId, buffer, makeMessage("error", "This DCC chat has ended. Accept a new offer to chat again."));
       return false;
     }
     const nick = server.nick;
-    this.pushMessage(serverId, key, makeMessage(action ? "action" : "message", text, { from: nick, isSelf: true, dcc: true }));
+    this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from: nick, isSelf: true, dcc: true }));
     return true;
   }
 
@@ -4813,7 +4819,7 @@ export class IrcManager {
    * rows such as "Join #x on beta", and "Kick alice" in the channel she was clicked in.
    * Replies go to the buffer you are in, named after the server, so you see them.
    */
-  runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
+  runCommandOn(serverId: string, line: string, buffer: string = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.handles.has(serverId) || !line.startsWith("/")) return;
     return this.commands.run(line.slice(1), { serverId, buffer });
   }

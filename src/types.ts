@@ -379,8 +379,20 @@ export interface NickEntry {
 /** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */
 export type BufferKind = "status" | "channel" | "dm" | "dcc";
 
+/**
+ * The key of a Buffer in ServerState.buffers. Make it with bufferKey; show or send
+ * BufferState.name instead.
+ */
+export type BufferKey = string & { readonly __bufferKey: true };
+
+/**
+ * A Buffer's name as the server and you spell it, such as "#Rust". Any string is one,
+ * except a BufferKey: the typecheck stops a key from becoming a name.
+ */
+export type BufferName = string & { readonly __bufferKey?: never };
+
 export interface BufferState {
-  name: string;
+  name: BufferName;
   kind: BufferKind;
   /** Undefined until the server tells honk the topic (332, 331, or TOPIC); "" for none. */
   topic?: string;
@@ -467,8 +479,8 @@ export interface ServerState {
    */
   chantypes: string;
   tls: boolean;
-  buffers: Record<string, BufferState>;
-  bufferOrder: string[];
+  buffers: Record<BufferKey, BufferState>;
+  bufferOrder: BufferKey[];
   /** The times this Server was offline in this run of honk, oldest first. Not kept in the Log. */
   offline?: readonly OfflineTime[];
   /** What its MODE lines mean, from 005. Unset: the RFC defaults (see DEFAULT_MODE_SYNTAX). */

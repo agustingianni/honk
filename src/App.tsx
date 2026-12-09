@@ -6,7 +6,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isMentionsCommand, isReloadCommand, isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
 import type { MentionRow } from "./irc/mentions.ts";
-import { bufferWithLine } from "./irc/buffers.ts";
+import { bufferWithLine, findBuffer } from "./irc/buffers.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -452,7 +452,7 @@ export function App({
         setHit({ kind: "jump", serverId: row.serverId, buffer: shown, lineId: row.lineId, back });
       } else if (row.logId !== undefined) {
         openLogHit(row.logId, back);
-      } else if (server?.buffers[row.buffer]) {
+      } else if (findBuffer(server, row.buffer)) {
         // No Log, and the Line left memory after the list opened: its Buffer at least.
         selectBuffer(row.serverId, row.buffer);
       }
@@ -627,7 +627,7 @@ export function App({
     : snapshot.servers[0];
 
   const activeBuffer =
-    activeServer?.buffers[snapshot.active?.buffer ?? STATUS_BUFFER];
+    findBuffer(activeServer, snapshot.active?.buffer ?? STATUS_BUFFER);
   activeMessages.current = activeBuffer?.messages ?? [];
   const activeId = snapshot.active?.serverId;
   const activeName = snapshot.active?.buffer;

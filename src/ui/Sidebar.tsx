@@ -1,4 +1,4 @@
-import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
+import { canCloseSoftly, canConnect, canPin, findBuffer } from "../irc/buffers.ts";
 import { sidebarRows } from "../irc/sidebarRows.ts";
 import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
 import { serverColors, theme } from "../theme.ts";
@@ -157,7 +157,7 @@ export function sidebarWidth(servers: readonly ServerState[], pins: readonly Act
   }
   const withServer = servers.length > 1;
   for (const pin of pins) {
-    const buf = servers.find((s) => s.id === pin.serverId)?.buffers[pin.buffer];
+    const buf = findBuffer(servers.find((s) => s.id === pin.serverId), pin.buffer);
     if (!buf) continue;
     const { name, suffix } = pinnedLabel(buf, pin.serverId, withServer, Number.POSITIVE_INFINITY);
     buffer = Math.max(buffer, cellWidth(name + suffix));

@@ -6,7 +6,7 @@
  */
 import { keyName } from "../keys.ts";
 import { theme } from "../theme.ts";
-import { bufferKey, canPin, channelMember, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
+import { bufferKey, canPin, channelMember, findBuffer, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
 import { hasMask } from "../irc/ignore.ts";
 import { STATUS_BUFFER, sameNick, viaServer } from "../irc/names.ts";
 import { isPinned } from "../irc/pins.ts";
@@ -169,7 +169,7 @@ function isIn(server: ServerState, channel: string): boolean {
 
 /** Pin or Unpin `name` of `server` in the sidebar. */
 export function pinRow(server: ServerState, name: string, ctx: Pick<MenuContext, "pins" | "onSetPinned">): MenuRow | undefined {
-  const buf = server.buffers[name];
+  const buf = findBuffer(server, name);
   if (!buf || !canPin(buf)) return undefined;
   const pinned = isPinned(ctx.pins, server.id, name);
   const verb = pinned ? "Unpin" : "Pin";
@@ -196,7 +196,7 @@ export function menuTitle(menu: ContextMenu, servers: readonly ServerState[]): s
   if (menu.kind === "channel") return menu.channel;
   const server = servers.find((s) => s.id === menu.serverId);
   if (menu.buffer === STATUS_BUFFER) return server?.name ?? menu.serverId;
-  const buf = server?.buffers[menu.buffer];
+  const buf = findBuffer(server, menu.buffer);
   return buf ? bufferDisplayName(buf) : menu.buffer;
 }
 
@@ -220,7 +220,7 @@ function joinActions(channel: string, clicked: ServerState, servers: readonly Se
  *   *status   -> Clear Buffer
  */
 export function bufferActions(server: ServerState, name: string, ctx: MenuContext): MenuRow[] {
-  const buf = server.buffers[name];
+  const buf = findBuffer(server, name);
   if (!buf) return [];
   const rows: MenuRow[] = [];
   /** A row that runs `command` in this buffer. */

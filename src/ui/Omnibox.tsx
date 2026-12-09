@@ -17,7 +17,7 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { canPin, isOnline } from "../irc/buffers.ts";
+import { canPin, findBuffer, isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
@@ -933,7 +933,7 @@ export function Omnibox({
       const q = trimmed.slice(1).trim();
       // Recent speakers in the buffer you are in, newest first.
       const recentSpeakers = new Map<string, number>();
-      const activeBuf = active ? activeServer?.buffers[active.buffer] : undefined;
+      const activeBuf = active ? findBuffer(activeServer, active.buffer) : undefined;
       const activeKey = (nick: string) => nameKey(nick, casemappingOf(activeServer));
       const msgs = activeBuf?.messages ?? [];
       for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - RECENT_SPEAKER_SCAN); i--) {

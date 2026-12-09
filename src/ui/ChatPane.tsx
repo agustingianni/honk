@@ -11,7 +11,7 @@ import {
   STATUS_BUFFER,
 } from "../irc/names.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/protocol/casemapping.ts";
-import { hasBuffer } from "../irc/buffers.ts";
+import { channelNames, hasBuffer } from "../irc/buffers.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
 import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
@@ -796,7 +796,7 @@ export function ChatPane({
       {
         users: buffer?.users ?? [],
         messages: buffer?.messages ?? [],
-        channels: (server?.bufferOrder ?? []).filter((b) => server?.buffers[b]?.kind === "channel"),
+        channels: server ? channelNames(server) : [],
         knownChannels: list?.channels,
         myNick: server?.nick ?? "",
         casemapping,

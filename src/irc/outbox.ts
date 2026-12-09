@@ -15,7 +15,7 @@
  * leaves, not when you press Enter.
  */
 
-import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
+import { bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
@@ -203,7 +203,7 @@ export class Outbox {
     const message = makeMessage(kind, text, { from: nick, isSelf: true });
     message.delivery = "pending";
     this.host.show(serverId, target, message);
-    const bufferName = bufferKey(server, target);
+    const bufferName = target;
     // With echo-message the server sends the line back. A line to yourself comes back
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
@@ -280,7 +280,7 @@ export class Outbox {
     // would also say so. A refusal that follows is then for a later line (#100).
     if (this.queues.get(serverId)?.oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
     // The echo names the nick the line was sent to, which may have changed since.
-    const bufferName = bufferWithLine(server, bufferKey(server, target), shownId);
+    const bufferName = bufferWithLine(server, target, shownId);
     if (!bufferName) return true;
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,
