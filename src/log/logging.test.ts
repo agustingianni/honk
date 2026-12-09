@@ -819,7 +819,7 @@ test("after a restart, the Log's rows of your own joins show no 'You joined', an
   expect(onScreen()).toEqual(["before", "after"]);
 });
 
-test("your join shows once at the top even when the server clock is behind or the case differs", async () => {
+test("a JOIN the server makes for you shows once, from the live line only, even when the server clock is behind or the case differs", async () => {
   const { fake, manager, server, rows } = await connect();
   const behind = new Date(Date.now() - 10_000).toISOString();
   fake.sendRaw(`@msgid=j1;time=${behind} :goose!goose@fake.host JOIN #skew`);

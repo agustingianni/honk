@@ -72,6 +72,13 @@ export interface RefusedJoin {
   readonly reason: string;
 }
 
+/**
+ * How long after honk sends a JOIN on its own its echo still counts as honk's own. A
+ * server answers in seconds, and through a slow link a rejoin of many channels may
+ * take tens of seconds.
+ */
+const OWN_JOIN_TTL_MS = 60_000;
+
 export class Channels {
   /** Channels we are in on this connection, by folded name. */
   private readonly joined = new Map<string, Joined>();
@@ -87,10 +94,12 @@ export class Channels {
   /** Our JOINs that a Bouncer replayed. */
   private readonly replays = new WeakSet<Line>();
   /**
-   * Channels in `pending` whose JOIN honk sent on its own (see sentJoins), until the
-   * echo, a refusal, or a new connection.
+   * Channels whose JOIN honk sent on its own (see sentJoins), with when the mark
+   * expires: at the echo, a refusal, a new connection, or after OWN_JOIN_TTL_MS. The
+   * limit covers a refusal this file does not know, such as 437 or FAIL JOIN, so a JOIN
+   * the server makes for you much later is not taken for honk's own.
    */
-  private readonly ownPending = new Set<string>();
+  private readonly ownPending = new Map<string, number>();
   /** Echoes of the JOINs in ownPending. See isOwnJoin. */
   private readonly ownJoins = new WeakSet<Line>();
   /** The key of the channel each KICK of us removed, by the KICK line. See kickedKey. */
@@ -183,7 +192,7 @@ export class Channels {
     for (const c of channels) {
       const k = this.fold(c.name);
       this.pending.set(k, c.key ?? this.pending.get(k));
-      if (own) this.ownPending.add(k);
+      if (own) this.ownPending.set(k, Date.now() + OWN_JOIN_TTL_MS);
       else this.ownPending.delete(k);
     }
   }
@@ -232,7 +241,7 @@ export class Channels {
           const k = this.fold(ch);
           if (this.parting.has(k)) return;
           if (this.joined.has(k) || this.ctx.replaying()) this.replays.add(i);
-          if (this.ownPending.delete(k)) this.ownJoins.add(i);
+          if (this.takeOwn(k)) this.ownJoins.add(i);
           const key = this.pending.get(k) ?? this.joined.get(k)?.key ?? this.rejoin.get(k)?.key;
           this.joined.set(k, { name: ch, key });
           this.pending.delete(k);
@@ -266,7 +275,10 @@ export class Channels {
         return;
       case "470": {
         // ERR_LINKCHANNEL: the JOIN of params[1] lands in params[2].
-        if (this.ownPending.delete(this.fold(m.params[1] ?? "")) && m.params[2]) this.ownPending.add(this.fold(m.params[2]));
+        const to = m.params[2];
+        const expires = this.ownPending.get(this.fold(m.params[1] ?? ""));
+        this.ownPending.delete(this.fold(m.params[1] ?? ""));
+        if (expires !== undefined && to && !this.isIn(to)) this.ownPending.set(this.fold(to), expires);
         return;
       }
       case "MODE":
@@ -287,6 +299,13 @@ export class Channels {
         return this.onModes(m.params[1] ?? "", m.params.slice(2));
     }
   };
+
+  /** True (and forgets the mark) if honk sent the JOIN of channel key `k` on its own, and the mark has not expired. */
+  private takeOwn(k: string): boolean {
+    const expires = this.ownPending.get(k);
+    this.ownPending.delete(k);
+    return expires !== undefined && expires > Date.now();
+  }
 
   /** Folds only for the commands that ask: most lines are PRIVMSG. */
   private isMe(nick: string): boolean {

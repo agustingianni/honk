@@ -245,7 +245,7 @@ test("a /join, and a JOIN the server makes for you, still say 'You joined'", asy
   await until(() => texts("#forced").includes("You joined #forced"));
 });
 
-test("a /join of a channel that a reconnect was joining still says 'You joined'", async () => {
+test("a /join after a reconnect, of a channel you closed before it, still says 'You joined'", async () => {
   await type("/close #rust");
   await until(() => !inChannel("#rust"));
   await reconnect();
@@ -272,4 +272,14 @@ test("honk's own JOIN that the server forwards to another channel says no 'You j
   await until(() => inChannel("#new") && Boolean(server().buffers["#new"]));
   await marker();
   expect(texts("#new").filter((t) => t.startsWith("You joined"))).toEqual([]);
+});
+
+test("honk's own JOIN that got no answer for 60 s no longer hides a later JOIN's 'You joined'", async () => {
+  irc.silence("#rust");
+  const from = irc.received.length;
+  await reconnect();
+  expect(joinedSince(from)).toContain("#rust");
+  setSystemTime(new Date(Date.now() + 61_000));
+  irc.sendRaw(":goose!u@h JOIN #rust");
+  await until(() => texts("#rust").includes("You joined #rust"));
 });

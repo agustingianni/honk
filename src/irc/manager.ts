@@ -2363,7 +2363,11 @@ export class IrcManager {
       session.send("WHO", whoQuery(channel, session.isupport.has("WHOX")), { lane: "background" });
     }
     if (session.caps.has("draft/chathistory")) {
-      const held = buf?.messages.some((m) => m.logId !== undefined) === true;
+      // From the Log itself: the Buffer does not show your own joins (see shownScrollback),
+      // so a Log that holds only those still holds the channel.
+      const held =
+        buf?.messages.some((m) => m.logId !== undefined) === true ||
+        (this.log?.scrollback(serverId, channel, undefined, 1).length ?? 0) > 0;
       const since = held ? this.logRecorder?.historySince(serverId) : undefined;
       const anchor = since === undefined ? "*" : timestampParam(since);
       requestHistory(session, "LATEST", channel, anchor, clampLimit(LATEST_LIMIT, session.chathistoryLimit));
