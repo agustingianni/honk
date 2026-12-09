@@ -495,8 +495,8 @@ test("after a reconnect, honk asks for the History the Log misses and stores and
 test("without labeled-response, a /history with no reply during a fill leaves the fill to page on (#194)", async () => {
   // Pages of 20 lines: the 60 Lines while away take a LATEST and several fill pages.
   const { fake, manager, server } = await connect({
+    withhold: ["labeled-response"],
     serverSetup: (f) => {
-      f.labeledResponse = false;
       f.chathistoryLimit = 20;
     },
   });
@@ -1396,10 +1396,8 @@ describe("the backfill of a new Network (#243)", () => {
   test("a server without labeled-response gets no backfill: its replies can't be told from the History of a join", async () => {
     const { fake, rows } = await connect({
       backfill: true,
-      serverSetup: (fake) => {
-        fake.labeledResponse = false;
-        fake.fillHistory("#old", 30);
-      },
+      withhold: ["labeled-response"],
+      serverSetup: (fake) => fake.fillHistory("#old", 30),
     });
     fake.say("alice", "#honk", "a live line");
     await until(() => perBuffer(rows()).includes("#honk: a live line"));
@@ -1422,15 +1420,12 @@ describe("the backfill of a new Network (#243)", () => {
 
 describe("a read marker kept in the Log, for a server without draft/read-marker (#706)", () => {
   /** Plain Libera: no read markers and no History, so only the Log remembers. */
-  const plainServer = (fake: FakeIrcd) => {
-    fake.readMarkerCap = false;
-    fake.withheldCaps.add("draft/chathistory");
-  };
+  const plainServer = ["draft/read-marker", "draft/chathistory"];
   const firstUnreadText = (buffer: { messages: { id: string; text: string }[]; firstUnreadId?: string }) =>
     buffer.messages.find((x) => x.id === buffer.firstUnreadId)?.text;
 
   test("after a restart, the lines after the last one you read are unread, with their mention", async () => {
-    const { fake, manager, server, start } = await connect({ serverSetup: plainServer, markReadDelayMs: 10 });
+    const { fake, manager, server, start } = await connect({ withhold: plainServer, markReadDelayMs: 10 });
     manager.setFocused(true);
     manager.noteInput();
     fake.say("alice", "#honk", "read on screen");
@@ -1452,7 +1447,7 @@ describe("a read marker kept in the Log, for a server without draft/read-marker 
   });
 
   test("a DM open in the last run keeps its unread lines after a restart", async () => {
-    const { fake, manager, server, start } = await connect({ serverSetup: plainServer, markReadDelayMs: 10 });
+    const { fake, manager, server, start } = await connect({ withhold: plainServer, markReadDelayMs: 10 });
     manager.setFocused(true);
     manager.noteInput();
     fake.say("alice", "goose", "read on screen");
@@ -1474,7 +1469,7 @@ describe("a read marker kept in the Log, for a server without draft/read-marker 
 
   test("a channel renamed to a name the Log already has keeps how far you read it", async () => {
     const { fake, manager, server } = await connect({
-      serverSetup: plainServer,
+      withhold: plainServer,
       markReadDelayMs: 10,
       // Lines of an older #goose, never read: its row has no marker.
       seed: (seeding) =>

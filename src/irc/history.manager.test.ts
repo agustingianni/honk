@@ -20,7 +20,7 @@ beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
   // No labels: a reply finds its request by its channel, folded, as on a server
   // without labeled-response.
-  irc.labeledResponse = false;
+  irc.withheldCaps.add("labeled-response");
   m = new IrcManager();
   m.addServer({
     id: "alpha",
