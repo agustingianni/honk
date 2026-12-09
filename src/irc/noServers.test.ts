@@ -96,6 +96,21 @@ test("after /close of the last server, the welcome screen has the nick it used, 
   expect(m.welcomeNick()).toBe("goose2");
 });
 
+test("/connect from the welcome screen opens the channel list at login only when it names no channel", async () => {
+  irc = await FakeIrcd.start({ network: "Wargames" });
+  m = new IrcManager();
+  const listed: string[] = [];
+  m.runFromWelcome(`/connect -notls 127.0.0.1 ${irc.port} #friction`, "alex", (id) => listed.push(id));
+  await until(() => m.getSnapshot().servers[0]?.buffers["#friction"] !== undefined);
+  await settle();
+  expect(listed).toEqual([]);
+  m.disconnectAll();
+  m = new IrcManager();
+  m.runFromWelcome(`/connect -notls 127.0.0.1 ${irc.port}`, "alex", (id) => listed.push(id));
+  await until(() => listed.length === 1);
+  expect(listed).toEqual([m.getSnapshot().servers[0]!.id]);
+});
+
 test("a /connect error from the welcome screen leaves no servers", async () => {
   m = new IrcManager();
   let loggedIn = false;

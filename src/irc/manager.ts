@@ -1247,14 +1247,15 @@ export class IrcManager {
   /**
    * Runs a line from the welcome screen (src/ui/Welcome.tsx), a /connect or /demo, with
    * `nick` the one chosen there. A server it puts on screen calls `onLogin` once, at its
-   * first login, if it is still on screen then. A /connect error leaves the welcome
-   * screen up, with the error in the notices.
+   * first login, if it is still on screen then, and if it joins no channels: a line such
+   * as "/connect irc.example.org #honk" already says where to go. A /connect error
+   * leaves the welcome screen up, with the error in the notices.
    */
   runFromWelcome(line: string, nick: string, onLogin: (serverId: string) => void): void {
     this.chosenNick = nick;
     this.handleInput(line);
     const h = this.active && this.handles.get(this.active.serverId);
-    if (!h) return;
+    if (!h || (h.state.config.channels ?? []).length > 0) return;
     const { id } = h.state;
     h.control.afterLogin = () => {
       if (this.active?.serverId === id) onLogin(id);

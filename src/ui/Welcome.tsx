@@ -9,7 +9,7 @@
 //
 // Enter on a network runs "/connect <host> <nick>", as if typed. The welcome screen
 // does not connect by itself: App runs the line, then opens the channel list once the
-// server logs in.
+// server logs in, unless the line named a channel to join.
 
 import { useKeyboard, usePaste } from "@opentui/react";
 import { useState } from "react";
