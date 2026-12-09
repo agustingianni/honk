@@ -213,6 +213,14 @@ describe("with fakeircd", () => {
     await until(() => texts("dave").includes("dave is offline"));
   });
 
+  test("/msg to a nick that is offline says so once", async () => {
+    await connect(100);
+    m.handleInput("/msg dave hi");
+    // The 401 marks "hi" not sent, and shows nothing: "dave is offline" said it already.
+    await until(() => server().buffers["dave"]?.messages.some((x) => x.delivery === "failed") === true);
+    expect(texts("dave")).toEqual(["hi", "dave is offline"]);
+  });
+
   test("a DM restored at startup shows nothing for the first answer", async () => {
     await connect(100, ["dave"]);
     await until(() => monitorLines().length === 1);
