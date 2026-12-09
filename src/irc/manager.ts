@@ -2878,7 +2878,8 @@ export class IrcManager {
    */
   private saysOffline(serverId: string, nick: string): boolean {
     const server = this.handles.get(serverId)?.state;
-    const buf = server && server.buffers[bufferKey(server, nick)];
+    if (!server) return false;
+    const buf = server.buffers[bufferKey(server, nick)];
     if (buf?.kind !== "dm") return false;
     const last = buf.messages.findLast((msg) => !msg.isSelf);
     if (last?.kind !== "system") return false;
