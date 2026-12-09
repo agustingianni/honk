@@ -3975,7 +3975,7 @@ export class IrcManager {
         tls,
         nick: config.nick,
         channels,
-        ...(keys ? { keys } : {}),
+        ...(keys ? { channelKeys: keys } : {}),
         ...(name !== config.host ? { name } : {}),
         connect: !stayOff,
         // Without TLS nothing checks a pin (after /connect -notls): not saved.

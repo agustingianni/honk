@@ -46,7 +46,7 @@ async function restart(): Promise<void> {
 
 test("a key given to /join is saved, and the next start joins with it", async () => {
   await joinLocked();
-  expect(m.rememberedServers()[0]?.keys).toEqual({ "#locked": "sekrit" });
+  expect(m.rememberedServers()[0]?.channelKeys).toEqual({ "#locked": "sekrit" });
   await restart();
   await until(() => joined("#locked"));
   expect(joins().at(-1)).toBe("JOIN #locked,#honk sekrit");
@@ -56,16 +56,16 @@ test("a MODE +k while you are in it saves the new key; -k forgets it", async () 
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
   await until(() => joined("#honk"));
   irc.sendRaw(`:alice!a@h MODE #honk +k newkey`);
-  await until(() => m.rememberedServers()[0]?.keys?.["#honk"] === "newkey");
+  await until(() => m.rememberedServers()[0]?.channelKeys?.["#honk"] === "newkey");
   irc.sendRaw(`:alice!a@h MODE #honk -k`);
-  await until(() => m.rememberedServers()[0]?.keys === undefined);
+  await until(() => m.rememberedServers()[0]?.channelKeys === undefined);
 });
 
 test("after /disconnect the key is still saved, and /connect joins with it", async () => {
   await joinLocked();
   m.runCommandOn(ID, "/disconnect");
   await until(() => server()?.status === "disconnected");
-  expect(m.rememberedServers()[0]?.keys).toEqual({ "#locked": "sekrit" });
+  expect(m.rememberedServers()[0]?.channelKeys).toEqual({ "#locked": "sekrit" });
   const before = joins().length;
   m.runCommandOn(ID, "/connect");
   await until(() => joined("#locked"));
@@ -76,7 +76,7 @@ test("closing the channel forgets its key", async () => {
   await joinLocked();
   m.runCommandOn(ID, "/part #locked");
   await Bun.sleep(0);
-  expect(m.rememberedServers()[0]?.keys).toBeUndefined();
+  expect(m.rememberedServers()[0]?.channelKeys).toBeUndefined();
 });
 
 test("state.json is readable only by you", () => {
@@ -91,7 +91,7 @@ test("a key from a link on the command line is not saved until you press Enter t
   m.waitToJoin(ID, ["#locked"], { "#locked": "sekrit" });
   await until(() => joined("#honk"));
   expect(m.rememberedServers()[0]).toMatchObject({ channels: ["#honk"] });
-  expect(m.rememberedServers()[0]?.keys).toBeUndefined();
+  expect(m.rememberedServers()[0]?.channelKeys).toBeUndefined();
 });
 
 test("a link on the command line does not replace a saved key", async () => {
@@ -100,5 +100,5 @@ test("a link on the command line does not replace a saved key", async () => {
   m.waitToJoin(ID, ["#locked"], { "#locked": "wrong" });
   await until(() => joined("#locked"));
   expect(joins()).toEqual(["JOIN #locked sekrit"]);
-  expect(m.rememberedServers()[0]?.keys).toEqual({ "#locked": "sekrit" });
+  expect(m.rememberedServers()[0]?.channelKeys).toEqual({ "#locked": "sekrit" });
 });

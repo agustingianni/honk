@@ -31,7 +31,7 @@ test("a typed /connect of a link joins its channel with its key, and remembers b
   await until(() => joined("#secret"));
   expect(joins()).toEqual(["JOIN #secret key123"]);
   expect(m.rememberedServers()[0]?.channels).toEqual(["#secret"]);
-  expect(m.rememberedServers()[0]?.keys).toEqual({ "#secret": "key123" });
+  expect(m.rememberedServers()[0]?.channelKeys).toEqual({ "#secret": "key123" });
 });
 
 test("on a server honk is connected to, the link joins its channel with its key", async () => {

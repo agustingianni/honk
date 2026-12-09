@@ -10,7 +10,7 @@ saved.
 "servers": {
   "/home/goose/.config/honk/config.json": [
     { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "port": 6697, "tls": true,
-      "nick": "goose", "channels": ["#wargames", "#locked"], "keys": { "#locked": "sekrit" },
+      "nick": "goose", "channels": ["#wargames", "#locked"], "channelKeys": { "#locked": "sekrit" },
       "name": "OverTheWire", "connect": true }
   ]
 }
@@ -21,7 +21,7 @@ saved.
   back disconnected. Open DMs already come back this way.
 - Its channels are the channel buffers you had open on it. `/join` adds one,
   and `/part` or `/close` removes it.
-- A channel's key is saved with it, under `keys`: the key you gave `/join`,
+- A channel's key is saved with it, under `channelKeys`: the key you gave `/join`,
   or the one a `MODE +k` set while you were in the channel. A `MODE -k`
   removes it, and so does closing the channel. Without the key, every start
   would try the channel and fail.

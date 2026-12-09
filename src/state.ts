@@ -83,7 +83,7 @@ export interface RememberedServer {
    * The key of each of `channels` that has one, such as {"#locked": "sekrit"}: the one you
    * gave /join, or the one a MODE +k set while you were in it. See docs/adr/0006.
    */
-  keys?: Record<string, string>;
+  channelKeys?: Record<string, string>;
   /** The Network's name from 005 NETWORK, such as "OverTheWire". */
   name?: string;
   /** Connect at the next start: false after a /disconnect. */
@@ -211,7 +211,7 @@ function serverListOf(value: unknown): RememberedServer[] {
   const result: RememberedServer[] = [];
   for (const s of value) {
     if (!isRecord(s)) continue;
-    const { id, host, port, tls, nick, channels, keys, name, connect, tlsFingerprint } = s;
+    const { id, host, port, tls, nick, channels, channelKeys, name, connect, tlsFingerprint } = s;
     if (typeof id !== "string" || id === "" || typeof host !== "string" || host === "") continue;
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) continue;
     if (typeof tls !== "boolean" || typeof nick !== "string" || nick === "" || typeof connect !== "boolean") continue;
@@ -220,7 +220,7 @@ function serverListOf(value: unknown): RememberedServer[] {
     // A bad pin is dropped, not the server: it then asks for /trust again. So is one
     // without TLS, which nothing would check.
     const pin = tls ? parseFingerprint(tlsFingerprint) : undefined;
-    const savedKeys = keysOf(keys, kept);
+    const savedKeys = keysOf(channelKeys, kept);
     result.push({
       id,
       host,
@@ -228,7 +228,7 @@ function serverListOf(value: unknown): RememberedServer[] {
       tls,
       nick,
       channels: kept,
-      ...(savedKeys ? { keys: savedKeys } : {}),
+      ...(savedKeys ? { channelKeys: savedKeys } : {}),
       ...(typeof name === "string" && name !== "" ? { name } : {}),
       connect,
       ...(pin ? { tlsFingerprint: pin } : {}),
@@ -252,7 +252,7 @@ function keysOf(value: unknown, channels: readonly string[]): Record<string, str
 
 /** The saved keys of `r`, as the ServerConfig field honk joins its channels with. */
 function channelKeysOf(r: RememberedServer): Pick<ServerConfig, "channelKeys"> {
-  return r.keys ? { channelKeys: { ...r.keys } } : {};
+  return r.channelKeys ? { channelKeys: { ...r.channelKeys } } : {};
 }
 
 /** A server to add at startup, and whether it is one honk remembers (see IrcManager.addServer). */
