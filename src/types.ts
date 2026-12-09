@@ -1,6 +1,6 @@
 import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/protocol/casemapping.ts";
-import type { Param } from "./irc/protocol/message.ts";
+import type { KeyBrand, Param } from "./irc/protocol/message.ts";
 import type { LogSettings } from "./log/log.ts";
 import type { Bouncer } from "./irc/protocol/session.ts";
 import type { AuthMethod } from "./irc/protocol/sasl.ts";
@@ -384,7 +384,7 @@ export type BufferKind = "status" | "channel" | "dm" | "dcc";
  * The key of a Buffer in ServerState.buffers. Make it with bufferKey; show or send
  * BufferState.name instead.
  */
-export type BufferKey = string & { readonly __bufferKey: true };
+export type BufferKey = string & KeyBrand;
 
 /**
  * A Buffer's name as the server and you spell it, such as "#Rust". Any string is one,

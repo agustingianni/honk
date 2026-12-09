@@ -119,13 +119,15 @@ export class InvalidLineError extends Error {
   override name = "InvalidLineError";
 }
 
+/** What marks a Buffer's key: BufferKey in types.ts is `string & KeyBrand`. */
+export type KeyBrand = { readonly __bufferKey: true };
+
 /**
  * A param of a line honk sends: any string except a Buffer's key (BufferKey in
- * types.ts, whose brand this names). A key is folded, such as "#rust", and the server
- * must get the name, "#Rust", so the typecheck refuses a key here. BufferName is this
- * type.
+ * types.ts). A key is folded, such as "#rust", and the server must get the name,
+ * "#Rust", so the typecheck refuses a key here.
  */
-export type Param = string & { readonly __bufferKey?: never };
+export type Param = string & { readonly [K in keyof KeyBrand]?: never };
 
 /**
  * The params of a line honk sends. `readonly Param[]` alone is not enough: TypeScript

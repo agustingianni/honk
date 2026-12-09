@@ -131,7 +131,7 @@ export function findBuffer(server: ServerState | undefined, name: string): Buffe
 /**
  * The name of the Buffer at `key`, to send or show: "#Rust" for the key "#rust". A key
  * with no Buffer, as when the server is gone, gives the key itself, the only spelling
- * left. This is the one place a key becomes a name.
+ * left. This is the one place a key is cast to a name.
  */
 export function nameOfKey(server: ServerState | undefined, key: BufferKey): BufferName {
   return server?.buffers[key]?.name ?? (key as string);

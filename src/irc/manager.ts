@@ -225,7 +225,7 @@ import { command } from "./messageLines.ts";
  * the text they come from. Spaces at the start and the end are kept, as in ASCII art
  * (#183). But spaces at the end that would go out as a message of their own are dropped.
  */
-function messageParts(session: Session, buffer: string, raw: string): { text: string; parts: string[] | string } {
+function messageParts(session: Session, buffer: BufferName, raw: string): { text: string; parts: string[] | string } {
   const parts = splitForSend(session, buffer, "message", raw);
   if (typeof parts === "string" || parts.length < 2 || parts.at(-1)!.trim()) return { text: raw, parts };
   const text = raw.trimEnd();
@@ -4694,6 +4694,8 @@ export class IrcManager {
   pasteMessages(lines: string[]): number | undefined {
     if (!this.active) return undefined;
     const { serverId, buffer } = this.active;
+    // The parts are measured against the name, as sendLines sends them.
+    const name = this.activeByName()!.buffer;
     const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
     // A DCC chat and the demo take one message per line, with no server.
     if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[buffer]?.kind === "dcc") {
@@ -4705,13 +4707,13 @@ export class IrcManager {
     if (limits && lines.length > 1) {
       // Cutting only adds lines: a paste over the limit is refused before it is cut.
       if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
-      const batches = this.batchesFor(session, nameOfKey(this.handles.get(serverId)?.state, buffer), lines.join("\n"), limits);
+      const batches = this.batchesFor(session, name, lines.join("\n"), limits);
       return typeof batches === "string" ? undefined : batches.length;
     }
     if (plain === undefined) return undefined;
     let n = 0;
     for (const line of lines) {
-      const { parts } = messageParts(session, buffer, line);
+      const { parts } = messageParts(session, name, line);
       if (typeof parts === "string") return undefined;
       n += parts.length;
     }
