@@ -11,6 +11,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../testTempDir.ts";
+import { channelsEntry } from "../configServers.ts";
 import type { ServerConfig } from "../types.ts";
 import { type IrcManager, NO_CLIENT_CHANGES } from "./manager.ts";
 
@@ -31,6 +32,5 @@ export function reloadWith(m: IrcManager, configPath: string, servers: ServerCon
 /** `config` as the file writes it: "channels" is a map, with each key inside its channel. */
 export function fileEntry(config: ServerConfig): Record<string, unknown> {
   const { channels, channelKeys, ...rest } = config;
-  if (channels === undefined) return rest;
-  return { ...rest, channels: Object.fromEntries(channels.map((c) => [c, channelKeys?.[c] ? { key: channelKeys[c] } : {}])) };
+  return channels === undefined ? rest : { ...rest, channels: channelsEntry(channels, channelKeys) };
 }

@@ -23,6 +23,9 @@ import { docsUrl } from "./docsUrl.ts";
 /** Where honk.schema.json is published. Configs name it in "$schema". */
 export const SCHEMA_URL = "https://raw.githubusercontent.com/agustingianni/honk/main/honk.schema.json";
 
+/** A channel name or key a JOIN can carry, as fitsJoin checks: not empty, no space, comma or line break. */
+const joinWord: Schema = { minLength: 1, pattern: "^[^ ,\\r\\n\\u0000]+$" };
+
 function serverSchema(): Schema {
   return object(
     "One IRC server or bouncer.",
@@ -50,10 +53,10 @@ function serverSchema(): Schema {
       channels: {
         type: "object",
         description: 'The channels to join, in order, each with its settings: {"#honk": {}, "#locked": {"key": "sekrit"}}.',
-        propertyNames: { minLength: 1, pattern: "^[^ ,\\r\\n\\u0000]+$" },
+        propertyNames: joinWord,
         additionalProperties: {
           type: "object",
-          properties: { key: { ...text("The channel's key (its password, mode +k), if it has one."), minLength: 1, pattern: "^[^ ,\\r\\n\\u0000]+$" } },
+          properties: { key: { ...text("The channel's key (its password, mode +k), if it has one."), ...joinWord } },
           additionalProperties: false,
         },
       },

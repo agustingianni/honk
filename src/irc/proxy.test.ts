@@ -11,6 +11,7 @@ import { STATUS_BUFFER } from "./names.ts";
 import { fakeHttpProxy } from "./protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
 import { PROXY_CLOSED_SILENTLY } from "./protocol/socks5.ts";
+import { channelsEntry } from "../configServers.ts";
 import { findBuffer } from "./buffers.ts";
 
 /** The "proxy" config key (#377): which proxy each server's connection goes through. */
@@ -189,7 +190,7 @@ test("/reload after /trust: a new channel alone needs no new connection", async 
   const irc = await FakeIrcd.start({ tls: true });
   cleanup.push(() => irc.stop());
   const configPath = join(tempDir("proxy-trust"), "config.json");
-  const entry = (channels: string[]) => ({ id: "file", host: "localhost", port: irc.port, tls: true, nick: "goose", channels: Object.fromEntries(channels.map((c) => [c, {}])) });
+  const entry = (channels: string[]) => ({ id: "file", host: "localhost", port: irc.port, tls: true, nick: "goose", channels: channelsEntry(channels) });
   writeFileSync(configPath, JSON.stringify({ servers: [entry([])] }));
   const m = manager({ configPath, protocol: { ca: readFileSync(irc.certPath!, "utf-8") } });
   for (const s of readConfigServers(configPath)) m.addServer(s);

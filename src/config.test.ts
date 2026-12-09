@@ -1166,14 +1166,6 @@ test("flaggedSettings: each setting with a flag takes it, and a boolean flag tak
 
 describe("channels: a map of each channel to its settings", () => {
   const read = (channels: unknown) => readChannels("honk.json", "irc.example.org", channels);
-  const fails = (channels: unknown) => {
-    try {
-      read(channels);
-    } catch (err) {
-      return (err as Error).message;
-    }
-    return "no error";
-  };
 
   test("keeps the order, and gives the keys", () => {
     expect(read({ "#honk": {}, "#locked": { key: "sekrit" } })).toEqual({
@@ -1185,24 +1177,23 @@ describe("channels: a map of each channel to its settings", () => {
   });
 
   test("the list of honk 0.3 shows the map to write", () => {
-    expect(fails(["#honk", "#rust"])).toBe(
+    expect(() => read(["#honk", "#rust"])).toThrow(
       'honk.json: "channels" of irc.example.org is a list. Write it as a map of channels: "channels": { "#honk": {}, "#rust": {} }',
     );
   });
 
   test("a wrong channel, setting or key says what is wrong, and never shows the key", () => {
-    expect(fails({ "#a b": {} })).toContain("can't be a channel");
-    expect(fails({ "#honk": "sekrit" })).toBe('honk.json: "#honk" in "channels" of irc.example.org must be {} or {"key": "..."}');
-    expect(fails({ "#honk": { kye: "sekrit" } })).toContain('has "kye": a channel takes only "key"');
-    const bad = fails({ "#locked": { key: "sek rit" } });
-    expect(bad).toContain('the "key" of "#locked"');
-    expect(bad).not.toContain("sek rit");
-    expect(fails({ "#locked": { key: "" } })).toContain('the "key" of "#locked"');
+    expect(() => read({ "#a b": {} })).toThrow("can't be a channel");
+    expect(() => read({ "#honk": "sekrit" })).toThrow('honk.json: "#honk" in "channels" of irc.example.org must be {} or {"key": "..."}');
+    expect(() => read({ "#honk": { kye: "sekrit" } })).toThrow('has "kye": a channel takes only "key"');
+    expect(() => read({ "#locked": { key: "sek rit" } })).toThrow('the "key" of "#locked"');
+    expect(() => read({ "#locked": { key: "sek rit" } })).not.toThrow("sek rit");
+    expect(() => read({ "#locked": { key: "" } })).toThrow('the "key" of "#locked"');
   });
-});
 
-test("two names of one channel, by case, are an error", () => {
-  expect(() => readChannels("honk.json", "h", { "#Honk": { key: "a" }, "#honk": {} })).toThrow(
-    'honk.json: "channels" of h has "#Honk" and "#honk", one channel to the server: keep one',
-  );
+  test("two names of one channel, by case, are an error", () => {
+    expect(() => read({ "#Honk": { key: "a" }, "#honk": {} })).toThrow(
+      'honk.json: "channels" of irc.example.org has "#Honk" and "#honk", one channel to the server: keep one',
+    );
+  });
 });

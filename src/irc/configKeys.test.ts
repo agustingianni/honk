@@ -7,7 +7,7 @@ import { findBuffer } from "./buffers.ts";
 import { IrcManager } from "./manager.ts";
 import { reloadWith, testConfigPath } from "./testReload.ts";
 
-/** A channel's key in the config file: "channels": {"#locked": {"key": "sekrit"}}. */
+// A channel's key in the config file: "channels": {"#locked": {"key": "sekrit"}}.
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -17,6 +17,15 @@ const server = (id = ID) => m.getSnapshot().servers.find((s) => s.id === id);
 const joined = (channel: string, id = ID) => (findBuffer(server(id), channel)?.users.length ?? 0) > 0;
 const joins = () => irc.received.filter((l) => l.command === "JOIN").map((l) => l.raw);
 const config = () => ({ id: ID, host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"] });
+/** The config with #locked and its key too. */
+const locked = () => ({ ...config(), channels: ["#honk", "#locked"], channelKeys: { "#locked": "sekrit" } });
+
+/** Loads `config()` and connects, until honk is in #honk. */
+async function connectedWithHonk(): Promise<void> {
+  reloadWith(m, configPath, [config()]);
+  await m.connectServer(ID);
+  await until(() => joined("#honk"));
+}
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "Lab" });
@@ -31,7 +40,7 @@ afterEach(async () => {
 });
 
 test("a key in the config joins its channel", async () => {
-  reloadWith(m, configPath, [{ ...config(), channels: ["#honk", "#locked"], channelKeys: { "#locked": "sekrit" } }]);
+  reloadWith(m, configPath, [locked()]);
   const [loaded] = readConfigServers(configPath);
   expect(loaded?.channelKeys).toEqual({ "#locked": "sekrit" });
   await m.connectServer(ID);
@@ -40,10 +49,8 @@ test("a key in the config joins its channel", async () => {
 });
 
 test("/reload with a new keyed channel joins it with its key, with no new connection", async () => {
-  reloadWith(m, configPath, [config()]);
-  await m.connectServer(ID);
-  await until(() => joined("#honk"));
-  reloadWith(m, configPath, [{ ...config(), channels: ["#honk", "#locked"], channelKeys: { "#locked": "sekrit" } }]);
+  await connectedWithHonk();
+  reloadWith(m, configPath, [locked()]);
   await until(() => joined("#locked"));
   expect(joins()).toEqual(["JOIN #honk", "JOIN #locked sekrit"]);
 });
@@ -63,10 +70,8 @@ test("/save writes the channels as a map with their keys, and only you can read 
 });
 
 test("/reload that reconnects (a new login) still uses a key new in the file", async () => {
-  reloadWith(m, configPath, [config()]);
-  await m.connectServer(ID);
-  await until(() => joined("#honk"));
-  const said = reloadWith(m, configPath, [{ ...config(), realname: "new", channels: ["#honk", "#locked"], channelKeys: { "#locked": "sekrit" } }]);
+  await connectedWithHonk();
+  const said = reloadWith(m, configPath, [{ ...locked(), realname: "new" }]);
   expect(said).toContain("reconnected");
   await until(() => joined("#locked"));
   expect(joins().at(-1)).toContain("sekrit");

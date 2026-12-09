@@ -26,7 +26,7 @@ import { parseIgnoreList } from "./irc/ignore.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
 import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "./settings.ts";
-import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
+import { checkCommand, ConfigError, isNameList, isRecord, oneOf, readHighlights, readProxy } from "./configValues.ts";
 import { fitsJoin } from "./irc/protocol/splitter.ts";
 
 export function defaultNick(): string {
@@ -548,15 +548,17 @@ export function readChannels(
     const map = names.length > 0 ? `{ ${names.join(", ")} }` : "{}";
     throw new ConfigError(`${path}: ${where} is a list. Write it as a map of channels: "channels": ${map}`);
   }
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     throw new ConfigError(`${path}: ${where} must be a map of channels, such as {"#honk": {}, "#locked": {"key": "sekrit"}}`);
   }
+  // A name or a key a JOIN can carry: not empty, no space, comma or line break.
+  const word = (s: string) => s !== "" && fitsJoin({ name: s });
   const channels: string[] = [];
   const channelKeys: Record<string, string> = {};
   // By lowercase: the server's casemapping is not known yet, and every one folds A-Z.
   const seen = new Map<string, string>();
   for (const [name, settings] of Object.entries(value)) {
-    if (name.trim() === "" || !fitsJoin({ name })) {
+    if (!word(name)) {
       throw new ConfigError(`${path}: ${where} has ${JSON.stringify(name)}, which can't be a channel: no spaces, commas or line breaks`);
     }
     const twin = seen.get(name.toLowerCase());
@@ -564,25 +566,20 @@ export function readChannels(
       throw new ConfigError(`${path}: ${where} has ${JSON.stringify(twin)} and ${JSON.stringify(name)}, one channel to the server: keep one`);
     }
     seen.set(name.toLowerCase(), name);
-    if (!isObject(settings)) {
+    if (!isRecord(settings)) {
       throw new ConfigError(`${path}: ${JSON.stringify(name)} in ${where} must be {} or {"key": "..."}`);
     }
     for (const setting of Object.keys(settings)) {
       if (setting !== "key") throw new ConfigError(`${path}: ${JSON.stringify(name)} in ${where} has ${JSON.stringify(setting)}: a channel takes only "key"`);
     }
     const key = settings.key;
-    if (key !== undefined && (typeof key !== "string" || key === "" || !fitsJoin({ name, key }))) {
+    if (key !== undefined && (typeof key !== "string" || !word(key))) {
       throw new ConfigError(`${path}: the "key" of ${JSON.stringify(name)} in ${where} must be text with no spaces, commas or line breaks`);
     }
     channels.push(name);
     if (key !== undefined) channelKeys[name] = key;
   }
   return Object.keys(channelKeys).length > 0 ? { channels, channelKeys } : { channels };
-}
-
-/** A JSON object, not an array or null. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function readConfigFile(path: string): AppConfig | null {

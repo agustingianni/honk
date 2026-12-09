@@ -15,7 +15,7 @@ import { authMethodOf, configEntryId, configFileTarget, jsonErrorReason, matches
 import { resolvePort } from "./connectTarget.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import type { AuthMethod } from "./irc/protocol/sasl.ts";
-import { isRecord } from "./state.ts";
+import { isRecord } from "./configValues.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 /**
@@ -85,7 +85,7 @@ export function savedServer(s: {
     ...(s.username !== undefined ? { username: s.username } : {}),
     ...(s.password ? { password: s.password } : {}),
     ...(s.password && s.authMethod ? { authMethod: s.authMethod } : {}),
-    ...(s.channels.length > 0 ? { channels: Object.fromEntries(s.channels.map((c) => [c, channelSettings(s.channelKeys?.[c])])) } : {}),
+    ...(s.channels.length > 0 ? { channels: channelsEntry(s.channels, s.channelKeys) } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
     // Without TLS the config refuses it (config.ts).
     ...(s.tlsServerName && s.tls ? { tlsServerName: s.tlsServerName } : {}),
@@ -96,10 +96,7 @@ export function savedServer(s: {
 
 /** One line of JSON with spaces, as people write it: { "id": "x", "channels": ["#a", "#b"] }. */
 export function entryText(entry: SavedServer): string {
-  const members = Object.entries(entry).map(([k, v]) =>
-    k === "channels" ? `"channels": ${channelsText(v as Record<string, { key?: string }>)}` : memberText(k, v),
-  );
-  return `{ ${members.join(", ")} }`;
+  return `{ ${Object.entries(entry).map(([k, v]) => memberText(k, v)).join(", ")} }`;
 }
 
 /** One key and its value, with spaces: "channels": ["#a", "#b"]. */
@@ -107,21 +104,24 @@ export function memberText(key: string, value: unknown): string {
   return `${JSON.stringify(key)}: ${valueText(value)}`;
 }
 
-/** A channel's settings in the config: {} or {"key": "sekrit"}. */
-function channelSettings(key: string | undefined): { key?: string } {
-  return key === undefined ? {} : { key };
+/**
+ * The "channels" of a config entry: each channel with its settings, in order. The other
+ * way is readChannels in config.ts.
+ *
+ *   channelsEntry(["#honk", "#locked"], {"#locked": "sekrit"}) -> {"#honk": {}, "#locked": {"key": "sekrit"}}
+ */
+export function channelsEntry(channels: readonly string[], keys?: Readonly<Record<string, string>>): Record<string, { key?: string }> {
+  return Object.fromEntries(channels.map((c) => [c, keys?.[c] === undefined ? {} : { key: keys[c] }]));
 }
 
-/** A value on one line, with spaces: ["#a", "#b"]. */
+/** A value on one line, with spaces: ["#a", "#b"], or { "#a": {}, "#b": { "key": "k" } }. */
 export function valueText(value: unknown): string {
-  return Array.isArray(value) ? `[${value.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(value);
-}
-
-/** The "channels" of an entry, on one line with spaces: { "#a": {}, "#b": { "key": "k" } }. */
-function channelsText(channels: Record<string, { key?: string }>): string {
-  const member = ([name, c]: [string, { key?: string }]) =>
-    `${JSON.stringify(name)}: ${c.key === undefined ? "{}" : `{ "key": ${JSON.stringify(c.key)} }`}`;
-  return `{ ${Object.entries(channels).map(member).join(", ")} }`;
+  if (Array.isArray(value)) return `[${value.map((x) => JSON.stringify(x)).join(", ")}]`;
+  if (isRecord(value)) {
+    const members = Object.entries(value).map(([k, v]) => memberText(k, v));
+    return members.length === 0 ? "{}" : `{ ${members.join(", ")} }`;
+  }
+  return JSON.stringify(value);
 }
 
 /**
