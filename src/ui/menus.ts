@@ -392,7 +392,6 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
   const power = powerOver(server, buffer, nick);
   if (!power) return rows;
   const member = channelMember(server, buffer, nick);
-  // Every rank the nick has, such as "@+": `ranks`, or the one `prefix`.
   const ranks = member?.ranks ?? member?.prefix ?? "";
   /** One row that gives or takes the rank of `mode`, from whether she has it: "Op alice" runs /op, "Deop alice" /deop. */
   const toggle = (mode: string, give: string) => {

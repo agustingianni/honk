@@ -4,64 +4,61 @@ import { nameKey } from "./protocol/casemapping.ts";
 import { firstBot, UserLists } from "./userList.ts";
 
 function setup(prefix = "(ov)@+") {
+  const fold = (name: string) => nameKey(name, "rfc1459");
   let folds = 0;
   const lists = new UserLists({
     fold: (name) => {
       folds++;
-      return nameKey(name, "rfc1459");
+      return fold(name);
     },
     prefix: () => prefix,
     chanmodes: () => "beI,k,l,imnpst",
   });
-  return { lists, folds: () => folds };
+  const seen = new Map<string, NickEntry[]>();
+  /** The sorted list of `channel`, as the screen has it from takeChanged: undefined if it never had one. */
+  const list = (channel: string) => {
+    for (const [key, users] of lists.takeChanged()) seen.set(key, users);
+    return seen.get(fold(channel));
+  };
+  const shown = (channel: string) => list(channel)?.map((u) => u.prefix + u.nick);
+  return { lists, folds: () => folds, list, shown };
 }
-
-const latest = new WeakMap<UserLists, Map<string, NickEntry[]>>();
-/** The sorted list of `channel`, as the screen has it from takeChanged: undefined if it never had one. */
-function list(lists: UserLists, channel: string): NickEntry[] | undefined {
-  const seen = latest.get(lists) ?? new Map<string, NickEntry[]>();
-  latest.set(lists, seen);
-  for (const [key, users] of lists.takeChanged()) seen.set(key, users);
-  return seen.get(nameKey(channel, "rfc1459"));
-}
-
-const shown = (lists: UserLists, channel: string) => list(lists, channel)?.map((u) => u.prefix + u.nick);
 
 describe("UserLists", () => {
   test("bots come after the people, each part by rank then nick (#378)", () => {
-    const { lists } = setup();
+    const { lists, list, shown } = setup();
     lists.namesReply("#honk", "@ChanServ @alice +bob ci goose");
     lists.endOfNames("#honk");
     lists.markBot("ChanServ");
     lists.markBot("ci");
-    expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "goose", "@ChanServ", "ci"]);
-    expect(firstBot(list(lists, "#honk")!)).toBe(3);
+    expect(shown("#honk")).toEqual(["@alice", "+bob", "goose", "@ChanServ", "ci"]);
+    expect(firstBot(list("#honk")!)).toBe(3);
     expect(firstBot([{}, {}])).toBe(2);
     expect(firstBot([])).toBe(0);
   });
 
   test("NAMES replaces the list at its end, and strips user@host", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.join("#honk", "goose");
     lists.namesReply("#honk", "@alice +bob carol!c@host goose");
-    expect(shown(lists, "#honk")).toEqual(["goose"]);
+    expect(shown("#honk")).toEqual(["goose"]);
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
+    expect(shown("#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
   });
 
   test("a JOIN between your JOIN and the 366 stays, though the 353 lines miss it (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.openNames("#honk");
     lists.join("#honk", "goose");
     lists.join("#honk", "dave");
     lists.namesReply("#honk", "@alice goose");
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@alice", "dave", "goose"]);
+    expect(shown("#honk")).toEqual(["@alice", "dave", "goose"]);
     expect(lists.channelsOf("dave")).toEqual(["#honk"]);
   });
 
   test("a PART, KICK or QUIT between your JOIN and the 366 removes the nick, though the 353 lines have it (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.join("#other", "carol");
     lists.openNames("#honk");
     lists.join("#honk", "goose");
@@ -71,14 +68,14 @@ describe("UserLists", () => {
     lists.join("#other", "carol");
     lists.leave("#honk", "DAVE");
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@alice", "goose"]);
+    expect(shown("#honk")).toEqual(["@alice", "goose"]);
     expect(lists.channelsOf("bob")).toEqual([]);
     // carol came back to #other after her QUIT: the replay is for #honk only.
     expect(lists.channelsOf("carol")).toEqual(["#other"]);
   });
 
   test("a NICK between your JOIN and the 366 leaves the new nick, not the old one (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.join("#other", "erin");
     lists.openNames("#honk");
     lists.join("#honk", "goose");
@@ -89,7 +86,7 @@ describe("UserLists", () => {
     // erin is not in #honk: her NICK must not add her there.
     lists.rename("erin", "erina");
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@alicia", "+robert", "goose"]);
+    expect(shown("#honk")).toEqual(["@alicia", "+robert", "goose"]);
     expect(lists.hostOf("alicia")).toBe("a.example.org");
     expect(lists.channelsOf("alice")).toEqual([]);
     expect(lists.channelsOf("alicia")).toEqual(["#honk"]);
@@ -97,7 +94,7 @@ describe("UserLists", () => {
   });
 
   test("a replayed NICK does not overwrite someone the reply already shows with the new nick (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.openNames("#honk");
     lists.join("#honk", "goose");
     lists.join("#honk", "alice");
@@ -106,29 +103,29 @@ describe("UserLists", () => {
     lists.join("#honk", "alice");
     lists.namesReply("#honk", "@bob!b@b.example.org alice goose");
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@bob", "alice", "goose"]);
+    expect(shown("#honk")).toEqual(["@bob", "alice", "goose"]);
     expect(lists.hostOf("bob")).toBe("b.example.org");
   });
 
   test("a prefix MODE between your JOIN and the 366 stays after it (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.openNames("#honk");
     lists.join("#honk", "goose");
     lists.namesReply("#honk", "@alice bob carol goose");
     lists.mode("#honk", ["+o-o+v", "carol", "alice", "bob"]);
     lists.mode("#honk", ["+k", "secret"]);
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@carol", "+bob", "alice", "goose"]);
+    expect(shown("#honk")).toEqual(["@carol", "+bob", "alice", "goose"]);
   });
 
   test("a /names reply opens at its first 353: a refresh drops who left, and keeps what came after the 353 (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.namesReply("#honk", "@alice bob carol goose");
     lists.endOfNames("#honk");
     // /names, with nothing in between: carol is gone.
     lists.namesReply("#honk", "@alice bob goose");
     expect(lists.endOfNames("#honk", true).map((u) => u.prefix + u.nick)).toEqual(["@alice", "bob", "goose"]);
-    expect(shown(lists, "#honk")).toEqual(["@alice", "bob", "goose"]);
+    expect(shown("#honk")).toEqual(["@alice", "bob", "goose"]);
     expect(lists.channelsOf("carol")).toEqual([]);
     // /names again: bob quits and dave joins between the 353 and the 366.
     lists.namesReply("#honk", "@alice bob goose");
@@ -136,11 +133,11 @@ describe("UserLists", () => {
     lists.join("#honk", "dave");
     // The reply you see matches the list.
     expect(lists.endOfNames("#honk", true).map((u) => u.prefix + u.nick)).toEqual(["@alice", "dave", "goose"]);
-    expect(shown(lists, "#honk")).toEqual(["@alice", "dave", "goose"]);
+    expect(shown("#honk")).toEqual(["@alice", "dave", "goose"]);
   });
 
   test("the changes kept for an open NAMES reply go with forget and clear, and move with a channel rename (#543)", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     for (const drop of [() => lists.forget("#honk"), () => lists.clear()]) {
       lists.openNames("#honk");
       lists.join("#honk", "dave");
@@ -148,7 +145,7 @@ describe("UserLists", () => {
       lists.join("#honk", "goose");
       lists.namesReply("#honk", "alice goose");
       lists.endOfNames("#honk");
-      expect(shown(lists, "#honk")).toEqual(["alice", "goose"]);
+      expect(shown("#honk")).toEqual(["alice", "goose"]);
       lists.forget("#honk");
     }
     lists.openNames("#old");
@@ -157,18 +154,18 @@ describe("UserLists", () => {
     lists.renameChannel("#old", "#new");
     lists.namesReply("#new", "alice goose");
     lists.endOfNames("#new");
-    expect(shown(lists, "#new")).toEqual(["alice", "dave", "goose"]);
+    expect(shown("#new")).toEqual(["alice", "dave", "goose"]);
   });
 
   test("a NAMES reply you asked for comes back sorted, and one for a channel honk is not in is not kept (#365)", () => {
-    const { lists } = setup();
+    const { lists, list, shown } = setup();
     lists.join("#honk", "goose");
     lists.namesReply("#honk", "carol +bob goose @alice");
     expect(lists.endOfNames("#honk", true).map((u) => u.prefix + u.nick)).toEqual(["@alice", "+bob", "carol", "goose"]);
-    expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
+    expect(shown("#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
     lists.namesReply("#elsewhere", "dave @erin");
     expect(lists.endOfNames("#elsewhere", true).map((u) => u.prefix + u.nick)).toEqual(["@erin", "dave"]);
-    expect(list(lists, "#elsewhere")).toBeUndefined();
+    expect(list("#elsewhere")).toBeUndefined();
     expect(lists.channelsOf("dave")).toEqual([]);
   });
 
@@ -193,46 +190,46 @@ describe("UserLists", () => {
   });
 
   test("#187: nicks sort without case, as the server folds them, after the modes", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.namesReply("#honk", "Zed alice Bob carol +Vee +amy @Op");
     lists.endOfNames("#honk");
-    expect(shown(lists, "#honk")).toEqual(["@Op", "+amy", "+Vee", "alice", "Bob", "carol", "Zed"]);
+    expect(shown("#honk")).toEqual(["@Op", "+amy", "+Vee", "alice", "Bob", "carol", "Zed"]);
   });
 
   test("MODE gives and takes prefixes, and the highest one shows", () => {
-    const { lists } = setup("(qaohv)~&@%+");
+    const { lists, shown } = setup("(qaohv)~&@%+");
     lists.namesReply("#honk", "alice bob");
     lists.endOfNames("#honk");
     lists.mode("#honk", ["+ov", "alice", "alice"]);
     lists.mode("#honk", ["+h", "bob"]);
-    expect(shown(lists, "#honk")).toEqual(["@alice", "%bob"]);
+    expect(shown("#honk")).toEqual(["@alice", "%bob"]);
     lists.mode("#honk", ["-o", "alice"]);
-    expect(shown(lists, "#honk")).toEqual(["%bob", "+alice"]);
+    expect(shown("#honk")).toEqual(["%bob", "+alice"]);
   });
 
   test("a user with more than one rank lists them all in `ranks`, for the nick menu (#27)", () => {
-    const { lists } = setup();
+    const { lists, list } = setup();
     lists.namesReply("#honk", "@+alice bob");
     lists.endOfNames("#honk");
-    expect(list(lists, "#honk")).toEqual([
+    expect(list("#honk")).toEqual([
       { prefix: "@", ranks: "@+", nick: "alice" },
       { prefix: "", nick: "bob" },
     ]);
     lists.mode("#honk", ["-v", "alice"]);
-    expect(list(lists, "#honk")?.[0]).toEqual({ prefix: "@", nick: "alice" });
+    expect(list("#honk")?.[0]).toEqual({ prefix: "@", nick: "alice" });
   });
 
   test("QUIT and NICK touch only that nick's channels, and say which", () => {
-    const { lists } = setup();
+    const { lists, shown } = setup();
     lists.join("#a", "bob");
     lists.join("#b", "bob");
     lists.join("#c", "alice");
     expect(lists.rename("BOB", "robert").sort()).toEqual(["#a", "#b"]);
-    expect(shown(lists, "#a")).toEqual(["robert"]);
+    expect(shown("#a")).toEqual(["robert"]);
     expect(lists.quit("Robert").sort()).toEqual(["#a", "#b"]);
-    expect(shown(lists, "#a")).toEqual([]);
+    expect(shown("#a")).toEqual([]);
     expect(lists.quit("nobody")).toEqual([]);
-    expect(shown(lists, "#c")).toEqual(["alice"]);
+    expect(shown("#c")).toEqual(["alice"]);
   });
 
   test("#204: a QUIT's work does not grow with the size of the channels", () => {
@@ -278,8 +275,8 @@ describe("UserLists", () => {
   });
 
   test("away (#189): a NICK moves it, and it goes on a QUIT, a PART from the last shared channel, or a new NAMES without the nick", () => {
-    const { lists } = setup();
-    const away = (channel: string) => list(lists, channel)!.filter((u) => u.away).map((u) => u.nick);
+    const { lists, list } = setup();
+    const away = (channel: string) => list(channel)!.filter((u) => u.away).map((u) => u.nick);
     lists.namesReply("#a", "goose alice bob carol");
     lists.endOfNames("#a");
     lists.join("#b", "carol");
