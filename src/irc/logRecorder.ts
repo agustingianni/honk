@@ -351,13 +351,7 @@ export class LogRecorder {
       event: (v, tags) => {
         const found = eventOf(v, this.host.chantypes(serverId));
         const lineTarget = found?.channel || target;
-        if (!found || !lineTarget) return;
-        const line = this.eventLine(serverId, found.event, tags);
-        // Your own JOIN stays out: most are honk's joins at a restart or a reconnect,
-        // which say nothing (see IrcManager.onOwnJoin), and a /join's is in the Log
-        // already. It still counts for the gap check.
-        if (line.kind === "join" && line.self) noteTime(line);
-        else addLine(lineTarget, line);
+        if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, tags));
       },
       end: (page) => {
         if (backfill) this.backfill.pageEnded(serverId, backfill, { ...page, times });

@@ -42,6 +42,11 @@ export type ProtocolEvent =
       readonly history: boolean;
       /** Our JOIN that a Bouncer replayed: not a new join, so no "You joined" (#51). */
       readonly replayed: boolean;
+      /**
+       * The echo of a JOIN honk sent on its own, at login or to rejoin after a
+       * reconnect: no "You joined" either, or each restart would add one.
+       */
+      readonly ownJoin: boolean;
       /** For a KICK of us: the channel's key, which the Session forgets, for a /join back. */
       readonly kickedKey: string | undefined;
       /** For a 442 or 403: it answered a PART we sent (see Session.part), so we are out. */

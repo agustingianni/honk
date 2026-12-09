@@ -642,7 +642,7 @@ export class IrcManager {
     renameBuffer: (serverId, from, to) => this.renameBuffer(this.handle(serverId), from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(this.handle(serverId), from, into),
     renameChannel: (serverId, from, to) => this.onChannelRenamed(this.handle(serverId), from, to),
-    ownJoin: (serverId, v, buf, tags, replayed) => this.onOwnJoin(serverId, v, buf, tags, replayed),
+    ownJoin: (serverId, channel, buf, tags, replayed, own) => this.onOwnJoin(serverId, channel, buf, tags, replayed, own),
     emit: () => this.emit(),
   });
   /** PRIVMSG, actions and NOTICE as they arrive. See chat.ts. */
@@ -1981,8 +1981,6 @@ export class IrcManager {
     const first = !conn.joined;
     conn.joined = true;
     if (session.isBouncer && restored.length > 0) return;
-    // The Session's own rejoin after a reconnect is honk's too.
-    const rejoining = session.rejoining.map((c) => c.name);
     const pending = new Set(
       [...session.channels, ...session.rejoining].map((c) => this.key(serverId, c.name)),
     );
@@ -1995,10 +1993,8 @@ export class IrcManager {
       const joinKey = h.control.joins.key(name);
       want.push(joinKey ? { name, key: joinKey } : { name });
     }
-    const auto = [...want.map((c) => c.name), ...rejoining];
-    h.control.joins.autoJoining(auto, first);
     if (want.length === 0) return;
-    for (const r of session.join(want).refused) {
+    for (const r of session.join(want, { own: true }).refused) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
       this.reopen.joinFailed(serverId, r.name);
     }
@@ -2160,7 +2156,7 @@ export class IrcManager {
         return this.onTagmsg(h, v, msg.tags, fresh);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
+        this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line), ev.ownJoin);
         if (fresh) conn.users.seen(msg.source);
         // A bot's JOIN has the bot tag too (#671), so a quiet bot is marked. After the
         // join: markBot keeps only a nick in one of your channels.
@@ -2299,17 +2295,17 @@ export class IrcManager {
   }
 
   /**
-   * Your own JOIN: the focus, the "You joined" Line and its row in the Log, and the
-   * channel's latest History. See Membership.join.
+   * Your own JOIN: the focus, the "You joined" Line, and the channel's latest History.
+   * See Membership.join. `own`: honk sent it on its own, at login or to rejoin.
    */
   private onOwnJoin(
     serverId: string,
-    v: ViewOf<"join">,
+    channel: string,
     buf: BufferState | null,
     joinTags: LineTags,
     replayed: boolean,
+    own: boolean,
   ): void {
-    const { channel } = v;
     const h = this.handles.get(serverId);
     if (!h?.conn) return;
     const conn = h.conn;
@@ -2340,16 +2336,16 @@ export class IrcManager {
     }
     // With the JOIN's msgid and time, the same Line from the Log is a Replay of
     // this one, whatever the clocks say and however the server cases the name. A join
-    // honk made on its own, at startup or after a reconnect, says nothing: each restart
-    // would add one more "You joined" to the channel.
-    if (!replayed && joined !== "auto") {
-      this.logRecorder?.event(serverId, channel, joinTags, v);
+    // honk made on its own, at login or after a reconnect, says nothing: each restart
+    // would add one more "You joined" to the channel. A /join of a channel honk was
+    // joining anyway still says it.
+    if (!replayed && (!own || requested)) {
       this.pushMessage(
         serverId,
         channel,
         makeMessage("join", selfJoinText(channel), { tags: joinTags, isSelf: true }),
       );
-    } else if (joined === "auto" && this.active?.serverId === serverId && this.same(serverId, this.active.buffer, channel)) {
+    } else if (!replayed && this.active?.serverId === serverId && this.same(serverId, this.active.buffer, channel)) {
       // No Line starts the read marker's timer, so the join does: a marker the old
       // connection lost goes out again (see ReadMarkerTracker.onConnected).
       this.readMarkerTracker.onNewLine();
@@ -2968,17 +2964,22 @@ export class IrcManager {
 
   /**
    * Up to `limit` Lines of Buffer `name` from the Log, as Log.scrollback reads them, but
-   * without the Lines of people you ignore (#361). The Log keeps only their nick, so an
-   * entry for a host hides nothing here. Older pages are read until `limit` Lines are
-   * found or the Log has no more, so a run of ignored Lines does not end the scrollback.
+   * without your own joins, and without the Lines of people you ignore (#361). The Log
+   * keeps every JOIN, so the History copy of one is a Replay, but most of yours are
+   * honk's joins at a restart or a reconnect, which say nothing (see onOwnJoin). The Log
+   * keeps only an ignored person's nick, so an entry for a host hides nothing here.
+   * Older pages are read until `limit` Lines are found or the Log has no more, so a run
+   * of hidden Lines does not end the scrollback.
    */
   private shownScrollback(log: Log, h: ServerHandle, name: string, before?: LineCursor, limit = SCROLLBACK_LINES): StoredLine[] {
     const serverId = h.state.id;
-    const first = log.scrollback(serverId, name, before, limit);
-    if (this.ignoreList(serverId).length === 0) return first;
+    const ignoring = this.ignoreList(serverId).length > 0;
     // A Line of yours under an older nick is still yours.
-    const shown = (rows: StoredLine[]) => rows.filter((r) => r.self || !this.ignores(serverId, r.nick, ignoreTypeOf(r.kind)));
-    let rows = first;
+    const shown = (rows: StoredLine[]) =>
+      rows.filter((r) =>
+        r.self ? r.kind !== "join" : !ignoring || !this.ignores(serverId, r.nick, ignoreTypeOf(r.kind)),
+      );
+    let rows = log.scrollback(serverId, name, before, limit);
     // Newest page first; flattened oldest first at the end.
     const pages = [shown(rows)];
     let count = pages[0]!.length;

@@ -47,7 +47,7 @@ function setup(...buffers: string[]) {
     renameBuffer: (_id, from, to) => void renameBuffer(server, from, to),
     mergeBuffer: (_id, from, into) => void mergeBuffers(server, from, into),
     renameChannel: () => {},
-    ownJoin: (_id, v) => void own.push(v.channel),
+    ownJoin: (_id, channel) => void own.push(channel),
     emit: () => {},
   };
   const users = new UserLists({ fold: (n) => nameKey(n, "rfc1459"), prefix: () => "(ov)@+", chanmodes: () => "beI,k,l,imnpst" });

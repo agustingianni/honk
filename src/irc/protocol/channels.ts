@@ -86,6 +86,13 @@ export class Channels {
   private readonly pending = new Map<string, string | undefined>();
   /** Our JOINs that a Bouncer replayed. */
   private readonly replays = new WeakSet<Line>();
+  /**
+   * Channels in `pending` whose JOIN honk sent on its own (see sentJoins), until the
+   * echo, a refusal, or a new connection.
+   */
+  private readonly ownPending = new Set<string>();
+  /** Echoes of the JOINs in ownPending. See isOwnJoin. */
+  private readonly ownJoins = new WeakSet<Line>();
   /** The key of the channel each KICK of us removed, by the KICK line. See kickedKey. */
   private readonly kickKeys = new WeakMap<Line, string>();
   /**
@@ -107,6 +114,7 @@ export class Channels {
     for (const [k, j] of this.joined) this.rejoin.set(k, j);
     this.joined.clear();
     this.pending.clear();
+    this.ownPending.clear();
     this.parting.clear();
   }
 
@@ -166,11 +174,17 @@ export class Channels {
     return this.joined.has(k) || this.pending.has(k);
   }
 
-  /** The JOINs of `channels` are sent. Their keys wait for the echo: see wantsIn. */
-  sentJoins(channels: readonly ChannelJoin[]): void {
+  /**
+   * The JOINs of `channels` are sent. Their keys wait for the echo: see wantsIn. `own`:
+   * honk sent them on its own, at login or to rejoin after a reconnect (see isOwnJoin).
+   * A JOIN you asked for replaces that.
+   */
+  sentJoins(channels: readonly ChannelJoin[], own = false): void {
     for (const c of channels) {
       const k = this.fold(c.name);
       this.pending.set(k, c.key ?? this.pending.get(k));
+      if (own) this.ownPending.add(k);
+      else this.ownPending.delete(k);
     }
   }
 
@@ -200,6 +214,14 @@ export class Channels {
     return this.replays.has(line);
   }
 
+  /**
+   * True when `line` is the echo of a JOIN honk sent on its own: at login, or to rejoin
+   * after a reconnect. Nobody asked for it, so it is no news.
+   */
+  isOwnJoin(line: Line): boolean {
+    return this.ownJoins.has(line);
+  }
+
   readonly onIncoming = (i: Incoming): void => {
     if (i.kind !== "line" || historyOf(i)) return;
     const m = i.msg;
@@ -210,6 +232,7 @@ export class Channels {
           const k = this.fold(ch);
           if (this.parting.has(k)) return;
           if (this.joined.has(k) || this.ctx.replaying()) this.replays.add(i);
+          if (this.ownPending.delete(k)) this.ownJoins.add(i);
           const key = this.pending.get(k) ?? this.joined.get(k)?.key ?? this.rejoin.get(k)?.key;
           this.joined.set(k, { name: ch, key });
           this.pending.delete(k);
@@ -229,7 +252,23 @@ export class Channels {
       case "442": // ERR_NOTONCHANNEL
       case "403": // ERR_NOSUCHCHANNEL
         if (this.parting.delete(this.fold(m.params[1] ?? ""))) this.partAnswers.add(i);
+        this.ownPending.delete(this.fold(m.params[1] ?? ""));
         return;
+      // A refused JOIN: a later one of that channel is not honk's own.
+      case "405": // ERR_TOOMANYCHANNELS
+      case "471": // ERR_CHANNELISFULL
+      case "473": // ERR_INVITEONLYCHAN
+      case "474": // ERR_BANNEDFROMCHAN
+      case "475": // ERR_BADCHANNELKEY
+      case "477": // ERR_NEEDREGGEDNICK
+      case "489": // ERR_SECUREONLYCHAN
+        this.ownPending.delete(this.fold(m.params[1] ?? ""));
+        return;
+      case "470": {
+        // ERR_LINKCHANNEL: the JOIN of params[1] lands in params[2].
+        if (this.ownPending.delete(this.fold(m.params[1] ?? "")) && m.params[2]) this.ownPending.add(this.fold(m.params[2]));
+        return;
+      }
       case "MODE":
         return this.onModes(ch, m.params.slice(1));
       case "RENAME": {
@@ -283,6 +322,7 @@ export class Channels {
   private forget(name: string): string {
     const k = this.fold(name);
     this.parting.delete(k);
+    this.ownPending.delete(k);
     this.joined.delete(k);
     this.rejoin.delete(k);
     return k;

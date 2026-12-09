@@ -183,17 +183,18 @@ test("live lines, Events, and your line with its Echo each enter the Log once", 
 
   const all = rows();
   expect(all.map((r) => [r.kind, r.nick, r.text])).toEqual([
+    ["join", "goose", ""],
     ["message", "alice", "hello goose"],
     ["message", "goose", "hi all"],
     ["part", "bob", "bye"],
     ["nick", "carol", ""],
   ]);
   expect(all.every((r) => r.buffer === "#honk")).toBe(true);
-  expect(all[0]).toMatchObject({ mention: 1, self: 0, ts_server: 1 });
+  expect(all[1]).toMatchObject({ mention: 1, self: 0, ts_server: 1 });
   // The Echo gave your line the server's msgid and time.
-  expect(all[1]).toMatchObject({ self: 1, ts_server: 1 });
-  expect(all[1]!.msgid).toStartWith("m");
-  expect(all[3]!.subject).toBe("caroline");
+  expect(all[2]).toMatchObject({ self: 1, ts_server: 1 });
+  expect(all[2]!.msgid).toStartWith("m");
+  expect(all[4]!.subject).toBe("caroline");
   checkIndex();
 });
 
@@ -796,24 +797,25 @@ test("loadOlder above a Line not from the Log keeps the Log's Lines of the same 
 test("scrolling to the top of a channel you just joined shows your join once", async () => {
   const { manager, server, rows } = await connect();
   manager.handleInput("/join #new");
-  await until(() => rows().some((r) => r.kind === "join" && r.self === 1));
+  await until(() => rows().some((r) => r.kind === "join" && r.self === 1 && r.buffer === "#new"));
   expect(manager.loadOlder("net", "#new")).toBe(0);
   await Promise.resolve();
   const joins = server().buffers["#new"]!.messages.filter((x) => x.kind === "join");
   expect(joins.map((x) => x.text)).toEqual(["You joined #new"]);
 });
 
-test("honk's own join at startup writes no Log row, and the next start shows no 'You joined'", async () => {
-  const { fake, rows, texts, start } = await connect();
+test("after a restart, the Log's rows of your own joins show no 'You joined', and honk's rejoin shows none either", async () => {
+  const { fake, rows, start } = await connect();
   fake.say("alice", "#honk", "before");
-  await until(() => texts().includes("before"));
+  await until(() => rows().some((r) => r.text === "before"));
   quitSynced();
   await start();
   const onScreen = () => shown(m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages);
   await until(() => onScreen().includes("before"));
   fake.say("alice", "#honk", "after");
   await until(() => onScreen().includes("after"));
-  expect(rows().filter((r) => r.kind === "join")).toEqual([]);
+  // The Log keeps every JOIN, so a History copy of one is a Replay.
+  expect(rows().filter((r) => r.kind === "join" && r.self === 1).length).toBeGreaterThan(0);
   expect(onScreen()).toEqual(["before", "after"]);
 });
 
@@ -823,7 +825,7 @@ test("your join shows once at the top even when the server clock is behind or th
   fake.sendRaw(`@msgid=j1;time=${behind} :goose!goose@fake.host JOIN #skew`);
   // The Buffer is #honk; the server writes the name in other case.
   fake.sendRaw(`@msgid=j2 :goose!goose@fake.host JOIN #HONK`);
-  await until(() => rows().filter((r) => r.kind === "join" && r.self === 1).length === 2);
+  await until(() => rows().filter((r) => r.kind === "join" && r.self === 1).length === 3);
   for (const name of ["#skew", "#honk"]) {
     while (manager.loadOlder("net", name) > 0);
     await Promise.resolve();
@@ -1156,7 +1158,7 @@ test("a JOIN in a History batch enters the Log once, and still once after the ba
 test("PART, KICK, QUIT and NICK Events and topics in History enter the Log as they do live", async () => {
   const { fake, manager, rows } = await connect();
   for (const nick of ["dave", "erin", "frank", "gina"]) fake.join(nick, "#honk");
-  await until(() => rows().filter((r) => r.kind === "join").length === 4);
+  await until(() => rows().filter((r) => r.kind === "join").length === 5);
   log!.setSyncMarker("net", Date.now());
   await whileAway(manager, () => {
     fake.part("dave", "#honk", "bye");

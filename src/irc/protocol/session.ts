@@ -533,6 +533,7 @@ export class Session implements Disposable {
         view: view(i.msg),
         history: historyOf(i) !== undefined,
         replayed,
+        ownJoin: this.channelState.isOwnJoin(i),
         kickedKey: this.channelState.kickedKey(i),
         answersPart: this.channelState.answersPart(i),
         nickBefore: this.nickBefore,
@@ -782,10 +783,10 @@ export class Session implements Disposable {
    *   join([{ name: "#b" }, { name: "#c" }])
    *   -> { lines: ["JOIN #b"], refused: [{ name: "#c", limit: 2, ... }] }
    */
-  join(channels: readonly ChannelJoin[]): JoinResult {
+  join(channels: readonly ChannelJoin[], o: { own?: boolean } = {}): JoinResult {
     if (this.st.kind !== "registered") return { lines: [], refused: [] };
     const { sending, refused } = this.channelState.admit(channels);
-    const lines = this.sendJoins(sending, (l) => this.write(l, "user"));
+    const lines = this.sendJoins(sending, (l) => this.write(l, "user"), o.own);
     return { lines, refused };
   }
 
@@ -1609,14 +1610,14 @@ export class Session implements Disposable {
     const list = this.channelState.toRejoin();
     if (list.length === 0) return;
     this.trace({ kind: "note", text: `rejoining ${list.length} channels` });
-    this.sendJoins(list, (l) => a.queue.push(l, "user"));
+    this.sendJoins(list, (l) => a.queue.push(l, "user"), true);
   }
 
   /** Sends JOIN lines for `channels` through `push`, and notes them (see Channels.wantsIn). */
-  private sendJoins(channels: readonly ChannelJoin[], push: (line: string) => void): string[] {
+  private sendJoins(channels: readonly ChannelJoin[], push: (line: string) => void, own = false): string[] {
     const lines = packJoin(channels, { targmax: this.isupport.targmax("JOIN") });
     for (const l of lines) push(l);
-    this.channelState.sentJoins(channels);
+    this.channelState.sentJoins(channels, own);
     return lines;
   }
 

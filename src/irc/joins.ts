@@ -6,7 +6,6 @@
  *   /part #honk    -> left: a reconnect does not join it again
  *   KICK #honk     -> its key is kept, for the /join back
  *   /cycle #honk   -> a refused JOIN counts as a kick
- *   auto-join      -> its JOIN says no "You joined": a restart or a reconnect is no news
  *   /join 0        -> each PART that follows counts as a /part
  *
  * Each server has its own Joins, so nothing here takes a server id, and it folds the
@@ -58,29 +57,13 @@ export class Joins {
   private leavingAll = false;
   /** The channels you ran /join for, by key, with when the request expires. */
   private readonly asked = new Map<string, number>();
-  /**
-   * Channels honk joins on its own, by key, until their JOIN: the config's channels and
-   * the open ones at startup, and the rejoin after a reconnect. Each login starts it again.
-   */
-  private readonly auto = new Set<string>();
 
   constructor(private readonly host: JoinsHost) {}
-
-  /**
-   * Honk joins `channels` on its own: their JOINs are "auto" (see joined). A new
-   * `login` forgets the channels of the login before whose JOIN never came. A reload
-   * of the config adds to them: the rejoin of this login may still be on its way.
-   */
-  autoJoining(channels: readonly string[], login: boolean): void {
-    if (login) this.auto.clear();
-    for (const name of channels) this.auto.add(this.host.fold(name));
-  }
 
   /** You ran /join for `channel`: its JOIN moves the view there, and you want it back. */
   ask(channel: string): void {
     const key = this.host.fold(channel);
     this.asked.set(key, Date.now() + ASKED_JOIN_TTL_MS);
-    this.auto.delete(key);
     // You want it back: its JOIN opens the buffer, and a reconnect rejoins it.
     this.left.delete(key);
   }
@@ -96,10 +79,9 @@ export class Joins {
   /**
    * Your JOIN of `channel` came. "part" for a channel you closed that a Bouncer replays:
    * the manager leaves it now. "asked" for one you ran /join for, whose topic then
-   * shows (see endTopicWait). "auto" for one honk joined on its own (see autoJoining):
-   * it gets no "You joined" Line. Else "joined": the server put you in it.
+   * shows (see endTopicWait). Else "joined".
    */
-  joined(channel: string, replayed: boolean): "part" | "asked" | "auto" | "joined" {
+  joined(channel: string, replayed: boolean): "part" | "asked" | "joined" {
     // A JOIN after a /join 0: the PARTs it sent came before.
     this.leavingAll = false;
     const key = this.host.fold(channel);
@@ -111,8 +93,7 @@ export class Joins {
       this.left.delete(key);
     }
     this.keys.delete(key);
-    const auto = this.auto.delete(key);
-    if (!this.takeAsked(channel)) return auto ? "auto" : "joined";
+    if (!this.takeAsked(channel)) return "joined";
     this.topicOnJoin.add(key);
     return "asked";
   }
@@ -131,7 +112,6 @@ export class Joins {
     const key = this.host.fold(channel);
     this.left.set(key, channel);
     this.asked.delete(key);
-    this.auto.delete(key);
     this.keys.delete(key);
   }
 

@@ -862,3 +862,19 @@ test("#158: an STS policy from a TLS connection is kept, and the next honk uses 
     `Connecting to localhost:${irc.port} (TLS: the server asked for it on an earlier connection) as goose...`,
   );
 });
+
+test("with the NickServ method, the rejoin after a reconnect says no 'You joined', though its JOIN comes before the login", async () => {
+  await nickservLogin();
+  await until(() => joined("#honk"));
+  const joins = received("JOIN").length;
+  const identify = irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "NickServ", 5000);
+  irc.drop();
+  // The Session rejoins at the end of the MOTD; honk's ready waits for the 900.
+  await until(() => received("JOIN").length > joins);
+  await until(() => joined("#honk"));
+  await identify;
+  irc.sendRaw(":fake.irc 900 $NICK goose!goose@fake.host goose :You are now logged in as goose");
+  irc.say("alice", "#honk", "fence");
+  await until(() => texts("#honk").includes("fence"));
+  expect(texts("#honk").filter((t) => t.startsWith("You joined"))).toEqual([]);
+});
