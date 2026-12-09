@@ -98,13 +98,13 @@ const DECLARED_TYPES: ReadonlyMap<string, ImageFormat> = new Map([
   ["image/webp", "webp"],
 ]);
 
-const REQUEST_HEADERS = {
+/** The headers of every request after Host: nothing about you. */
+const REQUEST_HEADERS =
   // Generic: no honk version for the image host to log.
-  "User-Agent": "Mozilla/5.0",
-  Accept: "image/png,image/jpeg,image/gif,image/webp",
-  "Accept-Encoding": "identity",
-  Connection: "close",
-};
+  "User-Agent: Mozilla/5.0\r\n" +
+  "Accept: image/png,image/jpeg,image/gif,image/webp\r\n" +
+  "Accept-Encoding: identity\r\n" +
+  "Connection: close\r\n";
 
 /** Text from a URL or the network, safe to show and short. */
 function shown(text: string, max = 80): string {
@@ -251,7 +251,9 @@ class Body {
     private readonly mode: { kind: "length"; length: number } | { kind: "chunked" } | { kind: "close" },
     private readonly maxBytes: number,
     private readonly url: URL,
-  ) {}
+  ) {
+    if (mode.kind === "length" && mode.length === 0) this.complete = true;
+  }
 
   /** The body has no length: the server closing the connection ends it. */
   get endsWithClose(): boolean {
@@ -436,9 +438,7 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
     sock.once("error", onError);
     // Paused by socks5Connect, so no byte is lost before "data" is listened to.
     sock.resume();
-    // A GET with REQUEST_HEADERS, and nothing about you.
-    const fields = Object.entries(REQUEST_HEADERS).map(([k, v]) => `${k}: ${v}\r\n`).join("");
-    sock.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${fields}\r\n`);
+    sock.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${REQUEST_HEADERS}\r\n`);
   });
 }
 
