@@ -1067,11 +1067,6 @@ export class IrcManager {
     if (!this.hidingLine) this.pushMessage(serverId, buffer, message);
   }
 
-  /** True if `text` names your nick now or one of your Highlight words. See namesYou for the rest. */
-  private isMentionIn(serverId: string, text: string): boolean {
-    return isMentionIn(this.handles.get(serverId)?.state, text, this.highlightsOf(serverId));
-  }
-
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
   private key(serverId: string, name: string): string {
     return nameKey(name, this.casemapping(serverId));
@@ -3758,12 +3753,14 @@ export class IrcManager {
    * then it counts until you change nick.
    */
   private namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean {
-    if (this.isMentionIn(serverId, text)) return true;
-    const missed = this.handles.get(serverId)?.control.missed;
+    const h = this.handles.get(serverId);
+    if (isMentionIn(h?.state, text, this.highlightsOf(serverId))) return true;
+    const missed = h?.control.missed;
     if (historyTime !== undefined) {
       return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), historyTime));
     }
-    const regaining = this.handles.get(serverId)?.conn?.nickWatch.regaining();
+    const regaining = h?.conn?.nickWatch.regaining();
+    if (regaining === undefined) return false;
     return this.same(serverId, regaining, missed?.began()?.nick) && this.namesNick(serverId, text, regaining);
   }
 
