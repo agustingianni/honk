@@ -203,12 +203,11 @@ export class Outbox {
     const message = makeMessage(kind, text, { from: nick, isSelf: true });
     message.delivery = "pending";
     this.host.show(serverId, target, message);
-    const bufferName = target;
     // With echo-message the server sends the line back. A line to yourself comes back
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
-    const line: SentLine = { bufferName, messageId: message.id, echoed, ...(multiline && { multiline }) };
-    if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, echoParts);
+    const line: SentLine = { bufferName: target, messageId: message.id, echoed, ...(multiline && { multiline }) };
+    if (echoed) this.echoes.add(serverId, nameKey(target, casemapping), message.id, echoParts);
     // Its delivery check starts when its last wire line leaves the send queue. See sent.
     const queue = this.queue(serverId);
     const last = wires.length - 1;

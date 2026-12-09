@@ -102,7 +102,7 @@ test("casing-only RENAME updates the Buffer name and keeps its Lines", async () 
   // One Buffer, now spelled "#Honk".
   await until(() => buf("#honk")?.name === "#Honk");
   expect(server().bufferOrder.filter((key) => key.toLowerCase() === "#honk")).toHaveLength(1);
-  expect(m!.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#Honk" });
+  expect(findBuffer(server(), m!.getSnapshot().active!.buffer)?.name).toBe("#Honk");
   expect(texts("#Honk")).toContain("hello");
   expect(texts("#Honk")).toContain("fake.irc renamed #honk to #Honk (capitalized)");
 });

@@ -866,11 +866,13 @@ export function Omnibox({
       }
       // Stays open, so Enter again moves the pin one more place.
       if (active && pins.length > 1 && isPinned(pins, active.serverId, active.buffer)) {
+        const shown = findBuffer(activeServer, active.buffer);
+        const activeName = shown ? bufferDisplayName(shown) : active.buffer;
         for (const [verb, delta] of [["Up", -1], ["Down", 1]] as const) {
           add({
             id: `cmd-pin-${verb.toLowerCase()}`,
             label: `Sidebar: Move Pin ${verb}`,
-            detail: active.buffer,
+            detail: activeName,
             keepOpen: true,
             onSelect: () => onMovePin(active.serverId, active.buffer, delta),
           });

@@ -474,6 +474,13 @@ export interface ServerState {
    */
   casemapping: Casemapping;
   /**
+   * The casemapping the keys of `buffers` were made with (see bufferKey). It takes
+   * `casemapping` once the connection settles it (IrcManager.settleCasemapping), not at
+   * the default each connection starts from: on an ascii server, "#[x]" and "#{x}" stay
+   * two Buffers across a reconnect. Not across a restart: each run starts at the default.
+   */
+  bufferCasemapping: Casemapping;
+  /**
    * The characters a channel name starts with, from CHANTYPES. Like casemapping, each
    * connection starts at the default ("#&") and takes the server's 005 value.
    */

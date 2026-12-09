@@ -77,6 +77,7 @@ export function demoServers(now: number): ServerState[] {
       status: "connected",
       nick: DEMO_NICK,
       casemapping: DEFAULT_CASEMAPPING,
+      bufferCasemapping: DEFAULT_CASEMAPPING,
       chantypes: DEFAULT_CHANTYPES,
       tls: true,
       buffers: {},

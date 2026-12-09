@@ -5,9 +5,14 @@
  * Buffer if it has to, and tells React (IrcManager.emit).
  *
  * A Buffer's name ignores case, the way this server compares names (its CASEMAPPING).
+ * So `server.buffers` is keyed by the folded name (bufferKey), and the name as the
+ * server and you spell it is BufferState.name:
+ *
+ *   buffers = { "#rust": { name: "#Rust", ... }, "dave": { name: "Dave", ... } }
  */
 
 import { casemappingOf, sameNick, STATUS_BUFFER, viaServer } from "./names.ts";
+import { nameKey } from "./protocol/casemapping.ts";
 import { parsePrefix } from "./protocol/channels.ts";
 import { DEFAULT_PREFIX } from "./protocol/isupport.ts";
 import type { BufferKey, BufferKind, BufferName, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
@@ -49,34 +54,32 @@ export function sortBufferOrder(server: ServerState, order: BufferKey[]): Buffer
   });
 }
 
-/** The names of a server's DM Buffers, in sidebar order. */
-export function dmNames(server: ServerState): string[] {
+/** The names of a server's Buffers of this kind, in sidebar order. */
+function namesOf(server: ServerState, kind: BufferKind): string[] {
   return server.bufferOrder.flatMap((key) => {
     const buf = server.buffers[key];
-    return buf?.kind === "dm" ? [buf.name] : [];
+    return buf?.kind === kind ? [buf.name] : [];
   });
+}
+
+/** The names of a server's DM Buffers, in sidebar order. */
+export function dmNames(server: ServerState): string[] {
+  return namesOf(server, "dm");
 }
 
 /** The names of a server's channel Buffers, in sidebar order. */
 export function channelNames(server: ServerState): string[] {
-  return server.bufferOrder.flatMap((key) => {
-    const buf = server.buffers[key];
-    return buf?.kind === "channel" ? [buf.name] : [];
-  });
+  return namesOf(server, "channel");
 }
 
 /**
- * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
- * case-insensitive), or `name` itself if there is none yet.
+ * The key of the Buffer called `name`: the name folded with the server's casemapping,
+ * as IRC nicks and channels ignore case. "#Rust" and "#rust" have the key "#rust".
+ * The casemapping is ServerState.bufferCasemapping, which follows the server's once a
+ * connection settles it.
  */
 export function bufferKey(server: ServerState, name: string): BufferKey {
-  if (server.buffers[name as BufferKey]) return name as BufferKey;
-  return server.bufferOrder.find((b) => same(server, b, name)) ?? (name as BufferKey);
-}
-
-/** True when this server sees two names as one: "#Rust" and "#rust". */
-function same(server: ServerState, a: string, b: string): boolean {
-  return sameNick(a, b, casemappingOf(server));
+  return nameKey(name, server.bufferCasemapping) as BufferKey;
 }
 
 /**
@@ -144,25 +147,33 @@ export function addBuffer(server: ServerState, buf: BufferState): void {
 
 /**
  * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
- * Returns the old key if it renamed.
+ * Returns the old and the new key if it renamed. A change of case only, "dave" to
+ * "Dave", keeps the key: only the name changes.
  */
-export function renameBuffer(server: ServerState, from: string, to: string): BufferKey | undefined {
+export function renameBuffer(
+  server: ServerState,
+  from: string,
+  to: string,
+): { from: BufferKey; to: BufferKey } | undefined {
   const key = bufferKey(server, from);
   const buf = server.buffers[key];
-  if (!buf || key === to) return undefined;
+  if (!buf || buf.name === to) return undefined;
   // "*Status" from a bouncer matches "*status" ignoring case; the status buffer keeps its name.
-  if (key === STATUS_BUFFER || same(server, to, STATUS_BUFFER)) return undefined;
   const toKey = bufferKey(server, to);
-  if (toKey !== key && server.buffers[toKey]) return undefined;
+  if (key === STATUS_BUFFER || toKey === STATUS_BUFFER) return undefined;
+  if (toKey === key) {
+    putBuffer(server, key, { ...buf, name: to });
+    return { from: key, to: key };
+  }
+  if (server.buffers[toKey]) return undefined;
 
-  const newKey = to as BufferKey;
   const { [key]: _, ...rest } = server.buffers;
-  server.buffers = { ...rest, [newKey]: { ...buf, name: to } };
+  server.buffers = { ...rest, [toKey]: { ...buf, name: to } };
   server.bufferOrder = sortBufferOrder(
     server,
-    server.bufferOrder.map((b) => (b === key ? newKey : b)),
+    server.bufferOrder.map((b) => (b === key ? toKey : b)),
   );
-  return key;
+  return { from: key, to: toKey };
 }
 
 /**
@@ -184,6 +195,17 @@ export function mergeBuffers(
   if (!src || !dst || fromKey === intoKey) return undefined;
   if (fromKey === STATUS_BUFFER || intoKey === STATUS_BUFFER) return undefined;
 
+  const { [fromKey]: _, ...rest } = server.buffers;
+  server.buffers = { ...rest, [intoKey]: merged(src, dst) };
+  server.bufferOrder = server.bufferOrder.filter((b) => b !== fromKey);
+  return { from: fromKey, into: intoKey };
+}
+
+/**
+ * Buffer `src` moved into Buffer `dst`: the Lines of both in time order, and the rest
+ * from `src`, the live one, but with the name of `dst`. See mergeBuffers.
+ */
+function merged(src: BufferState, dst: BufferState): BufferState {
   const limit = Math.max(
     src.messageLimit ?? MAX_MESSAGES,
     dst.messageLimit ?? MAX_MESSAGES,
@@ -195,22 +217,48 @@ export function mergeBuffers(
   if (messages.length > limit) messages.splice(0, messages.length - limit);
   const unreadIds = new Set([src.firstUnreadId, dst.firstUnreadId]);
   const firstUnreadId = messages.find((m) => unreadIds.has(m.id))?.id;
-
-  const { [fromKey]: _, ...rest } = server.buffers;
-  server.buffers = {
-    ...rest,
-    [intoKey]: {
-      ...src,
-      name: dst.name,
-      messages,
-      messageLimit: limit,
-      unread: src.unread + dst.unread,
-      hasMention: src.hasMention || dst.hasMention,
-      firstUnreadId,
-    },
+  return {
+    ...src,
+    name: dst.name,
+    messages,
+    messageLimit: limit,
+    unread: src.unread + dst.unread,
+    hasMention: src.hasMention || dst.hasMention,
+    firstUnreadId,
   };
-  server.bufferOrder = server.bufferOrder.filter((b) => b !== fromKey);
-  return { from: fromKey, into: intoKey };
+}
+
+/**
+ * Keys the Buffers again with the server's casemapping, which becomes its
+ * bufferCasemapping. Two Buffers whose names are one name now merge, the later one in
+ * sidebar order into the earlier one, whose name it takes; its topic, users and flags
+ * win, as nothing says which one is live. "#[x]" and "#{x}" are two channels under
+ * ascii, one under rfc1459. Returns the keys that changed, old -> new, so what names a Buffer
+ * by its key can follow.
+ */
+export function rekeyBuffers(server: ServerState): Map<BufferKey, BufferKey> {
+  const moved = new Map<BufferKey, BufferKey>();
+  if (server.bufferCasemapping === server.casemapping) return moved;
+  server.bufferCasemapping = server.casemapping;
+  const buffers: Record<BufferKey, BufferState> = {};
+  const order: BufferKey[] = [];
+  for (const key of server.bufferOrder) {
+    const buf = server.buffers[key];
+    if (!buf) continue;
+    const to = bufferKey(server, buf.name);
+    if (to !== key) moved.set(key, to);
+    const earlier = buffers[to];
+    if (earlier) {
+      buffers[to] = merged(buf, earlier);
+    } else {
+      buffers[to] = buf;
+      order.push(to);
+    }
+  }
+  if (moved.size === 0) return moved;
+  server.buffers = buffers;
+  server.bufferOrder = sortBufferOrder(server, order);
+  return moved;
 }
 
 /** True while the server is connected, or connecting: as the sidebar shows it. */
@@ -400,11 +448,7 @@ export function bufferWithLine(server: ServerState, name: string, id: string): s
   const has = (buf: BufferState | undefined) => buf?.messages.findLast((m) => m.id === id) !== undefined;
   const named = findBuffer(server, name);
   if (has(named)) return named!.name;
-  for (const key of server.bufferOrder) {
-    const buf = server.buffers[key];
-    if (has(buf)) return buf!.name;
-  }
-  return undefined;
+  return server.bufferOrder.map((key) => server.buffers[key]).find(has)?.name;
 }
 
 /** Replaces the Lines with these ids in Buffer `name` by `update(line)`. */

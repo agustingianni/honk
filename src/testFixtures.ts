@@ -4,6 +4,7 @@
  */
 import { createBuffer } from "./irc/buffers.ts";
 import { bufferKindFor } from "./irc/names.ts";
+import { nameKey } from "./irc/protocol/casemapping.ts";
 import { DEFAULT_CHANTYPES } from "./irc/protocol/isupport.ts";
 import type { StoredLine } from "./log/storedLine.ts";
 import type { BufferKey, BufferState, NickEntry, ServerState } from "./types.ts";
@@ -29,17 +30,20 @@ export function nicks(...names: string[]): NickEntry[] {
  */
 export function server(id: string, buffers: BufferState[] = [], extra: Partial<ServerState> = {}): ServerState {
   const nick = extra.nick ?? "goose";
+  const casemapping = extra.casemapping ?? "rfc1459";
+  const key = (b: BufferState) => nameKey(b.name, extra.bufferCasemapping ?? casemapping) as BufferKey;
   return {
     id,
     name: id,
     config: { id, host: "127.0.0.1", nick },
     status: "connected",
     nick,
-    casemapping: "rfc1459",
+    casemapping,
+    bufferCasemapping: casemapping,
     chantypes: DEFAULT_CHANTYPES,
     tls: false,
-    buffers: Object.fromEntries(buffers.map((b) => [b.name, b])),
-    bufferOrder: buffers.map((b): BufferKey => b.name as string as BufferKey),
+    buffers: Object.fromEntries(buffers.map((b) => [key(b), b])),
+    bufferOrder: buffers.map(key),
     ...extra,
   };
 }

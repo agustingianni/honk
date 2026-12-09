@@ -37,15 +37,21 @@ describe("the Buffer list", () => {
 
   test("finds a Buffer whatever the case of its name", () => {
     const s = server("#Rust");
-    expect(bufferKey(s, "#rust") as string).toBe("#Rust");
-    expect(bufferKey(s, "#go") as string).toBe("#go");
+    expect(findBuffer(s, "#rust")?.name).toBe("#Rust");
+    expect(findBuffer(s, "#go")).toBeUndefined();
     // rfc1459: "[" and "{" are the same letter in two cases.
-    expect(bufferKey(server("goose[m]"), "GOOSE{M}") as string).toBe("goose[m]");
+    expect(findBuffer(server("goose[m]"), "GOOSE{M}")?.name).toBe("goose[m]");
+  });
+
+  test("keys a Buffer by its name folded with the server's casemapping", () => {
+    expect(bufferKey(server(), "#Rust") as string).toBe("#rust");
+    expect(bufferKey(server(), "Goose[m]") as string).toBe("goose{m}");
+    expect(bufferKey(testServer("lab", [], { casemapping: "ascii" }), "Goose[m]") as string).toBe("goose[m]");
   });
 
   test("renames a DM, and keeps its order", () => {
     const s = server("#rust", "alice");
-    expect(renameBuffer(s, "ALICE", "zed") as string).toBe("alice");
+    expect(renameBuffer(s, "ALICE", "zed")).toEqual({ from: "alice" as BufferKey, to: "zed" as BufferKey });
     expect(findBuffer(s, "zed")?.name).toBe("zed");
     expect(bufferNames(s)).toEqual([STATUS_BUFFER, "#rust", "zed"]);
   });

@@ -157,6 +157,7 @@ import {
   MAX_MESSAGES,
   MAX_MESSAGES_WITH_HISTORY,
   mergeBuffers,
+  rekeyBuffers,
   placeLine,
   putBuffer,
   canCloseSoftly,
@@ -1087,14 +1088,18 @@ export class IrcManager {
   }
 
   /**
-   * Call once a connection knows its server's casemapping. If it differs from the one
-   * the kept name keys were made with, those keys no longer match, so they are dropped:
+   * Call once a connection knows its server's casemapping. The Buffers get new keys from
+   * their names if it differs from the one their keys were made with, and what names a
+   * Buffer by its key follows (see rekeyBuffers). If it differs from the one the other
+   * kept name keys were made with, those keys no longer match, so they are dropped:
    * read markers (the server sends them again for each JOIN), and the requests whose
    * answers name a nick or a channel. Folding them again can't work: a key folded with
    * rfc1459 no longer says whether the name had "[" or "{".
    */
   private settleCasemapping(serverId: string): void {
-    const { state: server, control: ctrl } = this.handle(serverId);
+    const h = this.handle(serverId);
+    const { state: server, control: ctrl } = h;
+    for (const [from, to] of rekeyBuffers(server)) this.bufferKeyChanged(h, from, to);
     if (server.casemapping === ctrl.keyCasemapping) return;
     ctrl.keyCasemapping = server.casemapping;
     ctrl.joins.refold();
@@ -1397,6 +1402,7 @@ export class IrcManager {
       status: "disconnected",
       nick: config.nick,
       casemapping: DEFAULT_CASEMAPPING,
+      bufferCasemapping: DEFAULT_CASEMAPPING,
       chantypes: DEFAULT_CHANTYPES,
       // What the Network's mode lines meant at its last 005, so the Lines from the Log
       // read right before the next one comes.
@@ -1430,11 +1436,20 @@ export class IrcManager {
     for (const nick of openDms) {
       if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(h, nick, "dm");
     }
+    // A saved pin names its Buffer. From here on it holds the key, as the sidebar does.
+    // Two saved pins with one key, such as "#[x]" and "#{x}" before 005, are one pin.
+    const pins: Pin[] = [];
     for (const pin of this.pins) {
-      // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
-      // pinned "!chan" is a channel, which honk rejoins.
-      if (pin.serverId === config.id) this.ensureBuffer(h, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
+      if (pin.serverId === config.id) {
+        // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
+        // pinned "!chan" is a channel, which honk rejoins.
+        this.ensureBuffer(h, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
+        pins.push({ ...pin, buffer: this.bufferKey(config.id, pin.buffer) });
+      } else {
+        pins.push(pin);
+      }
     }
+    this.pins = pins.filter((pin, i) => pinIndex(pins, pin.serverId, pin.buffer) === i);
     this.reopen.serverAdded(config.id);
     this.emit();
 
@@ -3256,9 +3271,9 @@ export class IrcManager {
   private renameBuffer(h: ServerHandle, from: string, to: string): void {
     // A nick can't become a DCC chat's name ("=bob"), nor a DCC chat a DM.
     if (isDccName(from) || isDccName(to)) return;
-    const old = renameBuffer(h.state, from, to);
-    if (old === undefined) return;
-    this.bufferKeyChanged(h, old, to);
+    const renamed = renameBuffer(h.state, from, to);
+    if (renamed === undefined) return;
+    if (renamed.from !== renamed.to) this.bufferKeyChanged(h, renamed.from, renamed.to);
     this.emit();
   }
 
@@ -3347,6 +3362,8 @@ export class IrcManager {
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
     this.closeConnection(h, "Leaving"); // QUIT, when connected
+    // Its pins name their Buffers again, as saved ones do: addServer reads them so.
+    this.pins = this.pins.map((pin) => (pin.serverId === serverId ? this.named(pin) : pin));
     const at = this.openIds().indexOf(serverId);
     this.removeServer(serverId);
     const ids = this.openIds();
@@ -3806,7 +3823,7 @@ export class IrcManager {
     const session = this.liveSession(serverId);
     const buf = this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, bufferName)];
     if (!session || !buf || !viaServer(buf.kind)) return;
-    if (session.caps.has(READ_MARKER_CAP)) session.markRead(bufferName, time);
+    if (session.caps.has(READ_MARKER_CAP)) session.markRead(buf.name, time);
     else this.log?.setReadAt(serverId, { name: buf.name, kind: buf.kind }, time);
   }
 
@@ -3953,7 +3970,15 @@ export class IrcManager {
   activeToSave(): ActiveBuffer | null {
     const shown = this.reopen.waiting ?? (this.activeChosen ? this.active : null);
     if (!shown || !this.serverIds().includes(shown.serverId)) return null;
-    return { ...shown };
+    return this.named(shown);
+  }
+
+  /**
+   * `at` with the name of its Buffer in place of its key, as state.json keeps it: a key
+   * such as "#{x}" (rfc1459) no longer says whether the name had "[" or "{".
+   */
+  private named(at: ActiveBuffer): ActiveBuffer {
+    return { ...at, buffer: findBuffer(this.handles.get(at.serverId)?.state, at.buffer)?.name ?? at.buffer };
   }
 
   /**
@@ -4336,7 +4361,7 @@ export class IrcManager {
   /** All Pinned buffers in their order, also those of a server closed in this run. honk saves them. */
   pinnedBuffers(): Pin[] {
     const forgotten = this.forgotten();
-    return this.pins.filter((p) => !forgotten.has(p.serverId)).map((p) => ({ ...p }));
+    return this.pins.filter((p) => !forgotten.has(p.serverId)).map((p) => this.named(p));
   }
 
   /** Server id -> its renamed channels, for the servers that have any. honk saves them. */

@@ -171,7 +171,7 @@ function isIn(server: ServerState, channel: string): boolean {
 export function pinRow(server: ServerState, name: string, ctx: Pick<MenuContext, "pins" | "onSetPinned">): MenuRow | undefined {
   const buf = findBuffer(server, name);
   if (!buf || !canPin(buf)) return undefined;
-  const pinned = isPinned(ctx.pins, server.id, name);
+  const pinned = isPinned(ctx.pins, server.id, bufferKey(server, name));
   const verb = pinned ? "Unpin" : "Pin";
   return {
     id: `cmd-${verb.toLowerCase()}-${server.id}:${name}`,
@@ -219,13 +219,15 @@ function joinActions(channel: string, clicked: ServerState, servers: readonly Se
  *   alice     -> the nick rows but Message, Close DM with alice, Pin alice, ...
  *   *status   -> Clear Buffer
  */
-export function bufferActions(server: ServerState, name: string, ctx: MenuContext): MenuRow[] {
-  const buf = findBuffer(server, name);
+export function bufferActions(server: ServerState, at: string, ctx: MenuContext): MenuRow[] {
+  const buf = findBuffer(server, at);
   if (!buf) return [];
+  // `at` may be the Buffer's key, such as "#rust": the rows say its name, "#Rust".
+  const { name } = buf;
   const rows: MenuRow[] = [];
   /** A row that runs `command` in this buffer. */
   const run = (command: string) => () => ctx.onRunCommandOn(server.id, command, name);
-  const here = ctx.active?.serverId === server.id && ctx.active.buffer === name;
+  const here = ctx.active?.serverId === server.id && bufferKey(server, ctx.active.buffer) === bufferKey(server, at);
   const close = here ? keyName("closeBuffer", "short") : undefined;
   if (buf.kind === "channel") {
     // A channel you were kicked from, or one from a link, can only be joined.

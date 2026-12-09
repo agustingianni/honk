@@ -64,6 +64,14 @@ test("a channel offers Set Topic, Ban List, Close, Pin, Load Older Messages, Sea
   ]);
 });
 
+test("a Buffer's menu names it as it is spelled, also when the sidebar gives its key (#730)", () => {
+  const server = testServer("lab", [buffer(STATUS_BUFFER), buffer("#Go"), buffer("Dave")]);
+  // The sidebar and the active Buffer hold keys: "#go", not "#Go".
+  expect(labels(onLab("#go"), [server])).toContain("Close #Go");
+  expect(actionsFor(onLab("#go"), [server])).toContainEqual({ label: "Ban List", runs: "lab #Go /banlist" });
+  expect(labels(onLab("dave"), [server])).toContain("Close DM with Dave");
+});
+
 test("a kicked channel offers Rejoin in place of Set Topic and Ban List", () => {
   const kicked = lab();
   putBuffer(kicked, "#go", buffer("#go", { kicked: true }));

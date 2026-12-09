@@ -6,7 +6,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isMentionsCommand, isReloadCommand, isSettingsCommand, listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
 import type { MentionRow } from "./irc/mentions.ts";
-import { bufferWithLine, findBuffer } from "./irc/buffers.ts";
+import { bufferKey, bufferWithLine, findBuffer } from "./irc/buffers.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -631,7 +631,12 @@ export function App({
   activeMessages.current = activeBuffer?.messages ?? [];
   const activeId = snapshot.active?.serverId;
   const activeName = snapshot.active?.buffer;
-  const onActive = (b: { serverId: string; buffer: string }) => b.serverId === activeId && b.buffer === activeName;
+  // The active Buffer holds a key ("#rust"), a jump the Buffer's name ("#Rust").
+  const onActive = (b: { serverId: string; buffer: string }) =>
+    b.serverId === activeId &&
+    activeServer !== undefined &&
+    activeName !== undefined &&
+    bufferKey(activeServer, b.buffer) === bufferKey(activeServer, activeName);
   const jumpHere = jump !== null && onActive(jump);
   // Going to another Buffer any way (Alt+Up, a /join) ends the jump. Only on a change of
   // Buffer: the switch to the jump's own Buffer may reach the snapshot after the jump.

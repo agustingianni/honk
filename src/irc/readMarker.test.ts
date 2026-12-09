@@ -175,6 +175,17 @@ afterEach(async () => {
   await irc.stop();
 });
 
+test("MARKREAD names the channel as it is spelled, not by its key (#730)", async () => {
+  await connect();
+  m.setFocused(true);
+  m.handleInput("/join #Rust");
+  await until(() => buffer("#rust")?.name === "#Rust");
+  irc.say("alice", "#Rust", "hi");
+  await until(() => buffer("#rust")!.messages.some((x) => x.text === "hi"));
+  m.setActive("alpha", "#rust");
+  expect((await irc.waitFor(isMarkRead("#Rust"), 3000)).params[0]).toBe("#Rust");
+});
+
 test("after a restart, history past the marker is unread in a channel you are not in", async () => {
   await readUpTo("#bun");
   await connect();
