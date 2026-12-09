@@ -268,7 +268,7 @@ describe("through the manager", () => {
       autoConnect: false,
     });
     await m.connectServer("alpha");
-    await until(() => lines().some((l) => l.kind === "join"));
+    await until(() => m.getSnapshot().servers.find((s) => s.id === "alpha")!.buffers["#honk"]?.users.some((u) => u.nick === "goose") === true);
     // The History that honk asks for after the join comes first.
     await until(() => irc.received.some((l) => l.command === "CHATHISTORY"));
     await irc.synced();

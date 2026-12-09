@@ -149,8 +149,8 @@ test("an ask cut off by a lost connection is forgotten: the reply after the reco
   const before = texts("#honk").length;
   irc.drop();
   await until(() => server().status !== "connected");
-  // honk's own rejoin line, so it can't land among the lines after the 368.
-  await until(() => server().status === "connected" && texts("#honk").slice(before).includes("You joined #honk"));
+  // honk's own rejoin, so it can't land among the lines after the 368.
+  await until(() => server().status === "connected" && server().buffers["#honk"]?.users.some((u) => u.nick === "goose") === true);
   const lines = await afterRaw("#honk", ":fake.server 368 $NICK #honk :End of channel ban list");
   expect(lines).toEqual([]);
 });

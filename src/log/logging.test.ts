@@ -114,7 +114,7 @@ async function connect(
     opts.beforeConnect?.(manager);
     if (!connect) return manager;
     await manager.connectServer("net");
-    await until(() => server().buffers[channel]?.messages.some((x) => x.kind === "join") === true);
+    await until(() => server().buffers[channel]?.users.some((u) => u.nick === "goose") === true);
     manager.setActive("net", channel);
     return manager;
   };
@@ -183,18 +183,17 @@ test("live lines, Events, and your line with its Echo each enter the Log once", 
 
   const all = rows();
   expect(all.map((r) => [r.kind, r.nick, r.text])).toEqual([
-    ["join", "goose", ""],
     ["message", "alice", "hello goose"],
     ["message", "goose", "hi all"],
     ["part", "bob", "bye"],
     ["nick", "carol", ""],
   ]);
   expect(all.every((r) => r.buffer === "#honk")).toBe(true);
-  expect(all[1]).toMatchObject({ mention: 1, self: 0, ts_server: 1 });
+  expect(all[0]).toMatchObject({ mention: 1, self: 0, ts_server: 1 });
   // The Echo gave your line the server's msgid and time.
-  expect(all[2]).toMatchObject({ self: 1, ts_server: 1 });
-  expect(all[2]!.msgid).toStartWith("m");
-  expect(all[4]!.subject).toBe("caroline");
+  expect(all[1]).toMatchObject({ self: 1, ts_server: 1 });
+  expect(all[1]!.msgid).toStartWith("m");
+  expect(all[3]!.subject).toBe("caroline");
   checkIndex();
 });
 
@@ -713,8 +712,6 @@ test("a Buffer opens with its last 200 Lines from the Log, and loadOlder pages b
   expect(first).toHaveLength(200);
   expect(first[0]).toBe("old 52");
   expect(first.slice(-2)).toEqual(["old 250", "[message deleted by bob]"]);
-  // Lines from the Log come before this run's own.
-  expect(messages().at(-1)?.text).toBe("You joined #honk");
 
   expect(manager.loadOlder("net", "#HONK")).toBe(51);
   await Promise.resolve();
@@ -798,11 +795,26 @@ test("loadOlder above a Line not from the Log keeps the Log's Lines of the same 
 
 test("scrolling to the top of a channel you just joined shows your join once", async () => {
   const { manager, server, rows } = await connect();
+  manager.handleInput("/join #new");
   await until(() => rows().some((r) => r.kind === "join" && r.self === 1));
-  expect(manager.loadOlder("net", "#honk")).toBe(0);
+  expect(manager.loadOlder("net", "#new")).toBe(0);
   await Promise.resolve();
-  const joins = server().buffers["#honk"]!.messages.filter((x) => x.kind === "join");
-  expect(joins.map((x) => x.text)).toEqual(["You joined #honk"]);
+  const joins = server().buffers["#new"]!.messages.filter((x) => x.kind === "join");
+  expect(joins.map((x) => x.text)).toEqual(["You joined #new"]);
+});
+
+test("honk's own join at startup writes no Log row, and the next start shows no 'You joined'", async () => {
+  const { fake, rows, texts, start } = await connect();
+  fake.say("alice", "#honk", "before");
+  await until(() => texts().includes("before"));
+  quitSynced();
+  await start();
+  const onScreen = () => shown(m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages);
+  await until(() => onScreen().includes("before"));
+  fake.say("alice", "#honk", "after");
+  await until(() => onScreen().includes("after"));
+  expect(rows().filter((r) => r.kind === "join")).toEqual([]);
+  expect(onScreen()).toEqual(["before", "after"]);
 });
 
 test("your join shows once at the top even when the server clock is behind or the case differs", async () => {
@@ -811,12 +823,12 @@ test("your join shows once at the top even when the server clock is behind or th
   fake.sendRaw(`@msgid=j1;time=${behind} :goose!goose@fake.host JOIN #skew`);
   // The Buffer is #honk; the server writes the name in other case.
   fake.sendRaw(`@msgid=j2 :goose!goose@fake.host JOIN #HONK`);
-  await until(() => rows().filter((r) => r.kind === "join" && r.self === 1).length === 3);
+  await until(() => rows().filter((r) => r.kind === "join" && r.self === 1).length === 2);
   for (const name of ["#skew", "#honk"]) {
     while (manager.loadOlder("net", name) > 0);
     await Promise.resolve();
     const joins = server().buffers[name]!.messages.filter((x) => x.kind === "join");
-    expect(joins.map((x) => x.msgid ?? "live")).toEqual(name === "#skew" ? ["j1"] : [expect.any(String), "j2"]);
+    expect(joins.map((x) => x.msgid ?? "live")).toEqual(name === "#skew" ? ["j1"] : ["j2"]);
   }
 });
 
@@ -836,7 +848,7 @@ test("a Buffer holds at most 5000 Lines, and then is marked full", async () => {
   await Promise.resolve();
   const messages = server().buffers["#honk"]!.messages;
   expect(messages).toHaveLength(5000);
-  expect(messages[0]!.text).toBe("old 102");
+  expect(messages[0]!.text).toBe("old 101");
   expect(server().buffers["#honk"]!.scrollbackFull).toBe(true);
 });
 
@@ -1144,7 +1156,7 @@ test("a JOIN in a History batch enters the Log once, and still once after the ba
 test("PART, KICK, QUIT and NICK Events and topics in History enter the Log as they do live", async () => {
   const { fake, manager, rows } = await connect();
   for (const nick of ["dave", "erin", "frank", "gina"]) fake.join(nick, "#honk");
-  await until(() => rows().filter((r) => r.kind === "join").length === 5);
+  await until(() => rows().filter((r) => r.kind === "join").length === 4);
   log!.setSyncMarker("net", Date.now());
   await whileAway(manager, () => {
     fake.part("dave", "#honk", "bye");

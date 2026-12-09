@@ -48,7 +48,7 @@ async function start(seed?: (log: Log) => void) {
   });
   await m.connectServer("net");
   const buffers = () => m.getSnapshot().servers[0]!.buffers;
-  await until(() => buffers()["#rust"]?.messages.some((x) => x.kind === "join") === true);
+  await until(() => buffers()["#rust"]?.users.some((u) => u.nick === "goose") === true);
   m.setActive("net", "#honk");
   irc.say("alice", "#rust", "goose: did the fix land?");
   irc.say("dave", "goose", "are you around?");

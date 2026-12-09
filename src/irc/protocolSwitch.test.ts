@@ -22,6 +22,8 @@ let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const lines = (buffer: string) => server().buffers[buffer]?.messages ?? [];
+/** True once honk has its own JOIN of `buffer`: its nick is in the user list. */
+const joined = (buffer: string) => server().buffers[buffer]?.users.some((u) => u.nick === server().nick) === true;
 const texts = (buffer: string) => lines(buffer).map((x) => x.text);
 /** The texts of a buffer of the first server that `which` picks. */
 const textsOf = (which: (s: ServerState) => boolean, buffer: string) =>
@@ -54,7 +56,7 @@ async function start(
 /** Connected and in #honk. */
 async function inHonk(config: Partial<ServerConfig> = {}, o: Parameters<typeof start>[1] = {}): Promise<void> {
   await start(config, o);
-  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  await until(() => joined("#honk"));
   m.setActive("alpha", "#honk");
 }
 
@@ -234,7 +236,7 @@ test("#474: through a proxy, a certificate for another name on 127.0.0.1 gets no
 
 test("#489: with tlsServerName, a tunnel to 127.0.0.1 sends that name as SNI, checks the certificate against it, and joins, also after a drop", async () => {
   await tunnel({ tlsServerName: "irc.fake.test" });
-  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  await until(() => joined("#honk"));
   expect(irc.servernames).toEqual(["irc.fake.test"]);
   irc.drop();
   await until(() => irc.servernames.length === 2 && server().status === "connected");
@@ -399,7 +401,7 @@ const lineStarting = (start: string) => texts(STATUS_BUFFER).filter((t) => t.sta
 
 test("the login says where, how and as whom, then which Network the host led to", async () => {
   await start();
-  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  await until(() => joined("#honk"));
   expect(lineStarting("Connected to ")).toEqual([expect.stringMatching(/^Connected to 127\.0\.0\.1:\d+ \(no TLS\) as goose\.$/)]);
   expect(lineStarting("127.0.0.1:")).toEqual([expect.stringMatching(/^127\.0\.0\.1:\d+ is the alpha network\.$/)]);
 });
@@ -655,7 +657,7 @@ test("#158: a first plain connection to a public address that offers STS moves t
 
 test("#153: with allowPlaintextPassword, honk warns and then logs in", async () => {
   await start({ ...remote, allowPlaintextPassword: true }, { protocol: at("203.0.113.5") });
-  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  await until(() => joined("#honk"));
   const status = texts(STATUS_BUFFER);
   const warning = status.findIndex((t) => t.startsWith("Sending your password without TLS"));
   expect(warning).toBeGreaterThan(status.findIndex((t) => t.startsWith("Connecting to irc.example.org")));
@@ -664,7 +666,7 @@ test("#153: with allowPlaintextPassword, honk warns and then logs in", async () 
 
 test("#153: a Bouncer on the home LAN, by name, gets the password with no flag and no warning", async () => {
   await start({ host: "bouncer.lan", password: "hunter2" }, { protocol: at("192.168.86.253") });
-  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  await until(() => joined("#honk"));
   expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password without TLS"))).toBe(false);
   expect(received("AUTHENTICATE").length).toBeGreaterThan(0);
 });
@@ -709,7 +711,7 @@ test("#147: History requests ask for at most the server's page cap", async () =>
   await start({}, { irc: (i) => (i.chathistoryLimit = 30) });
   await until(() => received("CHATHISTORY").some((l) => l.params[0] === "LATEST"));
   expect(received("CHATHISTORY").find((l) => l.params[0] === "LATEST")!.params[3]).toBe("30");
-  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  await until(() => joined("#honk"));
   m.setActive("alpha", "#honk");
   m.handleInput("/history 200");
   // With no line on screen yet, /history asks for the latest.

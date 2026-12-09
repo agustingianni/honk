@@ -228,3 +228,27 @@ test("closing a kicked channel forgets its key: a /join of it sends none", async
   await type("/join #locked");
   expect((await join).params).toEqual(["#locked"]);
 });
+
+test("joins honk makes on its own say no 'You joined': at startup, after a reconnect, and on a new login", async () => {
+  const joinLines = () => texts("#honk").filter((t) => t === "You joined #honk");
+  expect(joinLines()).toEqual([]);
+  await reconnect();
+  await newConnection();
+  expect(joinLines()).toEqual([]);
+});
+
+test("a /join, and a JOIN the server makes for you, still say 'You joined'", async () => {
+  await type("/join #go");
+  await until(() => texts("#go").includes("You joined #go"));
+  // As SAJOIN would, for a channel honk did not ask for.
+  irc.sendRaw(":goose!u@h JOIN #forced");
+  await until(() => texts("#forced").includes("You joined #forced"));
+});
+
+test("a /join of a channel that a reconnect was joining still says 'You joined'", async () => {
+  await type("/close #rust");
+  await until(() => !inChannel("#rust"));
+  await reconnect();
+  await type("/join #rust");
+  await until(() => texts("#rust").includes("You joined #rust"));
+});

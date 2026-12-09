@@ -166,7 +166,7 @@ test("/cycle keeps the hosts honk knew, for a /ban right after it", async () => 
   irc.say("carol", "#rust", "hello");
   await until(() => texts().includes("hello"));
   m.handleInput("/cycle");
-  await until(() => texts().filter((t) => t === "You joined #rust").length === 2);
+  await until(() => texts().includes("You joined #rust"));
   irc.op("#rust", "goose");
   await until(() => users().includes("@goose"));
   await run("/ban carol", "MODE");

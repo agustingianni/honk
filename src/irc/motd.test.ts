@@ -14,6 +14,9 @@ const store: MotdStore = { get: (id) => saved.get(id), set: (id, hash) => void s
 const lines = (buffer: string) =>
   m?.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
 const status = () => lines(STATUS_BUFFER);
+/** True once honk has its JOIN of #honk: its nick is in the user list. */
+const inHonk = () =>
+  m?.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers["#honk"]?.users.some((u) => u.nick === "goose") === true;
 const motdShown = () => status().some((t) => t.startsWith("- ") || t.startsWith("The message of the day"));
 
 /** Starts honk, as a new run, and waits for `ready`: by default, the MOTD at login. */
@@ -68,7 +71,7 @@ test("/motd shows the whole MOTD, even an unchanged one", async () => {
 });
 
 test("/motd typed in a channel answers in that channel", async () => {
-  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  await open({ channels: ["#honk"], ready: inHonk });
   m!.setActive("alpha", "#honk");
   m!.handleInput("/motd");
   await until(() => lines("#honk").includes("- Be nice."));
@@ -132,7 +135,7 @@ test("an empty MOTD shows nothing, also when it comes again", async () => {
 });
 
 test("after /motd has its answer, a MOTD sent later is not an answer: it goes to *status", async () => {
-  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  await open({ channels: ["#honk"], ready: inHonk });
   m!.setActive("alpha", "#honk");
   m!.handleInput("/motd");
   await until(() => lines("#honk").includes("- Be nice."));
@@ -143,7 +146,7 @@ test("after /motd has its answer, a MOTD sent later is not an answer: it goes to
 
 test("after /motd is answered with a 422, a MOTD sent later goes to *status", async () => {
   irc.motd = null;
-  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  await open({ channels: ["#honk"], ready: inHonk });
   m!.setActive("alpha", "#honk");
   m!.handleInput("/motd");
   await until(() => lines("#honk").includes("The server has no message of the day."));
@@ -153,7 +156,7 @@ test("after /motd is answered with a 422, a MOTD sent later goes to *status", as
 });
 
 test("a /motd cut off by /disconnect is forgotten: the next login's MOTD is not its answer", async () => {
-  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  await open({ channels: ["#honk"], ready: inHonk });
   m!.setActive("alpha", "#honk");
   m!.handleInput("/motd");
   m!.disconnectServer("alpha");

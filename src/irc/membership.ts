@@ -38,11 +38,12 @@ export interface MembershipHost {
   /** A channel was renamed: updates the Log and reconnect state. */
   renameChannel(serverId: string, from: string, to: string): void;
   /**
-   * Your own JOIN of `channel`, after the user list and the Log have it: focus, the
-   * "You joined" Line and History are the manager's job. The Line is shown there, not
+   * Your own JOIN `v`, after the user list has it: focus, the "You joined" Line, its
+   * row in the Log, and History are the manager's job. The Line is shown there, not
    * here, because the focus must move first: a Line in the Buffer on screen is read.
+   * And only the manager knows whether honk joined on its own, which gets no Line.
    */
-  ownJoin(serverId: string, channel: string, buf: BufferState | null, tags: LineTags, replayed: boolean): void;
+  ownJoin(serverId: string, v: ViewOf<"join">, buf: BufferState | null, tags: LineTags, replayed: boolean): void;
   /** Tells React the state changed. */
   emit(): void;
 }
@@ -62,11 +63,11 @@ export class Membership {
     if (self) users.openNames(v.channel);
     users.join(v.channel, v.nick);
     const buf = this.host.openBuffer(serverId, v.channel, "channel");
-    if (!replayed) this.host.log(serverId, v.channel, tags, v);
     if (self) {
-      this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
+      this.host.ownJoin(serverId, v, buf, tags, replayed);
       return;
     }
+    if (!replayed) this.host.log(serverId, v.channel, tags, v);
     this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), { tags, event: { nick: v.nick, move: "join", ...(split && { split }) } }));
   }
 

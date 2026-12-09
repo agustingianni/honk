@@ -71,7 +71,7 @@ async function start(opts: Options = {}) {
     });
     await manager.connectServer(id);
     await until(() => irc.channelList()["#honk"]?.some((n) => /goose/.test(n)) === true);
-    await until(() => buffer(id, "#honk")?.messages.some((x) => x.kind === "join") === true);
+    await until(() => buffer(id, "#honk")?.users.some((u) => u.nick === "goose") === true);
   }
   manager.setActive("net", "#honk");
   manager.setFocused(true);
