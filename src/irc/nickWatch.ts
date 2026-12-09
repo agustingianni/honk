@@ -130,6 +130,11 @@ export class NickWatch {
     return asked && this.same(to, nick) ? `You are ${to} again.` : undefined;
   }
 
+  /** The DM of `nick` said "dave is offline", and no 730 came since. See DmMonitor.saidOffline. */
+  saidOffline(nick: string): boolean {
+    return this.monitor.saidOffline(nick);
+  }
+
   /** The open DMs changed: MONITOR follows them. */
   sync(): void {
     if (this.monitor.active) this.monitor.sync(this.host.openDms());

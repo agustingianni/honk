@@ -2861,31 +2861,14 @@ export class IrcManager {
     const about = isErrorKind(name, "nick")
       ? undefined
       : subject.find((word) => word !== STATUS_BUFFER && this.hasBuffer(serverId, word));
-    // Your message to dave was refused, and his DM just said "dave is offline".
-    if (name === "err_nosuchnick" && notSent && about && this.saysOffline(serverId, about)) return;
+    // Your message to dave was refused, and his DM said "dave is offline" already:
+    //   honk -> MONITOR + dave, PRIVMSG dave :hi       (/msg dave hi)
+    //   :srv 731 goose :dave                          "dave is offline"
+    //   :srv 401 goose dave :No such nick/channel     nothing shows; "hi" is marked not sent
+    if (name === "err_nosuchnick" && notSent && about && h.conn?.nickWatch.saidOffline(about)) return;
     const kind = replyKind(name);
     this.pushMessage(serverId, about ?? this.replyTarget(serverId), makeMessage(kind, described));
     if (requested) this.showInActiveFrom(serverId, kind, described);
-  }
-
-  /**
-   * True when the last line in DM `nick` that is not your own is "nick is offline". A
-   * 401 for your message there would say the same again:
-   *
-   *   honk -> MONITOR + dave, PRIVMSG dave :hi       (/msg dave hi)
-   *   :srv 731 goose :dave                          "dave is offline"
-   *   :srv 401 goose dave :No such nick/channel     nothing shows; "hi" is marked not sent
-   */
-  private saysOffline(serverId: string, nick: string): boolean {
-    const server = this.handles.get(serverId)?.state;
-    if (!server) return false;
-    const buf = server.buffers[bufferKey(server, nick)];
-    if (buf?.kind !== "dm") return false;
-    const last = buf.messages.findLast((msg) => !msg.isSelf);
-    if (last?.kind !== "system") return false;
-    // The 731 may spell the nick in another case than the DM's name.
-    const shown = last.text.slice(0, -offlineText("").length);
-    return last.text === offlineText(shown) && bufferKey(server, shown) === bufferKey(server, buf.name);
   }
 
   /**

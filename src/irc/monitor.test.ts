@@ -90,6 +90,22 @@ describe("DmMonitor", () => {
     expect(mon.status("online", "erin!e@host")).toEqual([]);
   });
 
+  test("saidOffline: from a shown 731 until a 730, never for a first answer that showed nothing", () => {
+    const { mon } = make();
+    mon.start(10, ["dave"]);
+    // A DM restored at startup: its first answer shows nothing, so it said nothing.
+    mon.status("offline", "dave");
+    expect(mon.saidOffline("dave")).toBe(false);
+    mon.sync(["dave", "erin"]);
+    mon.status("offline", "erin");
+    expect(mon.saidOffline("Erin")).toBe(true);
+    mon.status("online", "erin!e@host");
+    expect(mon.saidOffline("erin")).toBe(false);
+    mon.status("offline", "erin");
+    mon.sync(["dave"]);
+    expect(mon.saidOffline("erin")).toBe(false);
+  });
+
   test("a nick that is not monitored shows nothing", () => {
     const { mon } = make();
     mon.start(10, ["dave"]);
