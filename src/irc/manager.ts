@@ -471,10 +471,14 @@ function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
  */
 function setConfig(server: ServerState, config: ServerConfig): void {
   // Another host or port may be no Bouncer at all: the next connection says.
-  if (!sameHost(server.config.host, config.host) || server.config.port !== config.port) server.bouncer = undefined;
+  const moved = !sameHost(server.config.host, config.host) || server.config.port !== config.port;
+  if (moved) server.bouncer = undefined;
+  // A certificate rejected at another address, or without TLS now, is not one /trust may pin here.
+  const tls = resolvePort(config).tls;
+  if (moved || !tls) server.rejectedFingerprint = undefined;
   server.config = config;
   server.name = server.networkName || config.name || config.host;
-  server.tls = resolvePort(config).tls;
+  server.tls = tls;
 }
 
 /**
@@ -1461,6 +1465,8 @@ export class IrcManager {
     ctrl.registered = false;
     stopOnConnect(ctrl);
     ctrl.linkUp = false;
+    // /trust alone pins only the certificate the last error showed, not one of this attempt.
+    server.rejectedFingerprint = undefined;
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
 
@@ -1756,11 +1762,15 @@ export class IrcManager {
     const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
       pinFromCommand: this.pinnedByCommand.has(serverId),
+      fromConfig: pinKeep(ctrl.added, server.config) === "config",
       proxyHost: conn.proxyHost,
       serverName: conn.config.tlsServerName,
     });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
+    // The certificate the text offers to /trust, for /trust alone and Tab.
+    const f = st.kind === "stopped" ? st.fatal : undefined;
+    server.rejectedFingerprint = f?.code === "tls-failed" && f.pinnable ? f.fingerprint : undefined;
 
     this.noteConnectionLost(h);
     ctrl.registered = false;

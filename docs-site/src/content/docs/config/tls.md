@@ -20,8 +20,10 @@ the new fingerprint in the config.
   "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
 ```
 
-To trust it without editing the config, type `/trust` with the fingerprint in
-that server's `*status`, or give it to `/connect` with `-fingerprint`. honk
+To trust it without editing the config, check the fingerprint, then type
+`/trust` alone in that server's `*status`: it trusts the certificate honk just
+rejected. Tab after `/trust ` puts that fingerprint in the input. You can also
+type `/trust` with a fingerprint, or give it to `/connect` with `-fingerprint`. honk
 remembers the pin with a server you added; on a server from the config it
 lasts until honk quits. `/save` writes the server to the config with its
 `tlsFingerprint`:

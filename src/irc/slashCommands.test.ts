@@ -939,10 +939,19 @@ describe("Commands", () => {
       expect(connected).toEqual([]);
       expect(server.config.tlsFingerprint).toBeUndefined();
       expect(replies).toEqual([
-        "error: Usage: /trust <sha256-fingerprint>",
-        'error: abc is not a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits). Usage: /trust <sha256-fingerprint>',
+        "error: honk has no rejected certificate of 127.0.0.1 to trust. Usage: /trust [sha256-fingerprint]",
+        'error: abc is not a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits). Usage: /trust [sha256-fingerprint]',
         "error: 127.0.0.1 is set to plain text, so it has no certificate to trust.",
       ]);
+    });
+
+    test("/trust alone pins the certificate honk just rejected", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      server.rejectedFingerprint = PIN;
+      commands.run("trust");
+      expect(server.config.tlsFingerprint).toBe(PIN);
+      expect(connected).toEqual(["lab"]);
+      expect(replies).toEqual([trusting(PIN)]);
     });
 
     test("a fingerprint written with spaces, as some dialogs show it, works", () => {
