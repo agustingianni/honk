@@ -43,11 +43,6 @@ export interface ChatInputOptions extends InputRenderableOptions {
   focused?: boolean;
   /** Whether a text holds a password: the delete keys don't save from such a text. */
   holdsSecret?: (text: string) => boolean;
-  /**
-   * Ctrl+Y on saved text with line breaks, such as a paste you cancelled: the input is one
-   * line, so it goes here, as a paste does, instead of into the input.
-   */
-  onYankLines?: (text: string) => void;
 }
 
 /**
@@ -74,7 +69,6 @@ export class ChatInputRenderable extends InputRenderable {
     this.flexShrink = options.flexShrink ?? 1;
     this.maxRows = options.maxRows ?? 1;
     this.holdsSecret = options.holdsSecret;
-    this.onYankLines = options.onYankLines;
     // Counts keys from now on, before this input listens for any.
     killedFor(ctx);
     this.on("line-info-change", () => this.fitText());
@@ -82,26 +76,30 @@ export class ChatInputRenderable extends InputRenderable {
 
   /** See ChatInputOptions.holdsSecret. */
   holdsSecret: ((text: string) => boolean) | undefined;
-  /** See ChatInputOptions.onYankLines. */
-  onYankLines: ((text: string) => void) | undefined;
 
   /**
-   * Saves `text` for Ctrl+Y, as a delete does: a paste you cancelled.
+   * Saves `text` for Ctrl+Y, as a delete does: a paste you cancelled. A text with a
+   * password in any line saves "" instead. A delete in such a line keeps the older text,
+   * which is still in the input; a cancelled paste is gone, so Ctrl+Y must not bring back
+   * something else in its place.
    *
-   *   input.save("line 1\nline 2"); Ctrl+Y -> onYankLines("line 1\nline 2")
+   *   input.save("line 1\nline 2"); Ctrl+Y -> a paste of the two lines
    */
   save(text: string): void {
     const k = killedFor(this.ctx);
-    k.text = text;
+    k.text = text.split("\n").some((line) => this.holdsSecret?.(line)) ? "" : text;
     // A delete after this starts its own text.
     k.last = undefined;
   }
 
-  /** Ctrl+Y pastes the text saved last, as in a shell. */
+  /**
+   * Ctrl+Y pastes the text saved last, as in a shell. Text with line breaks, such as a
+   * paste you cancelled, comes again as a paste: the input is one line.
+   */
   override handleKeyPress(key: KeyEvent): boolean {
     if (key.ctrl && key.name === "y" && !key.meta && !key.shift && !key.super && !key.hyper) {
       const text = killedFor(this.ctx).text;
-      if (text.includes("\n") && this.onYankLines) this.onYankLines(text);
+      if (text.includes("\n")) this.ctx.keyInput.processPaste(new TextEncoder().encode(text));
       else this.insertText(text);
       return true;
     }
