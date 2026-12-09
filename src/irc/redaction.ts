@@ -13,7 +13,7 @@
  * waiting redactions (Log.redact).
  */
 
-import { dmNames, updateLines } from "./buffers.ts";
+import { dmNames, findBuffer, updateLines } from "./buffers.ts";
 import { redactedMessage } from "./eventText.ts";
 import { isChannelName } from "./names.ts";
 import { type Line, nickOf } from "./protocol/index.ts";
@@ -74,7 +74,7 @@ const waitingKey = (serverId: string, msgid: string) => `${serverId}\0${msgid}`;
  * its sender and time. False if the Buffer has no such Line.
  */
 function redactLine(server: ServerState, name: string, msgid: string, by: string): boolean {
-  const line = server.buffers[name]?.messages.findLast((m) => m.msgid === msgid);
+  const line = findBuffer(server, name)?.messages.findLast((m) => m.msgid === msgid);
   if (!line) return false;
   updateLines(server, name, new Set([line.id]), (m) => redactedMessage(m, by));
   return true;

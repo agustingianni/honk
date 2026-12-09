@@ -9,6 +9,7 @@
 import { heapStats } from "bun:jsc";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { findBuffer } from "../../src/irc/buffers.ts";
 
 type Manager = import("../../src/irc/manager.ts").IrcManager;
 type Log = import("../../src/log/log.ts").Log;
@@ -144,7 +145,7 @@ async function setup(spec: SetupSpec) {
     () =>
       made.every((t) =>
         t.manager.getSnapshot().servers.every(
-          (s) => s.status === "connected" && spec.channels.every((c) => (s.buffers[c]?.users?.length ?? 0) > 0),
+          (s) => s.status === "connected" && spec.channels.every((c) => (findBuffer(s, c)?.users?.length ?? 0) > 0),
         ),
       ),
     60_000 + want * 200 * spec.tenants,
@@ -159,7 +160,7 @@ async function waitText(buffer: string, text: string, timeoutMs: number) {
     () =>
       tenants.every((t) =>
         t.manager.getSnapshot().servers.every((s) => {
-          const b = s.buffers[buffer] ?? Object.values(s.buffers).find((x) => x.name.toLowerCase() === buffer.toLowerCase());
+          const b = findBuffer(s, buffer);
           return b?.messages.some((m) => m.text === text) ?? false;
         }),
       ),
@@ -186,7 +187,7 @@ async function handle(req: Request): Promise<unknown> {
     case "dump":
       // The status lines of each server, to see why a run is stuck.
       return tenants.map((t) =>
-        t.manager.getSnapshot().servers.map((s) => ({ id: s.id, status: s.status, status_lines: s.buffers["*status"]?.messages.map((m) => m.text).slice(-8) })),
+        t.manager.getSnapshot().servers.map((s) => ({ id: s.id, status: s.status, status_lines: findBuffer(s, "*status")?.messages.map((m) => m.text).slice(-8) })),
       );
     case "waitText":
       await waitText(req.buffer as string, req.text as string, (req.timeoutMs as number) ?? 60_000);
@@ -229,7 +230,7 @@ async function handle(req: Request): Promise<unknown> {
       const buffer = req.buffer as string;
       const count = req.count as number;
       await until(
-        () => tenants.every((t) => t.manager.getSnapshot().servers.every((s) => (s.buffers[buffer]?.users?.length ?? 0) === count)),
+        () => tenants.every((t) => t.manager.getSnapshot().servers.every((s) => (findBuffer(s, buffer)?.users?.length ?? 0) === count)),
         (req.timeoutMs as number) ?? 60_000,
         `users ${count} in ${buffer}`,
       );

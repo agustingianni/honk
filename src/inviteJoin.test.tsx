@@ -5,6 +5,7 @@ import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";
+import { findBuffer } from "./irc/buffers.ts";
 
 /** An invite to you joins with one action: a click on its channel, or its omnibox row (#373). */
 
@@ -38,7 +39,7 @@ async function invited() {
     autoConnect: false,
   });
   await manager.connectServer("alpha");
-  await until(() => alpha().buffers["#rust"] !== undefined);
+  await until(() => findBuffer(alpha(), "#rust") !== undefined);
   await act(async () => manager.setActive("alpha", "#rust"));
   const app = await renderApp({ off: "no log in this test" }, manager);
   destroy = app.destroy;
@@ -74,6 +75,6 @@ test("the > list offers the invite first, and Enter joins it", async () => {
   const join = irc.waitFor((l) => l.command === "JOIN" && l.params[0] === "#secret");
   await act(async () => app.mockInput.pressEnter());
   await join;
-  await until(() => alpha().buffers["#secret"] !== undefined);
+  await until(() => findBuffer(alpha(), "#secret") !== undefined);
   expect(await actions(app, "join", "Join a Channel")).not.toContain("Join #secret");
 });

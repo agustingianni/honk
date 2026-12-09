@@ -11,6 +11,7 @@
 // not answer CAP". solanum (CAP, no sts) should stop at once. No line but CAP LS 302 may
 // go out on either.
 import { IrcManager } from "../../../src/irc/manager.ts";
+import { findBuffer } from "../../../src/irc/buffers.ts";
 import { STATUS_BUFFER } from "../../../src/irc/names.ts";
 import { tcpTransport } from "../../../src/irc/protocol/transport.ts";
 import { SERVERS } from "../probe.ts";
@@ -62,7 +63,7 @@ for (const [server, defaultSeconds] of RUNS) {
   });
   let seen = 0;
   m.subscribe(() => {
-    const msgs = m.getSnapshot().servers[0]?.buffers[STATUS_BUFFER]?.messages ?? [];
+    const msgs = findBuffer(m.getSnapshot().servers[0], STATUS_BUFFER)?.messages ?? [];
     for (; seen < msgs.length; seen++) log(`*status: ${msgs[seen]!.text}`);
   });
   m.addServer({

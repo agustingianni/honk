@@ -10,6 +10,7 @@ import { tempDir } from "./testTempDir.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
+import { findBuffer } from "./irc/buffers.ts";
 
 /** A right-click on a nick (#27) opens the omnibox with that nick's actions. */
 
@@ -43,7 +44,7 @@ async function inRust({ dcc = false, logSearch = { off: "no log in this test" } 
     autoConnect: false,
   });
   await manager.connectServer("alpha");
-  await until(() => manager.getSnapshot().servers[0]?.buffers["#rust"]?.users.length === 2);
+  await until(() => findBuffer(manager.getSnapshot().servers[0], "#rust")?.users.length === 2);
   await act(async () => manager.setActive("alpha", "#rust"));
   const app = await renderApp(logSearch, manager, { dcc });
   destroy = app.destroy;
@@ -69,7 +70,7 @@ test("a right-click on a user list row opens the omnibox with Message and Whois"
   expect(screen).toContain("Message alice");
   expect(screen).toContain("Whois alice");
   // Not the DM: a left-click opens that.
-  expect(manager.getSnapshot().servers[0]?.buffers["alice"]).toBeUndefined();
+  expect(findBuffer(manager.getSnapshot().servers[0], "alice")).toBeUndefined();
 });
 
 test("a right-click on your own row offers only Whois", async () => {
@@ -146,7 +147,7 @@ test("a right-click on a row of the menu runs nothing: only a left-click picks a
   const app = await inRust();
   await rightClick(app, "alice");
   expect(await click(app, "Message alice", MouseButtons.RIGHT)).toContain("Message alice");
-  expect(manager.getSnapshot().servers[0]?.buffers["alice"]).toBeUndefined();
+  expect(findBuffer(manager.getSnapshot().servers[0], "alice")).toBeUndefined();
 
   await click(app, "Message alice");
   await app.screenUntil(() => manager.getSnapshot().active?.buffer === "alice");
@@ -159,7 +160,7 @@ test("a right-click on a nick inside a message, or in a /me line, opens that nic
   const menu = await click(app, "alice", MouseButtons.RIGHT, 1);
   expect(menu).toContain("Message alice");
   expect(menu).toContain("Whois alice");
-  expect(manager.getSnapshot().servers[0]?.buffers["alice"]).toBeUndefined();
+  expect(findBuffer(manager.getSnapshot().servers[0], "alice")).toBeUndefined();
   await app.escape();
 
   irc.say("alice", "#rust", "waves", { ctcp: "ACTION" });

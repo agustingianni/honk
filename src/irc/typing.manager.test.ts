@@ -10,12 +10,14 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
+import { SEND_EVERY_MS } from "./typing.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "fake")!;
-const typingIn = (name: string) => server().buffers[name]?.typing ?? [];
+const typingIn = (name: string) => findBuffer(server(), name)?.typing ?? [];
 
 /** Connects honk to `ircd` (a new fakeircd by default), in #honk with alice. */
 async function start(ircd?: FakeIrcd, options: ConstructorParameters<typeof IrcManager>[0] = {}): Promise<void> {
@@ -32,9 +34,9 @@ async function start(ircd?: FakeIrcd, options: ConstructorParameters<typeof IrcM
     autoConnect: false,
   });
   await m.connectServer("fake");
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
   irc.join("alice", "#honk");
-  await until(() => server().buffers["#honk"]!.users.some((u) => u.nick === "alice"));
+  await until(() => findBuffer(server(), "#honk")!.users.some((u) => u.nick === "alice"));
 }
 
 afterEach(async () => {
@@ -109,7 +111,7 @@ test("typing in a DM shows in the open DM, and opens none", async () => {
   m.openDm("fake", "alice");
   irc.sendRaw("@+typing=active :alice!a@h TAGMSG goose");
   await until(() => typingIn("alice").length === 1);
-  expect(server().buffers["bob"]).toBeUndefined();
+  expect(findBuffer(server(), "bob")).toBeUndefined();
 });
 
 test("your own typing from another client, and the typing of someone you ignore, do not show", async () => {
@@ -150,7 +152,7 @@ const allText = () => Object.values(server().buffers).flatMap((b) => b.messages.
 async function sync(): Promise<void> {
   m.setActive("fake", "#honk");
   m.handleInput("sync line");
-  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "sync line" && x.msgid !== undefined));
+  await until(() => findBuffer(server(), "#honk")!.messages.some((x) => x.text === "sync line" && x.msgid !== undefined));
 }
 
 test("a typing notice the server refuses shows no error: a nick that left, or a +m channel", async () => {
@@ -162,7 +164,7 @@ test("a typing notice the server refuses shows no error: a nick that left, or a 
   m.typed("are you there");
   irc.moderate("#quiet");
   m.handleInput("/join #quiet");
-  await until(() => Boolean(server().buffers["#quiet"]));
+  await until(() => Boolean(findBuffer(server(), "#quiet")));
   m.setActive("fake", "#quiet");
   m.typed("hello");
   await sync();
@@ -185,7 +187,7 @@ test("a DM that takes the sender's casing when they write keeps no typing (revie
   irc.sendRaw("@+typing=active :Dave!d@h TAGMSG goose");
   await until(() => typingIn("dave").length === 1);
   irc.sendRaw(":Dave!d@h PRIVMSG goose :hi");
-  await until(() => server().buffers["Dave"]?.messages.some((x) => x.text === "hi") === true);
+  await until(() => findBuffer(server(), "Dave")?.messages.some((x) => x.text === "hi") === true);
   expect(typingIn("Dave")).toEqual([]);
 });
 
@@ -194,6 +196,20 @@ test("when you are kicked, nobody shows as typing in that channel (review)", asy
   irc.sendRaw("@+typing=paused :alice!a@h TAGMSG #honk");
   await until(() => typingIn("#honk").length === 1);
   irc.kick("alice", "#honk", "goose");
-  await until(() => server().buffers["#honk"]?.kicked === true);
+  await until(() => findBuffer(server(), "#honk")?.kicked === true);
   expect(typingIn("#honk")).toEqual([]);
 });
+
+test("a message to #Rust ends your typing there: no done notice follows (review)", async () => {
+  await start(undefined, { settings: { sendTyping: true } });
+  m.handleInput("/join #Rust");
+  await until(() => Boolean(findBuffer(server(), "#Rust")));
+  m.setActive("fake", "#Rust");
+  m.typed("hi");
+  m.handleInput("hi");
+  m.typed("");
+  await irc.waitFor((l) => l.command === "PRIVMSG");
+  // A done would wait SEND_EVERY_MS after the active notice.
+  await Bun.sleep(SEND_EVERY_MS + 300);
+  expect(tagmsgs()).toEqual(["@+typing=active TAGMSG #Rust"]);
+}, SEND_EVERY_MS + 5000);

@@ -13,6 +13,7 @@ import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 const PASSWORD = "correct-horse-7351";
 
@@ -23,7 +24,7 @@ let logPath: string;
 let trace: string[];
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "lab")!;
-const texts = (buffer = STATUS_BUFFER) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer = STATUS_BUFFER) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
 const sent = (command: string) => irc.received.filter((l) => l.command === command).map((l) => l.params);

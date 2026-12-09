@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { DmMonitor, monitorLists } from "./monitor.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** MONITOR for the nicks of open DMs (#191). */
 
@@ -165,7 +166,7 @@ describe("with fakeircd", () => {
   let m: IrcManager;
 
   const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-  const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
   const monitorLines = () => irc.received.filter((l) => l.command === "MONITOR").map((l) => l.params.join(" "));
   const inHonk = () => irc.channelList()["#honk"]?.some((n) => n.endsWith("goose")) === true;
 
@@ -220,7 +221,7 @@ describe("with fakeircd", () => {
     irc.quit("alice2", "bye");
     await until(() => texts("alice2").includes("alice2 is offline"));
     expect(texts("alice2").filter((t) => t.includes("offline"))).toEqual(["alice2 is offline"]);
-    expect(server().buffers["alice"]).toBeUndefined();
+    expect(findBuffer(server(), "alice")).toBeUndefined();
   });
 
   test("a DM opened for a nick that is offline says so at once", async () => {
@@ -233,7 +234,7 @@ describe("with fakeircd", () => {
     await connect(100);
     m.handleInput("/msg dave hi");
     // The 401 marks "hi" not sent, and shows nothing: "dave is offline" said it already.
-    await until(() => server().buffers["dave"]?.messages.some((x) => x.delivery === "failed") === true);
+    await until(() => findBuffer(server(), "dave")?.messages.some((x) => x.delivery === "failed") === true);
     expect(texts("dave")).toEqual(["hi", "dave is offline"]);
   });
 
@@ -245,7 +246,7 @@ describe("with fakeircd", () => {
     irc.sendRaw(":fake.server 731 goose :dave");
     await until(() => texts("Dave").includes("dave is offline"));
     m.handleInput("/msg Dave hi");
-    await until(() => server().buffers["Dave"]?.messages.some((x) => x.delivery === "failed") === true);
+    await until(() => findBuffer(server(), "Dave")?.messages.some((x) => x.delivery === "failed") === true);
     expect(texts("Dave")).toEqual(["Dave is offline", "dave is back online", "dave is offline", "hi"]);
   });
 

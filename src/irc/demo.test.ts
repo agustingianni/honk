@@ -4,6 +4,8 @@ import { cellWidth } from "../ui/display.ts";
 import { DEMO_NETWORKS } from "./demo.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let m: IrcManager | undefined;
 afterEach(() => m?.disconnectAll());
@@ -14,10 +16,10 @@ test("/whois in the demo is worded as a real WHOIS reply", async () => {
   m.setActive("demo-libera", "#honk");
   m.handleInput("/whois alice");
   const lines = () =>
-    m!
-      .getSnapshot()
-      .servers.find((s) => s.id === "demo-libera")
-      ?.buffers["#honk"]?.messages.map((x) => x.text)
+    findBuffer(
+      m!.getSnapshot().servers.find((s) => s.id === "demo-libera"),
+      "#honk",
+    )?.messages.map((x) => x.text)
       .filter((t) => t.startsWith("alice ")) ?? [];
   await until(() => lines().length > 0);
   expect(lines()).toEqual([
@@ -33,7 +35,7 @@ test("a demo server has no host, so connecting it does nothing", async () => {
   m.startDemo();
   const libera = () => m!.getSnapshot().servers.find((s) => s.id === "demo-libera");
   await until(() => libera() !== undefined);
-  const seen = () => ({ status: libera()!.status, lines: libera()!.buffers[STATUS_BUFFER]!.messages.length });
+  const seen = () => ({ status: libera()!.status, lines: findBuffer(libera()!, STATUS_BUFFER)!.messages.length });
   const before = seen();
   await m.connectServer("demo-libera");
   // A Session would say "connecting" at once. A change of Buffer renders the state now.
@@ -64,5 +66,5 @@ test("/demo after closing the demo servers brings them back", async () => {
   m.handleInput("/demo");
   await Bun.sleep(0);
   expect(ids()).toEqual(demoIds);
-  expect(m.getSnapshot().active).toEqual({ serverId: "demo-libera", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("demo-libera", "#honk"));
 });

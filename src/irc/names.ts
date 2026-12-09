@@ -1,9 +1,11 @@
 import { stripIrcFormatting } from "../notify.ts";
-import type { BufferKind } from "../types.ts";
+import type { BufferKey, BufferKind } from "../types.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "./protocol/casemapping.ts";
 import { DEFAULT_CHANTYPES } from "./protocol/isupport.ts";
 
 export const STATUS_BUFFER = "*status";
+/** The key of the *status Buffer: "*status" folds to itself under every casemapping. */
+export const STATUS_KEY = STATUS_BUFFER as BufferKey;
 
 /** The sender of a message whose source has no name. */
 export const UNKNOWN_SENDER = "unknown";

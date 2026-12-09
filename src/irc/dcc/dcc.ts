@@ -333,7 +333,7 @@ export class Dcc {
       lines.push(
         r.kind === "SEND"
           ? `${id}: receiving ${r.name} from ${shown(r.from)}, ${percent(r.receive.bytes, r.receive.size)} of ${formatSize(r.receive.size)}. /dcc close ${id} stops it`
-          : `${id}: chat with ${shown(r.from)} in ${r.buffer}. /dcc close ${id} ends it`,
+          : `${id}: chat with ${shown(r.from)} in =${shown(r.from)}. /dcc close ${id} ends it`,
       );
     }
     return lines.length > 0 ? lines : ["No DCC offers or transfers on this server."];

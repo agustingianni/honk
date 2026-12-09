@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
@@ -31,8 +32,8 @@ async function connect(sendIsupport = true) {
   });
   await manager.connectServer("net");
   const server = () => manager.getSnapshot().servers.find((s) => s.id === "net")!;
-  await until(() => Boolean(server().buffers["#foo"]));
-  const texts = (buffer: string) => (server().buffers[buffer]?.messages ?? []).map((x) => x.text);
+  await until(() => Boolean(findBuffer(server(), "#foo")));
+  const texts = (buffer: string) => (findBuffer(server(), buffer)?.messages ?? []).map((x) => x.text);
   return { fake: irc, manager, server, texts };
 }
 
@@ -41,7 +42,7 @@ test("with CHANTYPES=#, a line from +bob opens a DM", async () => {
   fake.sendRaw(":fake.server 005 $NICK CHANTYPES=# :are supported by this server");
   fake.sendRaw(":+bob!b@fake.host PRIVMSG $NICK :hi from bob");
   await until(() => texts("+bob").includes("hi from bob"));
-  expect(server().buffers["+bob"]?.kind).toBe("dm");
+  expect(findBuffer(server(), "+bob")?.kind).toBe("dm");
 });
 
 test("with CHANTYPES=#&, &local is a channel", async () => {
@@ -50,15 +51,15 @@ test("with CHANTYPES=#&, &local is a channel", async () => {
   fake.sendRaw(":$NICK!g@fake.host JOIN &local");
   fake.sendRaw(":alice!a@fake.host PRIVMSG &local :hi local");
   await until(() => texts("&local").includes("hi local"));
-  expect(server().buffers["&local"]?.kind).toBe("channel");
-  expect(server().buffers["alice"]).toBeUndefined();
+  expect(findBuffer(server(), "&local")?.kind).toBe("channel");
+  expect(findBuffer(server(), "alice")).toBeUndefined();
 });
 
 test("before 005, #x is a channel", async () => {
   const { manager, server } = await connect(false);
   manager.handleInput("/join #x");
-  await until(() => Boolean(server().buffers["#x"]));
-  expect(server().buffers["#x"]?.kind).toBe("channel");
+  await until(() => Boolean(findBuffer(server(), "#x")));
+  expect(findBuffer(server(), "#x")?.kind).toBe("channel");
   expect(server().chantypes).toBe("#&");
 });
 
@@ -89,7 +90,7 @@ test("a pinned !chan opens as a channel at startup, before any 005", async () =>
   manager.addServer({ id: "net", name: "net", host: "127.0.0.1", port: 1, tls: false, nick: "goose", autoConnect: false });
   await Bun.sleep(0); // the snapshot updates in a microtask
   const net = manager.getSnapshot().servers.find((s) => s.id === "net")!;
-  expect(net.buffers["!chan"]?.kind).toBe("channel");
+  expect(findBuffer(net, "!chan")?.kind).toBe("channel");
 });
 
 test("/join sends a name that starts with #, &, + or ! as typed, whatever CHANTYPES says", async () => {

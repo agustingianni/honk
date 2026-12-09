@@ -8,6 +8,7 @@ import { ctcpReply, CtcpReplies, type CtcpRepliesHost, isoTime } from "./ctcpRep
 import { IrcManager } from "./manager.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import { parseCtcp, type Snapshot } from "./protocol/index.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The state of an event on a server where your nick is goose. */
 const CTX: Snapshot = {
@@ -195,7 +196,7 @@ describe("CTCP replies over a connection", () => {
     expect(line.params[0]).toBe("alice");
     expect(line.params[1]).toStartWith("\x01VERSION honk ");
     expect(Object.keys(server().buffers)).not.toContain("alice");
-    expect((server().buffers["*status"]?.messages ?? []).some((x) => x.text.includes("VERSION"))).toBe(false);
+    expect((findBuffer(server(), "*status")?.messages ?? []).some((x) => x.text.includes("VERSION"))).toBe(false);
   });
 
   test("honk answers PING with the same text", async () => {

@@ -8,6 +8,7 @@ import { act } from "react";
 import { oneServer, renderApp } from "./testApp.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { releaseNotesUrl } from "./version.ts";
+import { findBuffer } from "./irc/buffers.ts";
 
 const NO_LOG: LogSearch = { off: "not in this test" };
 const NOTES = releaseNotesUrl("v0.3.0");
@@ -50,7 +51,7 @@ test("with no way to open a link, the row shows the link in the buffer on screen
   const app = await omnibox(">what", { update: true });
   try {
     await act(async () => app.mockInput.pressEnter());
-    const lines = app.manager.getSnapshot().servers[0]!.buffers["*status"]!.messages.map((m) => m.text);
+    const lines = findBuffer(app.manager.getSnapshot().servers[0]!, "*status")!.messages.map((m) => m.text);
     expect(lines).toContain(`What's new in v0.3.0: ${NOTES}`);
   } finally {
     app.destroy();

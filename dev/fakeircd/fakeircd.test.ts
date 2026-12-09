@@ -4,6 +4,7 @@ import { IrcManager } from "../../src/irc/manager.ts";
 import { LineSplitter } from "../../src/irc/ircLine.ts";
 import { FakeIrcd } from "./server.ts";
 import { until } from "./testing.ts";
+import { findBuffer } from "../../src/irc/buffers.ts";
 
 /** A bare IRC connection that collects the lines it receives. */
 class LineClient {
@@ -277,7 +278,7 @@ describe("honk against FakeIrcd", () => {
     try {
       await m.connectServer("alpha");
       const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-      const honk = () => server().buffers["#honk"];
+      const honk = () => findBuffer(server(), "#honk");
       await until(() => (honk()?.messages.filter((x) => x.isHistory).length ?? 0) === 5);
       irc.say("bob", "#honk", "welcome back");
       await until(() => honk()!.messages.some((x) => x.text === "welcome back"));

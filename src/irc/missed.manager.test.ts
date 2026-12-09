@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import type { MentionEvent } from "../notify.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * The lines you missed while the connection was down: after the reconnect, the History
@@ -16,7 +17,7 @@ let m: IrcManager;
 let reports: string[][];
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const buffer = (name: string) => server().buffers[name];
+const buffer = (name: string) => findBuffer(server(), name);
 const line = (name: string, text: string) => buffer(name)?.messages.find((x) => x.text === text);
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => /goose/.test(n)) === true;
 

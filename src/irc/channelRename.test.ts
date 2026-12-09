@@ -9,6 +9,8 @@ import { storedMessages } from "../log/scrollback.ts";
 import { parseSearch } from "../log/search.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
@@ -16,7 +18,7 @@ let log: Log | undefined;
 let dir: string | undefined;
 
 const server = () => m!.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const buf = (name: string) => server().buffers[name];
+const buf = (name: string) => findBuffer(server(), name);
 const texts = (name: string) => buf(name)?.messages.map((x) => x.text) ?? [];
 
 async function start(opts: { withLog?: boolean; seed?: (log: Log) => void; renames?: Record<string, string> } = {}) {
@@ -74,7 +76,7 @@ test("honk requests draft/channel-rename and follows RENAME with Lines, badge, u
   expect(buf("#goose")!.hasMention).toBe(true);
   expect(texts("#goose")).toContain("before rename, hey goose!");
   expect(texts("#goose")).toContain("alice renamed #honk to #goose (rebrand)");
-  expect(m!.getSnapshot().pins).toEqual([{ serverId: "alpha", buffer: "#goose" }]);
+  expect(m!.getSnapshot().pins).toMatchObject([at("alpha", "#goose")]);
 
   // User list followed the rename: a QUIT of alice removes her from #goose and shows there.
   expect(buf("#goose")!.users.some((u) => u.nick === "alice")).toBe(true);
@@ -88,7 +90,7 @@ test("RENAME moves active focus and omits empty parentheses when reason is empty
   m!.setActive("alpha", "#honk");
   irc!.renameChannel("#honk", "#goose", "");
   await until(() => Boolean(buf("#goose")));
-  expect(m!.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#goose" });
+  expect(m!.getSnapshot().active).toEqual(at("alpha", "#goose"));
   expect(texts("#goose")).toContain("fake.irc renamed #honk to #goose");
 });
 
@@ -98,9 +100,10 @@ test("casing-only RENAME updates the Buffer name and keeps its Lines", async () 
   irc!.say("alice", "#honk", "hello");
   await until(() => texts("#honk").includes("hello"));
   irc!.renameChannel("#honk", "#Honk", "capitalized");
-  await until(() => Boolean(buf("#Honk")));
-  expect(buf("#honk")).toBeUndefined();
-  expect(m!.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#Honk" });
+  // One Buffer, now spelled "#Honk".
+  await until(() => buf("#honk")?.name === "#Honk");
+  expect(server().bufferOrder.filter((key) => key.toLowerCase() === "#honk")).toHaveLength(1);
+  expect(findBuffer(server(), m!.getSnapshot().active!.buffer)?.name).toBe("#Honk");
   expect(texts("#Honk")).toContain("hello");
   expect(texts("#Honk")).toContain("fake.irc renamed #honk to #Honk (capitalized)");
 });

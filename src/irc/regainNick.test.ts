@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** Take your nick back when it becomes free after a login with an altNick (#469). */
 
@@ -11,7 +12,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 const sent = (command: string) => irc.received.filter((l) => l.command === command).map((l) => l.params.join(" "));
 const inHonk = () => irc.channelList()["#honk"]?.some((n) => n.endsWith(server().nick)) === true;
 

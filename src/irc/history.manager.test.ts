@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * History through the IrcManager: a /history reply finds its request by its channel,
@@ -12,7 +13,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const messages = (name: string) => server().buffers[name]?.messages ?? [];
+const messages = (name: string) => findBuffer(server(), name)?.messages ?? [];
 const chat = (name: string) => messages(name).filter((x) => x.kind === "message");
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
 
@@ -33,7 +34,7 @@ beforeEach(async () => {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => inChannel("#honk") && Boolean(server().buffers["#honk"]));
+  await until(() => inChannel("#honk") && Boolean(findBuffer(server(), "#honk")));
 });
 
 afterEach(async () => {

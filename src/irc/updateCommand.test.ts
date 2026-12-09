@@ -8,12 +8,13 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig, UpdateAnswer } from "../types.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 const LAB: ServerConfig = { id: "lab", name: "lab", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false };
 
 /** The Lines of a server's *status, as "kind: text". */
 const status = (m: IrcManager, serverId = "lab") =>
-  (m.getSnapshot().servers.find((s) => s.id === serverId)?.buffers["*status"]?.messages ?? []).map(
+  (findBuffer(m.getSnapshot().servers.find((s) => s.id === serverId), "*status")?.messages ?? []).map(
     (x) => `${x.kind}: ${x.text}`,
   );
 

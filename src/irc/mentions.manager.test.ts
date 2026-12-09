@@ -7,6 +7,7 @@ import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 import type { MentionRow } from "./mentions.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * The Mentions list (#707), at the IrcManager + fakeircd seam: which rows
@@ -80,7 +81,7 @@ async function start(opts: Options = {}) {
 }
 
 const buffer = (serverId: string, name: string) =>
-  m!.getSnapshot().servers.find((s) => s.id === serverId)?.buffers[name];
+  findBuffer(m!.getSnapshot().servers.find((s) => s.id === serverId), name);
 const has = (serverId: string, name: string, text: string) =>
   buffer(serverId, name)?.messages.some((x) => x.text.includes(text)) === true;
 /** The rows as "unread|read buffer nick: text", newest first. */

@@ -8,6 +8,7 @@ import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** saslExternal logs in with the client certificate in "tlsCert" and "tlsKey" (#157). */
 
@@ -41,7 +42,7 @@ test("saslExternal shows the certificate from tlsCert and tlsKey, and the server
 test("without a certificate, the server's SASL EXTERNAL fails, as a real server's would", async () => {
   // The config refuses saslExternal without tlsCert, so this skips the config.
   await connect({ authMethod: "saslExternal" });
-  const status = () => m!.getSnapshot().servers.find((s) => s.id === "fake")?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+  const status = () => findBuffer(m!.getSnapshot().servers.find((s) => s.id === "fake"), STATUS_BUFFER)?.messages.map((x) => x.text) ?? [];
   await until(() => status().some((t) => t.startsWith("Login failed")));
   expect(irc!.clientList().some((c) => c.account !== null)).toBe(false);
 });

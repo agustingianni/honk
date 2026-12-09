@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
-import { addBuffer, bufferKey, createBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
+import { buffer as testBuffer, bufferNames, server as testServer } from "../testFixtures.ts";
+import { addBuffer, bufferKey, createBuffer, findBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
 import { eventOf } from "./logRecorder.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
 import { STATUS_BUFFER } from "./names.ts";
@@ -39,8 +39,8 @@ function setup(...buffers: string[]) {
     },
     openBuffer: (_id, name, kind) => {
       const key = bufferKey(server, name);
-      if (!server.buffers[key]) addBuffer(server, createBuffer(name, kind));
-      return server.buffers[bufferKey(server, name)]!;
+      if (!findBuffer(server, key)) addBuffer(server, createBuffer(name, kind));
+      return findBuffer(server, bufferKey(server, name))!;
     },
     closeBuffer: (_id, name) => void removeBuffer(server, name),
     kicked: (_id, channel) => void kicked.push(channel),
@@ -93,7 +93,7 @@ describe("Membership", () => {
     m.part("lab", users, { type: "part", nick: "alice", channel: "#rust", reason: "" }, TAGS);
     expect(shown).toEqual(["#rust: alice left #rust"]);
     m.part("lab", users, { type: "part", nick: "goose", channel: "#rust", reason: "" }, TAGS);
-    expect(server.buffers["#rust"]).toBeUndefined();
+    expect(findBuffer(server, "#rust")).toBeUndefined();
   });
 
   test("a KICK or TOPIC with no sender shows \"someone\", and is not logged, as in History", () => {
@@ -119,29 +119,29 @@ describe("Membership", () => {
     m.nick("lab", users, { type: "nick", from: "goose", to: "goose_" }, "goose", TAGS);
     expect(server.nick).toBe("goose_");
     m.nick("lab", users, { type: "nick", from: "alice", to: "alice2" }, "goose_", TAGS);
-    expect(server.bufferOrder).toEqual([STATUS_BUFFER, "alice2"]);
+    expect(bufferNames(server)).toEqual([STATUS_BUFFER, "alice2"]);
     expect(shown.at(-1)).toBe("alice2: alice is now known as alice2");
   });
 
   test("a NICK onto an open DM merges the two DMs", () => {
     const { server, users, m } = setup("alice", "alice2");
     m.nick("lab", users, { type: "nick", from: "alice", to: "alice2" }, "goose", TAGS);
-    expect(server.bufferOrder).toEqual([STATUS_BUFFER, "alice2"]);
+    expect(bufferNames(server)).toEqual([STATUS_BUFFER, "alice2"]);
   });
 
   test("the topic goes on a new Buffer object, so React sees it", () => {
     const { server, m } = setup("#rust");
-    const before = server.buffers["#rust"];
+    const before = findBuffer(server, "#rust");
     m.topicReply("lab", "#rust", "Rust talk");
-    expect(server.buffers["#rust"]?.topic).toBe("Rust talk");
-    expect(server.buffers["#rust"]).not.toBe(before);
+    expect(findBuffer(server, "#rust")?.topic).toBe("Rust talk");
+    expect(findBuffer(server, "#rust")).not.toBe(before);
   });
 
   test("the first topic of a join you did not type goes in the header only", () => {
     // Opening honk on a Bouncer joins every channel again.
     const { server, shown, m } = setup("#rust");
     m.topicReply("lab", "#rust", "Rust talk");
-    expect(server.buffers["#rust"]?.topic).toBe("Rust talk");
+    expect(findBuffer(server, "#rust")?.topic).toBe("Rust talk");
     expect(shown).toEqual([]);
   });
 
@@ -200,10 +200,10 @@ describe("Membership", () => {
     const { server, users, m } = setup("#rust");
     users.namesReply("#rust", "@alice +bob carol");
     m.syncUsers("lab", users);
-    expect(server.buffers["#rust"]?.users).toEqual([]);
+    expect(findBuffer(server, "#rust")?.users).toEqual([]);
     m.endOfNames(users, "#rust");
     m.syncUsers("lab", users);
-    expect(server.buffers["#rust"]?.users.map((u) => u.prefix + u.nick)).toEqual(["@alice", "+bob", "carol"]);
+    expect(findBuffer(server, "#rust")?.users.map((u) => u.prefix + u.nick)).toEqual(["@alice", "+bob", "carol"]);
   });
 
   test("a JOIN after your own JOIN and before its NAMES stays in the user list after the 366 (#543)", () => {
@@ -213,6 +213,6 @@ describe("Membership", () => {
     users.namesReply("#rust", "@alice goose");
     m.endOfNames(users, "#rust");
     m.syncUsers("lab", users);
-    expect(server.buffers["#rust"]?.users.map((u) => u.prefix + u.nick)).toEqual(["@alice", "dave", "goose"]);
+    expect(findBuffer(server, "#rust")?.users.map((u) => u.prefix + u.nick)).toEqual(["@alice", "dave", "goose"]);
   });
 });

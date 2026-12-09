@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import type { ChatMessage } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { checkReplay, HistoryBatch } from "./replay.ts";
+import { findBuffer } from "./buffers.ts";
 
 const T = Date.parse("2026-11-27T21:35:07.412Z");
 
@@ -253,7 +254,7 @@ describe("through the manager", () => {
   });
 
   const lines = () =>
-    m.getSnapshot().servers.find((s) => s.id === "alpha")!.buffers["#honk"]?.messages ?? [];
+    findBuffer(m.getSnapshot().servers.find((s) => s.id === "alpha")!, "#honk")?.messages ?? [];
   const lols = () => lines().filter((l) => l.text === "lol");
 
   async function inHonk(): Promise<void> {

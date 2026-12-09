@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { lastLineIndex } from "./offlineTimes.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The offline times a Server keeps, which the chat pane draws as markers (#248). */
 
@@ -27,7 +28,7 @@ beforeEach(async () => {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => connected() && inHonk() && Boolean(server().buffers["#honk"]));
+  await until(() => connected() && inHonk() && Boolean(findBuffer(server(), "#honk")));
 });
 
 afterEach(async () => {
@@ -85,16 +86,16 @@ test("/disconnect while honk tries again keeps the same offline time", async () 
 
 test("channels and DMs get no text lines about the drop; the status buffer keeps them", async () => {
   irc.say("alice", "goose", "hi");
-  await until(() => Boolean(server().buffers.alice));
+  await until(() => Boolean(findBuffer(server(), "alice")));
   irc.drop();
   await until(() => server().status === "reconnecting");
   await m.connectServer("alpha");
   await until(() => connected() && inHonk());
   const systemLines = (name: string) =>
-    server().buffers[name]!.messages.filter((x) => x.kind === "system").map((x) => x.text);
+    findBuffer(server(), name)!.messages.filter((x) => x.kind === "system").map((x) => x.text);
   expect(systemLines("alice")).toEqual([]);
   expect(systemLines("#honk").filter((t) => /connection lost|reconnect/i.test(t))).toEqual([]);
-  expect(server().buffers["*status"]!.messages.map((x) => x.text)).toContain("Connection lost.");
+  expect(findBuffer(server(), "*status")!.messages.map((x) => x.text)).toContain("Connection lost.");
 });
 
 test("an offline time belongs to its own Server only", async () => {
@@ -110,9 +111,9 @@ test("an offline time belongs to its own Server only", async () => {
 test("an offline time remembers the last Line of each channel and DM, not of the status buffer", async () => {
   irc.say("alice", "goose", "hi");
   irc.say("bob", "#honk", "last words");
-  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "last words"));
-  await until(() => Boolean(server().buffers.alice));
-  const lastId = (name: string) => server().buffers[name]!.messages.at(-1)!.id;
+  await until(() => findBuffer(server(), "#honk")!.messages.some((x) => x.text === "last words"));
+  await until(() => Boolean(findBuffer(server(), "alice")));
+  const lastId = (name: string) => findBuffer(server(), name)!.messages.at(-1)!.id;
   const expected = [lastId("#honk"), lastId("alice")];
   irc.drop();
   await until(() => server().status === "reconnecting");
@@ -123,7 +124,7 @@ describe("whether History filled the offline time (#249)", () => {
   /** The result for #honk of the last offline time, once honk has one. */
   const fillOfHonk = () => {
     const time = server().offline?.at(-1);
-    const messages = server().buffers["#honk"]!.messages;
+    const messages = findBuffer(server(), "#honk")!.messages;
     const last = time && messages[lastLineIndex(messages, time.after)];
     return last ? time.filled?.[last.id] : undefined;
   };
@@ -131,7 +132,7 @@ describe("whether History filled the offline time (#249)", () => {
   /** Says `before` in #honk, drops, runs `whileOffline`, and connects again. */
   async function dropAndReconnect(whileOffline: () => void): Promise<void> {
     irc.say("bob", "#honk", "before");
-    await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "before"));
+    await until(() => findBuffer(server(), "#honk")!.messages.some((x) => x.text === "before"));
     irc.drop();
     await until(() => server().status === "reconnecting");
     whileOffline();
