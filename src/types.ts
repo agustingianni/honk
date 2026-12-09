@@ -1,5 +1,6 @@
 import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/protocol/casemapping.ts";
+import type { KeyBrand, Param } from "./irc/protocol/message.ts";
 import type { LogSettings } from "./log/log.ts";
 import type { Bouncer } from "./irc/protocol/session.ts";
 import type { AuthMethod } from "./irc/protocol/sasl.ts";
@@ -322,7 +323,7 @@ export interface ChatMessage {
   kind: MessageKind;
   from?: string;
   text: string;
-  /** A Mention: it names your nick or one of your Highlight words. See isMentionIn. */
+  /** A Mention: it names your nick, one of your Highlight words, or the nick you had before a drop. See IrcManager.namesYou. */
   isMention?: boolean;
   /**
    * Someone sent it to you, not to a channel: a line in a DM or a DCC chat, or a notice
@@ -384,8 +385,21 @@ export interface NickEntry {
 /** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */
 export type BufferKind = "status" | "channel" | "dm" | "dcc";
 
+/**
+ * The key of a Buffer in ServerState.buffers. Make it with bufferKey; show or send
+ * BufferState.name instead.
+ */
+export type BufferKey = string & KeyBrand;
+
+/**
+ * A Buffer's name as the server and you spell it, such as "#Rust". Any string is one,
+ * except a BufferKey: the typecheck stops a key from becoming a name. The same type as
+ * a param of a line honk sends (Param), so a key never goes out either.
+ */
+export type BufferName = Param;
+
 export interface BufferState {
-  name: string;
+  name: BufferName;
   kind: BufferKind;
   /** Undefined until the server tells honk the topic (332, 331, or TOPIC); "" for none. */
   topic?: string;
@@ -467,13 +481,20 @@ export interface ServerState {
    */
   casemapping: Casemapping;
   /**
+   * The casemapping the keys of `buffers` were made with (see bufferKey). It takes
+   * `casemapping` once the connection settles it (IrcManager.settleCasemapping), not at
+   * the default each connection starts from: on an ascii server, "#[x]" and "#{x}" stay
+   * two Buffers across a reconnect. Not across a restart: each run starts at the default.
+   */
+  bufferCasemapping: Casemapping;
+  /**
    * The characters a channel name starts with, from CHANTYPES. Like casemapping, each
    * connection starts at the default ("#&") and takes the server's 005 value.
    */
   chantypes: string;
   tls: boolean;
-  buffers: Record<string, BufferState>;
-  bufferOrder: string[];
+  buffers: Record<BufferKey, BufferState>;
+  bufferOrder: BufferKey[];
   /** The times this Server was offline in this run of honk, oldest first. Not kept in the Log. */
   offline?: readonly OfflineTime[];
   /** What its MODE lines mean, from 005. Unset: the RFC defaults (see DEFAULT_MODE_SYNTAX). */
@@ -524,9 +545,19 @@ export interface ModeSyntax {
   chanmodes: string;
 }
 
+/** A Buffer of a server, by its key, such as the one on screen. */
 export interface ActiveBuffer {
   serverId: string;
-  buffer: string;
+  buffer: BufferKey;
+}
+
+/**
+ * A Buffer of a server by its name, as you and the server spell it, and as state.json
+ * keeps it: a key such as "#{x}" (rfc1459) no longer says whether the name had "[" or "{".
+ */
+export interface NamedBuffer {
+  serverId: string;
+  buffer: BufferName;
 }
 
 /** A newer honk release, found by the update check (src/updateCheck.ts). */

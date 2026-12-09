@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { bufferNames } from "../testFixtures.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
@@ -30,8 +32,8 @@ async function connect() {
   });
   await manager.connectServer("net");
   const server = () => manager.getSnapshot().servers.find((s) => s.id === "net")!;
-  await until(() => Boolean(server().buffers["#foo"]));
-  const texts = (buffer: string) => (server().buffers[buffer]?.messages ?? []).map((x) => x.text);
+  await until(() => Boolean(findBuffer(server(), "#foo")));
+  const texts = (buffer: string) => (findBuffer(server(), buffer)?.messages ?? []).map((x) => x.text);
   return { fake: irc, server, texts };
 }
 
@@ -40,7 +42,7 @@ test("a line to the ops of a channel shows in the channel, by the server's STATU
   fake.sendRaw(":fake.server 005 $NICK STATUSMSG=~&@%+ :are supported by this server");
   fake.sendRaw(":alice!alice@fake.host PRIVMSG %#foo :halfops, look");
   await until(() => texts("#foo").includes("[%] halfops, look"));
-  expect(server().bufferOrder).toEqual(["*status", "#foo"]);
+  expect(bufferNames(server())).toEqual(["*status", "#foo"]);
 
   // -STATUSMSG deletes it: then only @ and + count. Lines come in the order sent.
   fake.sendRaw(":fake.server 005 $NICK -STATUSMSG :are supported by this server");

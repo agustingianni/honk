@@ -27,6 +27,8 @@ import {
   parseSource,
   timestampParam,
   type Message,
+  type Param,
+  type Params,
   type Tags,
 } from "./message.ts";
 import { MULTILINE_BATCH } from "./history.ts";
@@ -605,7 +607,7 @@ export class Session implements Disposable {
    * sends nothing. Closing a channel's buffer calls it, so a channel closed while the
    * connection is down stays closed.
    */
-  leave(channel: string): void {
+  leave(channel: Param): void {
     this.channelState.leave(channel);
   }
 
@@ -614,7 +616,7 @@ export class Session implements Disposable {
    * (see leave). Until the server answers, a JOIN for it does not put you in it: see
    * isIn. Returns the reason as sent.
    */
-  part(channel: string, reason: string): string {
+  part(channel: Param, reason: string): string {
     const fitted = this.fit("PART", channel, reason);
     if (this.send("PART", fitted ? [channel, fitted] : [channel])) this.channelState.part(channel);
     return fitted;
@@ -703,7 +705,7 @@ export class Session implements Disposable {
    * InvalidLineError for a line over 510 bytes without its tags, which a server would
    * refuse (ergo, 417) or cut (InspIRCd, Solanum).
    */
-  send(command: string, params: readonly string[] = [], o: { tags?: Tags; lane?: Lane } = {}): boolean {
+  send(command: string, params: Params = [], o: { tags?: Tags; lane?: Lane } = {}): boolean {
     const body = formatMessage(command, params);
     const line = o.tags ? formatMessage(command, params, o.tags) : body;
     return this.sendLine(line, body, `${command} line`, o.lane ?? "user");
@@ -744,7 +746,7 @@ export class Session implements Disposable {
    * PRIVMSG or NOTICE, split to fit; /me as CTCP ACTION. Returns the parts sent: none
    * when not registered.
    */
-  say(target: string, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
+  say(target: Param, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
     if (this.st.kind !== "registered") return [];
     const parts = this.split(target, text, o);
     for (const p of parts) this.send(o.notice ? "NOTICE" : "PRIVMSG", [target, p]);
@@ -757,7 +759,7 @@ export class Session implements Disposable {
    *
    *   fit("TOPIC", "#honk", "a".repeat(520)) -> the first 465 or so "a"s
    */
-  fit(command: string, target: string, text: string): string {
+  fit(command: string, target: Param, text: string): string {
     return cutText(text, this.room(command, target));
   }
 
@@ -765,7 +767,7 @@ export class Session implements Disposable {
    * The bytes left after "COMMAND target " in one line, as the server relays it to
    * others with your prefix. For the "+ooo a b c" of a MODE line, see modeLines.
    */
-  room(command: string, target: string): number {
+  room(command: string, target: Param): number {
     return textBudget(this.self, command, target);
   }
 
@@ -773,7 +775,7 @@ export class Session implements Disposable {
    * The parts say() would send, without sending them: each one fits one line. For a
    * caller that must know the lines before they go out, then sends each with send().
    */
-  split(target: string, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
+  split(target: Param, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
     const budget = textBudget(this.self, o.notice ? "NOTICE" : "PRIVMSG", target);
     return o.action ? splitAction(text, budget) : splitText(text, budget);
   }
@@ -800,14 +802,14 @@ export class Session implements Disposable {
    * for it ("MARKREAD bob"); the answer is a "markread" view. False when the cap is off
    * or honk is not registered.
    */
-  markRead(target: string, time?: number): boolean {
+  markRead(target: Param, time?: number): boolean {
     if (!this.caps.has(READ_MARKER_CAP)) return false;
     return this.send("MARKREAD", time === undefined ? [target] : [target, timestampParam(time)], {
       lane: "background",
     });
   }
 
-  request(command: string, params: readonly string[], o?: RequestOptions): Promise<Reply> {
+  request(command: string, params: Params, o?: RequestOptions): Promise<Reply> {
     if (this.st.kind !== "registered") return Promise.reject(new DisconnectedError("not registered"));
     return this.requests.request(command, params, o);
   }

@@ -4,6 +4,7 @@ import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
+import { findBuffer } from "./irc/buffers.ts";
 
 /** "Show Only Pinned and Unread" in the sidebar (#272), through the whole App. */
 
@@ -88,7 +89,7 @@ test("a hidden Buffer shows again when a new line arrives in it", async () => {
   live.addServer({ id: "fake", name: "fake", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#zig"], autoConnect: false });
   await live.connectServer("fake");
   const server = () => live!.getSnapshot().servers[0];
-  await until(() => Boolean(server()?.buffers["#honk"] && server()?.buffers["#zig"]));
+  await until(() => Boolean(findBuffer(server(), "#honk") && findBuffer(server(), "#zig")));
   await act(async () => live!.setActive("fake", "#zig"));
   const app = await renderApp({ off: "no log in this test" }, live, { initialHideRead: true });
   destroy = () => void app.destroy();

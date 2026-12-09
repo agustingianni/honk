@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 // Like soju and Ergo, fakeircd registers a client as soon as NICK and USER are in.
 // CAP LS must come first, or the caps (chat history, read markers, server-time) are
@@ -12,7 +13,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 
 async function connect(extra: Partial<ServerConfig> = {}): Promise<void> {
   m.addServer({
@@ -27,7 +28,7 @@ async function connect(extra: Partial<ServerConfig> = {}): Promise<void> {
     ...extra,
   });
   await m.connectServer("alpha");
-  await until(() => Boolean(server().buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(), "#honk")));
 }
 
 beforeEach(async () => {
@@ -65,7 +66,7 @@ test("the read marker the server has at connect reaches honk", async () => {
   await connect({ serverPassword: "pw", channels: ["#honk", "#bun"] });
   m.setActive("alpha", "#honk");
   await until(() => texts("#bun").includes("not read yet"));
-  expect(server().buffers["#bun"]!.unread).toBe(1);
+  expect(findBuffer(server(), "#bun")!.unread).toBe(1);
 });
 
 test("a server that doesn't know CAP still registers honk", async () => {

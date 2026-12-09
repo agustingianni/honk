@@ -39,8 +39,7 @@ import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { fitsJoin } from "./irc/protocol/splitter.ts";
-import type { Pin } from "./irc/pins.ts";
-import type { ActiveBuffer, ServerConfig } from "./types.ts";
+import type { NamedBuffer, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export interface HonkState {
@@ -49,9 +48,9 @@ export interface HonkState {
   /** Server id -> the nicks of its open DMs, in sidebar order. */
   openDms: Record<string, string[]>;
   /** The Pinned buffers in their order. The file keeps each as [server id, buffer name]. */
-  pins: Pin[];
+  pins: NamedBuffer[];
   /** The buffer on screen when honk quit. The file keeps it as { server, buffer }. */
-  active: ActiveBuffer | null;
+  active: NamedBuffer | null;
   /** The sidebar shows only the Pinned and unread Buffers (Alt+H). A Client setting, as recentActions is (docs/adr/0008). */
   sidebarHideRead: boolean;
   /** Server id -> old channel name -> the name the server renamed it to. */
@@ -165,7 +164,7 @@ function openDmsOf(value: unknown): Record<string, string[]> {
 }
 
 /** { server, buffer } with two non-empty strings, or none. */
-function activeOf(value: unknown): ActiveBuffer | null {
+function activeOf(value: unknown): NamedBuffer | null {
   if (!isRecord(value)) return null;
   const { server, buffer } = value;
   if (typeof server !== "string" || server === "" || typeof buffer !== "string" || buffer === "") return null;
@@ -339,7 +338,7 @@ export function startedId(configured: readonly ServerConfig[], start: readonly S
 }
 
 /** The pins that are a pair of non-empty strings. Anything else is dropped. */
-function pinsOf(value: unknown): Pin[] {
+function pinsOf(value: unknown): NamedBuffer[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter(
@@ -353,7 +352,7 @@ function pinsOf(value: unknown): Pin[] {
  * The saved pins of the servers in this config (`serverIds`), in their order. honk
  * drops the pins of a server removed from the config at startup.
  */
-export function pinsOfServers(saved: readonly Pin[], serverIds: readonly string[]): Pin[] {
+export function pinsOfServers(saved: readonly NamedBuffer[], serverIds: readonly string[]): NamedBuffer[] {
   const ours = new Set(serverIds);
   return saved.filter((pin) => ours.has(pin.serverId));
 }

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 /** /op, /ban, /kick, /invite and /mode against fakeircd (#175): what goes out, and what shows. */
 
@@ -9,8 +11,8 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = () => server().buffers["#rust"]?.messages.map((x) => x.text) ?? [];
-const users = () => server().buffers["#rust"]?.users.map((u) => u.prefix + u.nick) ?? [];
+const texts = () => findBuffer(server(), "#rust")?.messages.map((x) => x.text) ?? [];
+const users = () => findBuffer(server(), "#rust")?.users.map((u) => u.prefix + u.nick) ?? [];
 /** The lines honk sent with one of `commands`, as typed on the wire. */
 const sentLines = (...commands: string[]) => irc.received.filter((l) => commands.includes(l.command)).map((l) => l.raw);
 
@@ -120,7 +122,7 @@ test("/kickban sends the ban, then the kick, and both show as Events", async () 
 test("/cycle parts and joins again with the key, and the buffer stays with its Lines", async () => {
   irc.setKey("#locked", "sekrit");
   m.handleInput("/join #locked sekrit");
-  const locked = () => server().buffers["#locked"];
+  const locked = () => findBuffer(server(), "#locked");
   const lines = () => locked()?.messages.map((x) => x.text) ?? [];
   await until(() => lines().includes("You joined #locked"));
   irc.say("alice", "#locked", "before the cycle");
@@ -133,7 +135,7 @@ test("/cycle parts and joins again with the key, and the buffer stays with its L
   expect(lines()).toContain("before the cycle");
   expect(lines()).toContain("goose left #locked (brb)");
   expect(sentLines("PART")).toEqual(["PART #locked brb"]);
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#locked" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#locked"));
   await until(() => (locked()?.users.length ?? 0) > 1);
   // The key stays after the cycle: a reconnect joins with it.
   irc.drop();
@@ -146,7 +148,7 @@ test("/cycle parts and joins again with the key, and the buffer stays with its L
 
 test("a /cycle whose JOIN is refused leaves the buffer open and marked as left, with its key kept", async () => {
   m.handleInput("/join #locked");
-  const locked = () => server().buffers["#locked"];
+  const locked = () => findBuffer(server(), "#locked");
   await until(() => locked()?.messages.some((x) => x.text === "You joined #locked") === true);
   m.setActive("alpha", "#locked");
   // The key changes while you are in: the JOIN after the PART is refused with 475.

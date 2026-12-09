@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** /banlist against fakeircd (#372): the lists of a channel, and the replies nobody asked for. */
 
@@ -9,7 +10,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = () => server().buffers["#rust"]?.messages.map((x) => x.text) ?? [];
+const texts = () => findBuffer(server(), "#rust")?.messages.map((x) => x.text) ?? [];
 
 /** Starts fakeircd with `chanmodes` in its 005 (null: none, the RFC's "beI"), and joins #rust. */
 async function start(chanmodes: string | null = null): Promise<void> {
@@ -27,7 +28,7 @@ async function start(chanmodes: string | null = null): Promise<void> {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => server().buffers["#rust"]?.users.some((u) => u.nick === "goose") ?? false);
+  await until(() => findBuffer(server(), "#rust")?.users.some((u) => u.nick === "goose") ?? false);
   m.setActive("alpha", "#rust");
 }
 

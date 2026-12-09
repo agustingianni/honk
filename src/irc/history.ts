@@ -41,7 +41,7 @@ import {
   type Line,
   type Session,
 } from "./protocol/index.ts";
-import type { ChatMessage } from "../types.ts";
+import type { BufferName, ChatMessage } from "../types.ts";
 
 /** A History request waiting for its reply: a /history, or a fill or a backfill page for the Log. */
 export interface HistoryRequest {
@@ -89,7 +89,7 @@ export const HISTORY_REPLY_MS = 5 * 60_000;
 export function requestHistory(
   session: Session,
   subcommand: "LATEST" | "BEFORE" | "AFTER",
-  target: string,
+  target: BufferName,
   anchor: string,
   limit: number,
   label?: string,
@@ -115,7 +115,7 @@ function historyLabel(session: Session): string | undefined {
 export function askFill(
   session: Session,
   pending: HistoryRequest[],
-  target: string,
+  target: BufferName,
   targetKey: string,
   fill: Fill,
 ): void {
@@ -180,7 +180,7 @@ export interface HistoryEdge {
 export function askOlder(
   session: Session,
   pending: HistoryRequest[],
-  target: string,
+  target: BufferName,
   targetKey: string,
   messages: readonly ChatMessage[],
   limit: number,
@@ -387,13 +387,13 @@ export class History {
   ) {}
 
   /** A /history: asks for Lines older than those of `target` on screen. See askOlder. */
-  askOlder(session: Session, target: string, messages: readonly ChatMessage[], limit: number): void {
+  askOlder(session: Session, target: BufferName, messages: readonly ChatMessage[], limit: number): void {
     const targetKey = this.host.fold(target);
     askOlder(session, this.pending, target, targetKey, messages, limit, this.edges.get(targetKey));
   }
 
   /** A fill of the Log. See askFill. */
-  askFill(session: Session, target: string, fill: Fill): void {
+  askFill(session: Session, target: BufferName, fill: Fill): void {
     askFill(session, this.pending, target, this.host.fold(target), fill);
   }
 

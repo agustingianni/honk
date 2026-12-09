@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 /**
  * The replies you asked for (/topic, /mode, /who, /whowas, /banlist, /umode, /setname)
@@ -13,7 +14,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 const inChannel = (channel: string) => irc.channelList()[channel]?.some((n) => n.endsWith("goose")) === true;
 
 /** Types `command` in `buffer`, and waits until a line that contains `last` shows there. The lines it added. */
@@ -48,7 +49,7 @@ beforeEach(async () => {
     autoConnect: false,
   });
   await m.connectServer("alpha");
-  await until(() => inChannel("#honk") && inChannel("#rust") && Boolean(server().buffers["#rust"]));
+  await until(() => inChannel("#honk") && inChannel("#rust") && Boolean(findBuffer(server(), "#rust")));
 });
 
 afterEach(async () => {

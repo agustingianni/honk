@@ -10,6 +10,7 @@ import {
   parseMarkRead,
   unreadAfter,
 } from "./readMarker.ts";
+import { findBuffer } from "./buffers.ts";
 
 const T = Date.parse("2026-11-26T22:00:00.000Z");
 
@@ -121,7 +122,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
-const buffer = (name: string) => server().buffers[name];
+const buffer = (name: string) => findBuffer(server(), name);
 const textOf = (name: string, id: string | undefined) =>
   buffer(name)?.messages.find((x) => x.id === id)?.text;
 /** The text of the line the divider is on in `name`. */
@@ -172,6 +173,17 @@ beforeEach(async () => {
 afterEach(async () => {
   m.disconnectAll();
   await irc.stop();
+});
+
+test("MARKREAD names the channel as it is spelled, not by its key (#730)", async () => {
+  await connect();
+  m.setFocused(true);
+  m.handleInput("/join #Rust");
+  await until(() => buffer("#rust")?.name === "#Rust");
+  irc.say("alice", "#Rust", "hi");
+  await until(() => buffer("#rust")!.messages.some((x) => x.text === "hi"));
+  m.setActive("alpha", "#rust");
+  expect((await irc.waitFor(isMarkRead("#Rust"), 3000)).params[0]).toBe("#Rust");
 });
 
 test("after a restart, history past the marker is unread in a channel you are not in", async () => {

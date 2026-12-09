@@ -11,6 +11,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -18,7 +19,7 @@ let log: Log;
 let logPath: string;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "lab")!;
-const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 
 /** The Log's files as text. */
 function logged(): string {
@@ -33,7 +34,7 @@ beforeEach(async () => {
   m = new IrcManager({ log });
   m.addServer({ id: "lab", name: "lab", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
   await m.connectServer("lab");
-  await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
+  await until(() => (findBuffer(server(), "#honk")?.users.length ?? 0) > 0);
   m.setActive("lab", "#honk");
 });
 
@@ -47,7 +48,7 @@ test("the text shows in the channel you are in, and goes neither to the server n
   const before = irc.received.length;
   m.handleInput("/echo note-to-self-4821");
   await until(() => texts("#honk").includes("note-to-self-4821"));
-  expect(server().buffers["#honk"]!.messages.find((x) => x.text === "note-to-self-4821")!.kind).toBe("system");
+  expect(findBuffer(server(), "#honk")!.messages.find((x) => x.text === "note-to-self-4821")!.kind).toBe("system");
   // A line you send would go out with its delivery check by now: send one, and wait for it.
   m.handleInput("after the echo");
   await until(() => logged().includes("after the echo"));

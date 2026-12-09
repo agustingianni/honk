@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** The servers added with /connect or --server, which honk remembers in state.json (docs/adr/0006). A link's server is not. */
 
@@ -11,7 +12,7 @@ let m: IrcManager;
 
 const ID = "127.0.0.1";
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
-const texts = (id: string) => server(id)?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+const texts = (id: string) => findBuffer(server(id), STATUS_BUFFER)?.messages.map((x) => x.text) ?? [];
 const connected = (id: string) => server(id)?.status === "connected";
 const remembered = () => m.rememberedServers();
 /** The Lines on the welcome screen, after the last server closed. */
@@ -30,13 +31,13 @@ afterEach(async () => {
 /** /connect to the fake server, from the welcome screen, and wait for #honk. */
 async function connect(extra = "#honk"): Promise<void> {
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} ${extra}`);
-  await until(() => Boolean(server(ID)?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(ID), "#honk")));
 }
 
 test("a server added with /connect is remembered after its first login, without a password", async () => {
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
   expect(remembered()).toEqual([]);
-  await until(() => Boolean(server(ID)?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(ID), "#honk")));
   expect(remembered()).toEqual([
     { id: ID, host: ID, port: irc.port, tls: false, nick: server(ID)!.nick, channels: ["#honk"], name: "Wargames", connect: true },
   ]);
@@ -57,22 +58,22 @@ test("a server that never logs in is not remembered", async () => {
 test("its channels follow /join and /part", async () => {
   await connect();
   m.runCommandOn(ID, "/join #rust");
-  await until(() => Boolean(server(ID)?.buffers["#rust"]));
+  await until(() => Boolean(findBuffer(server(ID), "#rust")));
   expect(remembered()[0]?.channels).toEqual(["#honk", "#rust"]);
   m.runCommandOn(ID, "/part #honk");
-  await until(() => !server(ID)?.buffers["#honk"]);
+  await until(() => !findBuffer(server(ID), "#honk"));
   expect(remembered()[0]?.channels).toEqual(["#rust"]);
 });
 
 test("a RENAME onto a channel you closed before keeps the new name among its channels", async () => {
   await connect();
   m.runCommandOn(ID, "/join #goose");
-  await until(() => Boolean(server(ID)?.buffers["#goose"]));
+  await until(() => Boolean(findBuffer(server(ID), "#goose")));
   m.close(ID, "#goose");
   await until(() => irc.clientList()[0]?.channels.includes("#goose") === false);
   // As raw: fakeircd keeps the empty #goose, and would refuse the name.
   irc.sendRaw(":alice!a@h RENAME #honk #goose :moved");
-  await until(() => Boolean(server(ID)?.buffers["#goose"]));
+  await until(() => Boolean(findBuffer(server(ID), "#goose")));
   expect(remembered()[0]?.channels).toEqual(["#goose"]);
 });
 
@@ -120,7 +121,7 @@ describe("a server a link opened (honk irc://host), which honk never remembers",
 
   test("a new one is not remembered after its login, and honk says so once, with how to keep it", async () => {
     m.addServer({ ...config, port: irc.port }, [], {}, "link");
-    await until(() => Boolean(server(ID)?.buffers["#honk"]));
+    await until(() => Boolean(findBuffer(server(ID), "#honk")));
     expect(remembered()).toEqual([]);
     const told = () => texts(ID).filter((t) => t.startsWith("honk will not open")).length;
     expect(told()).toBe(1);
@@ -144,7 +145,7 @@ describe("a server a link opened (honk irc://host), which honk never remembers",
   test("on a remembered server, honk saves what it remembered, not the link's nick and channels", async () => {
     m.addServer({ ...config, port: irc.port, nick: "evil", channels: ["#honk"] }, [], {}, "remembered", { savedNick: "goose", savedConnect: true });
     m.waitToJoin(ID, ["#rust"]);
-    await until(() => (server(ID)?.buffers["#honk"]?.users.length ?? 0) > 0);
+    await until(() => (findBuffer(server(ID), "#honk")?.users.length ?? 0) > 0);
     expect(server(ID)?.nick).toBe("evil");
     expect(remembered()).toEqual([
       { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], name: "Wargames", connect: true },
@@ -182,14 +183,14 @@ describe("a server a link opened (honk irc://host), which honk never remembers",
     m.waitToJoin(ID, ["#rust"]);
     await until(() => connected(ID));
     m.handleInput("");
-    await until(() => (server(ID)?.buffers["#rust"]?.users.length ?? 0) > 0);
+    await until(() => (findBuffer(server(ID), "#rust")?.users.length ?? 0) > 0);
     expect(remembered()[0]?.channels).toEqual(["#honk", "#rust"]);
   });
 });
 
 test("a server from the config is never remembered, and is not forgotten by /close", async () => {
   m.addServer({ id: "cfg", host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"] });
-  await until(() => Boolean(server("cfg")?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server("cfg"), "#honk")));
   expect(remembered()).toEqual([]);
   expect(texts("cfg").some((t) => t.startsWith("honk will remember"))).toBe(false);
   m.runCommandOn("cfg", "/close");
@@ -212,7 +213,7 @@ test("a server added with a password is not remembered: honk would log in withou
 test("/close forgets the server's DMs too, so state.json drops them", async () => {
   await connect();
   m.runCommandOn(ID, "/query erin");
-  await until(() => Boolean(server(ID)?.buffers["erin"]));
+  await until(() => Boolean(findBuffer(server(ID), "erin")));
   expect(m.openDms()).toEqual({ [ID]: ["erin"] });
   m.runCommandOn(ID, "/close");
   await until(() => server(ID) === undefined);

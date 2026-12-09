@@ -115,15 +115,10 @@ export class MissedLines {
     return isMissedLine(this.window, bufferName, message);
   }
 
-  /** Your nick when the connection was lost: a missed line that names it is for you. */
-  nick(): string | undefined {
-    return this.window?.nick;
-  }
-
   /**
    * Your nick when the connection was lost, if a History line at `time`, going into
    * `bufferName`, falls in the window. Unlike isMissed it reads only the Buffer and the
-   * time: the Log asks it of each History line it stores (#734).
+   * time: the screen and the Log ask it of each line they check (IrcManager.namesYou).
    *
    *   lost at 10:00 as "goose", #honk open
    *   missedNickAt("#honk", 10:05) -> "goose"

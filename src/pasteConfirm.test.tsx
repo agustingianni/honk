@@ -9,6 +9,7 @@ import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { renderApp } from "./testApp.tsx";
+import { findBuffer } from "./irc/buffers.ts";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
@@ -28,7 +29,7 @@ async function connected(pasteConfirmLines = DEFAULT_APP_DISPLAY.pasteConfirmLin
   manager = new IrcManager({ protocol: { batchPauseMs: 50 } });
   manager.addServer({ id: "fake", name: "fake", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
   await manager.connectServer("fake");
-  const honk = () => manager.getSnapshot().servers[0]?.buffers["#honk"];
+  const honk = () => findBuffer(manager.getSnapshot().servers[0], "#honk");
   await until(() => Boolean(honk()));
   await act(async () => manager.setActive("fake", "#honk"));
   const app = await renderApp({ off: "no log in this test" }, manager, { display: { ...DEFAULT_APP_DISPLAY, pasteConfirmLines } }, { width: 120, height: 30 });

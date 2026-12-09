@@ -66,7 +66,6 @@ export interface FetchImageOptions {
   maxBytes?: number;
   /** The limit for the whole download. FETCH_TIMEOUT_MS, or PROXY_FETCH_TIMEOUT_MS through a proxy, when left out. */
   timeoutMs?: number;
-  maxRedirects?: number;
   /** The addresses of a host name. The system resolver when left out. For tests. */
   resolve?: (host: string) => Promise<string[]>;
   /** Whether honk may connect to an address. isPublicAddress when left out. For tests. */
@@ -99,13 +98,13 @@ const DECLARED_TYPES: ReadonlyMap<string, ImageFormat> = new Map([
   ["image/webp", "webp"],
 ]);
 
-const REQUEST_HEADERS = {
+/** The headers of every request after Host: nothing about you. */
+const REQUEST_HEADERS =
   // Generic: no honk version for the image host to log.
-  "User-Agent": "Mozilla/5.0",
-  Accept: "image/png,image/jpeg,image/gif,image/webp",
-  "Accept-Encoding": "identity",
-  Connection: "close",
-};
+  "User-Agent: Mozilla/5.0\r\n" +
+  "Accept: image/png,image/jpeg,image/gif,image/webp\r\n" +
+  "Accept-Encoding: identity\r\n" +
+  "Connection: close\r\n";
 
 /** Text from a URL or the network, safe to show and short. */
 function shown(text: string, max = 80): string {
@@ -118,12 +117,12 @@ const hostOf = (url: URL) => shown(bareHost(url));
 
 /**
  * The URL to fetch, checked: http or https, no user name or password. The same rules as
- * safeLinkUrl (openUrl.ts), with a sentence for each refusal.
+ * safeLinkUrl (openUrl.ts), with a sentence for each refusal. `base` resolves a relative redirect.
  */
-function checkImageUrl(text: string): URL {
+function checkImageUrl(text: string, base?: URL): URL {
   let url: URL;
   try {
-    url = new URL(text);
+    url = new URL(text, base);
   } catch {
     throw new PreviewError(`"${shown(text)}" is not a link.`);
   }
@@ -165,9 +164,6 @@ const MAX_HEAD_BYTES = 64 * 1024;
 /** The longest line of chunk size honk reads: hex digits and extensions. */
 const MAX_CHUNK_LINE = 1024;
 
-/** The port of a URL, with the scheme's default when it names none. */
-const portOf = (url: URL) => Number(url.port) || (url.protocol === "https:" ? 443 : 80);
-
 /**
  * A socket to the host of `url`, past TLS for https: straight, or through `proxy`. A name
  * is resolved and every address checked first, except through socks5h (see the top).
@@ -187,8 +183,9 @@ async function open(
   } else if (proxy?.resolve === "proxy") {
     if (localName(host)) throw new PreviewError(`honk does not load images from ${hostOf(url)}, a local name.`);
   } else {
-    addresses = await unlessAborted(resolve(host), signal).catch((err: unknown) => {
-      throw signal.aborted || err instanceof PreviewError ? err : new PreviewError(`honk could not find ${hostOf(url)}.`);
+    // After an abort, fetchImage throws the abort reason instead of this.
+    addresses = await unlessAborted(resolve(host), signal).catch(() => {
+      throw new PreviewError(`honk could not find ${hostOf(url)}.`);
     });
     if (addresses.length === 0) throw new PreviewError(`${hostOf(url)} has no address.`);
     const bad = addresses.find((a) => !isAllowed(a));
@@ -197,7 +194,7 @@ async function open(
   const https = url.protocol === "https:";
   const connect = (address: string) =>
     connectSocket(
-      { host: address, port: portOf(url), tls: https, proxy, ...(address !== host ? { servername: host } : {}) },
+      { host: address, port: Number(url.port) || (https ? 443 : 80), tls: https, proxy, ...(address !== host ? { servername: host } : {}) },
       signal,
       https ? (ca ? { ca } : {}) : undefined,
     );
@@ -211,12 +208,6 @@ async function open(
       if (signal.aborted || i === addresses.length - 1) throw err;
     }
   }
-}
-
-/** The request honk sends: a GET with REQUEST_HEADERS, and nothing about you. */
-function request(url: URL): string {
-  const head = Object.entries(REQUEST_HEADERS).map(([k, v]) => `${k}: ${v}\r\n`).join("");
-  return `GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${head}\r\n`;
 }
 
 type Answer = { kind: "redirect"; location: string } | { kind: "image"; bytes: Uint8Array; format: ImageFormat };
@@ -242,9 +233,6 @@ function parseHead(text: string, url: URL): Head {
   }
   return { status: Number(match[1]), headers };
 }
-
-/** An interim answer, which a real one follows. 101 (Switching Protocols) is final, and refused as a status. */
-const isInterim = (status: number) => status >= 100 && status < 200 && status !== 101;
 
 /**
  * The body of an answer as it arrives: `length` bytes, chunks (Transfer-Encoding:
@@ -284,7 +272,6 @@ class Body {
   }
 
   push(data: Buffer): void {
-    if (this.complete) return;
     if (this.mode.kind === "close") return this.keep(data);
     if (this.mode.kind === "length") {
       const wanted = this.mode.length - this.total;
@@ -352,8 +339,8 @@ function checkHead({ status, headers }: Head, url: URL, maxBytes: number): Answe
     return { kind: "redirect", location };
   }
   if (status !== 200) throw new PreviewError(`${hostOf(url)} answered with HTTP status ${status}.`);
-  const encoding = (headers.get("content-encoding") ?? "identity").trim().toLowerCase();
-  const transfer = (headers.get("transfer-encoding") ?? "").trim().toLowerCase();
+  const encoding = (headers.get("content-encoding") ?? "identity").toLowerCase();
+  const transfer = (headers.get("transfer-encoding") ?? "").toLowerCase();
   // "gzip, chunked" is compressed too.
   if (encoding !== "identity" || (transfer !== "" && transfer !== "chunked")) {
     const what = encoding !== "identity" ? encoding : transfer;
@@ -415,7 +402,8 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
           const parsed = parseHead(head.subarray(0, end).toString("latin1"), url);
           head = head.subarray(end + 4);
           // An interim answer, such as "103 Early Hints", comes before the real one: skip it.
-          if (isInterim(parsed.status)) continue;
+          // 101 (Switching Protocols) is final, and refused as a status.
+          if (parsed.status >= 100 && parsed.status < 200 && parsed.status !== 101) continue;
           const next = checkHead(parsed, url, maxBytes);
           if (next.kind !== "body") return settle(next);
           reading = next;
@@ -450,7 +438,7 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
     sock.once("error", onError);
     // Paused by socks5Connect, so no byte is lost before "data" is listened to.
     sock.resume();
-    sock.write(request(url));
+    sock.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${REQUEST_HEADERS}\r\n`);
   });
 }
 
@@ -472,7 +460,6 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
     signal,
     maxBytes = MAX_IMAGE_BYTES,
     timeoutMs = options.proxy ? PROXY_FETCH_TIMEOUT_MS : FETCH_TIMEOUT_MS,
-    maxRedirects = MAX_REDIRECTS,
     resolve = systemResolve,
     isAllowed = isPublicAddress,
     ca,
@@ -511,15 +498,10 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
       }
 
       if (answer.kind === "redirect") {
-        if (redirects >= maxRedirects) {
-          throw new PreviewError(`The link redirects more than ${maxRedirects} times, so honk stopped following it.`);
+        if (redirects >= MAX_REDIRECTS) {
+          throw new PreviewError(`The link redirects more than ${MAX_REDIRECTS} times, so honk stopped following it.`);
         }
-        let next: URL;
-        try {
-          next = checkImageUrl(new URL(answer.location, url).href);
-        } catch (err) {
-          throw err instanceof PreviewError ? err : new PreviewError(`${hostOf(url)} sent a redirect honk cannot follow.`);
-        }
+        const next = checkImageUrl(answer.location, url);
         if (url.protocol === "https:" && next.protocol === "http:") {
           throw new PreviewError(`${hostOf(url)} redirects from https to plain http, which honk does not follow.`);
         }

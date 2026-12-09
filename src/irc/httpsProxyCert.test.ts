@@ -7,6 +7,7 @@ import type { CertError } from "./protocol/certErrors.ts";
 import { describeEnd } from "./replies.ts";
 import { fakeHttpProxy } from "./protocol/fakeHttpProxy.ts";
 import { TEST_PROXY_CERT, TEST_PROXY_KEY } from "./protocol/testProxyCert.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** An "https://" "proxy" (#541) whose certificate the system does not trust: honk stops, and says why. */
 
@@ -24,7 +25,7 @@ test.each([false, true])("an untrusted proxy certificate stops the reconnects, w
   const m = new IrcManager({ protocol: FAST_RECONNECT, settings: { proxy: `https://localhost:${proxy.port}` } });
   cleanup.push(() => m.disconnectAll());
   m.addServer({ id: "fake", host: "127.0.0.1", port: irc.port, tls, nick: "goose" });
-  const status = () => m.getSnapshot().servers.find((s) => s.id === "fake")?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+  const status = () => findBuffer(m.getSnapshot().servers.find((s) => s.id === "fake"), STATUS_BUFFER)?.messages.map((x) => x.text) ?? [];
   const rejected = () => status().find((t) => t.includes("was rejected")) ?? "";
   await until(() => rejected() !== "");
   expect(rejected()).toBe(

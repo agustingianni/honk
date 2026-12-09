@@ -7,6 +7,7 @@ import { readConfigServers } from "../config.ts";
 import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager, NO_CLIENT_CHANGES, needsReconnect } from "./manager.ts";
+import { findBuffer } from "./buffers.ts";
 
 let alpha: FakeIrcd;
 let beta: FakeIrcd;
@@ -83,7 +84,7 @@ test("an entry put back opens its server again, with its DMs and pins, after /re
   await startOnAlpha();
   m.setActive("otw", "#honk");
   m.handleInput("/query bob");
-  await until(() => Boolean(server("otw")?.buffers["bob"]));
+  await until(() => Boolean(findBuffer(server("otw"), "bob")));
   m.pin("otw", "#honk");
   writeConfig([]);
   expect(reload()).toBe(`Reloaded ${configPath}: closed alpha.`);
@@ -92,7 +93,7 @@ test("an entry put back opens its server again, with its DMs and pins, after /re
   expect(reload()).toBe(`Reloaded ${configPath}: opened otw.`);
   await until(() => inChannel(alpha, "#honk"));
   expect(ids()).toEqual(["otw"]);
-  expect(server("otw")?.buffers["bob"]?.kind).toBe("dm");
+  expect(findBuffer(server("otw"), "bob")?.kind).toBe("dm");
   expect(m.getSnapshot().pins.map((p) => [p.serverId, p.buffer])).toEqual([["otw", "#honk"]]);
 });
 
@@ -160,7 +161,7 @@ test('#469: "regainNick": false stops the wait for your nick at once', async () 
   await until(() => alpha.received.some((l) => l.raw === "MONITOR - goose"));
   alpha.quit("goose", "Ping timeout");
   alpha.say("alice", "#honk", "after");
-  await until(() => server("otw")?.buffers["#honk"]?.messages.some((x) => x.text === "after") ?? false);
+  await until(() => findBuffer(server("otw"), "#honk")?.messages.some((x) => x.text === "after") ?? false);
   expect(alpha.received.filter((l) => l.raw === "NICK goose")).toHaveLength(1);
 });
 

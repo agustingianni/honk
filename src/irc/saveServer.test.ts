@@ -7,6 +7,7 @@ import { tempDir } from "../testTempDir.ts";
 import { loadConfig } from "../config.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
 
 /** /save: copies the current server into the config file (docs/adr/0006). */
 
@@ -16,7 +17,7 @@ let path: string;
 
 const ID = "127.0.0.1";
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
-const texts = (id: string, buffer = STATUS_BUFFER) => server(id)?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (id: string, buffer = STATUS_BUFFER) => findBuffer(server(id), buffer)?.messages.map((x) => x.text) ?? [];
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
 const modeOf = (p: string) => statSync(p).mode & 0o777;
@@ -37,7 +38,7 @@ afterEach(async () => {
 
 test("/save writes the server with its channels, then honk no longer remembers it in state.json", async () => {
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
-  await until(() => Boolean(server(ID)?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(ID), "#honk")));
   expect(m.rememberedServers()).toHaveLength(1);
   const nick = server(ID)!.nick;
   m.runCommandOn(ID, "/save");
@@ -97,7 +98,7 @@ const PASSWORD = "correct-horse-7351";
 test("/save after /register writes the login, and a fresh honk started from the file logs in (#413)", async () => {
   irc.accountRegistration = "";
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
-  await until(() => Boolean(server(ID)?.buffers["#honk"]));
+  await until(() => Boolean(findBuffer(server(ID), "#honk")));
   const nick = server(ID)!.nick;
   m.setActive(ID, STATUS_BUFFER);
   m.runCommandOn(ID, `/register * ${PASSWORD}`);

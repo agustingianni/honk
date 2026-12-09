@@ -13,6 +13,8 @@ import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 import type { ServerConfig } from "../types.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -22,7 +24,7 @@ let logPath: string;
 const PASSWORD = "correct-horse-7351";
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "lab")!;
-const texts = (buffer = STATUS_BUFFER) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const texts = (buffer: string = STATUS_BUFFER) => findBuffer(server(), buffer)?.messages.map((x) => x.text) ?? [];
 /** The commands honk sent after its login, without the PINGs and the PONGs. */
 const afterLogin = () =>
   irc.received
@@ -45,7 +47,7 @@ async function connect(onConnect: string[], more: Partial<ServerConfig> = {}): P
   });
   await m.connectServer("lab");
   // The join waits for the whole list, a /delay of 1 s too: room for a slow machine.
-  await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0, 10_000);
+  await until(() => (findBuffer(server(), "#honk")?.users.length ?? 0) > 0, 10_000);
 }
 
 /**
@@ -100,9 +102,9 @@ test("on a reconnect you stay where you are: a /msg opens its DM, an error goes 
   await connect(["/msg bot hi", "/join #rust", "/frobnicate"]);
   m.setActive("lab", "#honk");
   await reconnect(() => texts().filter((t) => t.startsWith("/frobnicate")).length === 2);
-  await until(() => (server().buffers["#rust"]?.users.length ?? 0) > 0);
-  expect(m.getSnapshot().active).toEqual({ serverId: "lab", buffer: "#honk" });
-  expect(server().buffers.bot).toBeDefined();
+  await until(() => (findBuffer(server(), "#rust")?.users.length ?? 0) > 0);
+  expect(m.getSnapshot().active).toEqual(at("lab", "#honk"));
+  expect(findBuffer(server(), "bot")).toBeDefined();
   expect(texts("#honk").join("\n")).not.toContain("frobnicate");
 });
 
@@ -127,7 +129,7 @@ test("a password in the lines reaches neither the Log nor *status", async () => 
 test("a /msg shows once: its echo still matches after the server's CASEMAPPING arrives", async () => {
   irc.join("bot", "#bots");
   await connect(["/msg bot hi"]);
-  await until(() => server().buffers.bot?.messages.some((x) => x.text === "hi" && x.delivery === undefined) ?? false);
+  await until(() => findBuffer(server(), "bot")?.messages.some((x) => x.text === "hi" && x.delivery === undefined) ?? false);
   await irc.synced();
   expect(texts("bot").filter((t) => t === "hi")).toEqual(["hi"]);
 });
@@ -140,7 +142,7 @@ test("the lines leave your question of /join 0 alone: the next /join 0 you type 
   expect(texts()).toContain("Leave #honk on lab? Type /join 0 again to leave.");
   // honk's own view of #honk, not the server's: honk must know it is back in the
   // channel before the next /join 0, or it answers that you are in no channel.
-  await reconnect(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
+  await reconnect(() => (findBuffer(server(), "#honk")?.users.length ?? 0) > 0);
   m.handleInput("/join 0");
   await until(() => irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0")));
 });

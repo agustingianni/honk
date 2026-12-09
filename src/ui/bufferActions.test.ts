@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { putBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
-import { buffer, nicks, server as testServer } from "../testFixtures.ts";
+import { at, buffer, nicks, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { type ContextMenu, type MenuContext, menuActions } from "./menus.ts";
 
@@ -31,7 +32,7 @@ function context(ran: (what: string) => void, { log = true, pins = [] as ActiveB
     onSetPinned: (serverId, buf, pinned) => ran(`${pinned ? "pin" : "unpin"} ${serverId} ${buf}`),
     onListChannels: (serverId) => ran(`list ${serverId}`),
     onJoinOn: (serverId) => ran(`join on ${serverId}`),
-    active: { serverId: "lab", buffer: "#rust" },
+    active: at("lab", "#rust"),
     pins,
     dcc: false,
   };
@@ -63,9 +64,17 @@ test("a channel offers Set Topic, Ban List, Close, Pin, Load Older Messages, Sea
   ]);
 });
 
+test("a Buffer's menu names it as it is spelled, also when the sidebar gives its key (#730)", () => {
+  const server = testServer("lab", [buffer(STATUS_BUFFER), buffer("#Go"), buffer("Dave")]);
+  // The sidebar and the active Buffer hold keys: "#go", not "#Go".
+  expect(labels(onLab("#go"), [server])).toContain("Close #Go");
+  expect(actionsFor(onLab("#go"), [server])).toContainEqual({ label: "Ban List", runs: "lab #Go /banlist" });
+  expect(labels(onLab("dave"), [server])).toContain("Close DM with Dave");
+});
+
 test("a kicked channel offers Rejoin in place of Set Topic and Ban List", () => {
   const kicked = lab();
-  kicked.buffers["#go"] = buffer("#go", { kicked: true });
+  putBuffer(kicked, "#go", buffer("#go", { kicked: true }));
   const rows = actionsFor(onLab("#go"), [kicked]);
   expect(rows.slice(0, 2)).toEqual([
     { label: "Rejoin #go", runs: "lab #go /join" },
@@ -75,7 +84,7 @@ test("a kicked channel offers Rejoin in place of Set Topic and Ban List", () => 
 });
 
 test("a pinned channel offers Unpin", () => {
-  const rows = actionsFor(onLab("#go"), [lab()], { pins: [{ serverId: "lab", buffer: "#go" }] });
+  const rows = actionsFor(onLab("#go"), [lab()], { pins: [at("lab", "#go")] });
   expect(rows).toContainEqual({ label: "Unpin #go", runs: "unpin lab #go" });
 });
 

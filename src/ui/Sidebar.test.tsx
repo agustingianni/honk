@@ -2,9 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { addBuffer } from "../irc/buffers.ts";
+import { addBuffer, findBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
-import { buffer, server as testServer } from "../testFixtures.ts";
+import { at, buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ConnectionStatus, ServerState } from "../types.ts";
 import { pinnedLabel, serverLabel, Sidebar, sidebarWidth } from "./Sidebar.tsx";
 import { serverColors, theme } from "../theme.ts";
@@ -13,7 +13,7 @@ import { serverColors, theme } from "../theme.ts";
 function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
   const server = testServer("lab", [], { status, config: { id: "lab", host, nick: "goose" } });
   for (const name of [STATUS_BUFFER, "#rust", "erin"]) addBuffer(server, buffer(name));
-  server.buffers["#rust"]!.unread = 3;
+  findBuffer(server, "#rust")!.unread = 3;
   return server;
 }
 
@@ -28,7 +28,7 @@ async function render(
   servers: ServerState | ServerState[],
   pins: ActiveBuffer[] = [],
   width = 24,
-  { hideRead = false, active = { serverId: "lab", buffer: STATUS_BUFFER } }: { hideRead?: boolean; active?: ActiveBuffer } = {},
+  { hideRead = false, active = at("lab", STATUS_BUFFER) }: { hideRead?: boolean; active?: ActiveBuffer } = {},
 ) {
   const selected: string[] = [];
   const closed: string[] = [];
@@ -125,7 +125,7 @@ test("a press on the pin mark pins the row and does not select or close it", asy
 });
 
 test("a pinned row under the mouse shows the pinned mark, and a press on it unpins the row", async () => {
-  const s = await render([lab("connected"), oftc()], [{ serverId: "lab", buffer: "#rust" }]);
+  const s = await render([lab("connected"), oftc()], [at("lab", "#rust")]);
   const { x, y } = await s.markOf("#rust lab", "★");
   expect((await s.screen())[y]).toEndWith(" ★ ");
   await act(() => s.mockMouse.click(x, y));
@@ -250,7 +250,7 @@ test("a right-click on a server header opens the server's menu, and does not con
 });
 
 test("a right-click on a pinned row opens its menu", async () => {
-  const s = await render(lab("connected"), [{ serverId: "lab", buffer: "erin" }]);
+  const s = await render(lab("connected"), [at("lab", "erin")]);
   await act(async () => s.mockMouse.click(3, await s.rowOf("erin"), 2));
   expect(s.menus).toEqual(["lab erin"]);
 });
@@ -273,11 +273,11 @@ test("the click that focuses the terminal window closes nothing", async () => {
 test("a kicked channel's name is muted, a channel you are in is not", async () => {
   const muted = parseColor(theme.fgMuted);
   const server = lab("connected");
-  server.buffers["#rust"]!.unread = 0;
+  findBuffer(server, "#rust")!.unread = 0;
   const joined = await render(server);
   expect((await joined.colorOf("rust")).equals(muted)).toBe(false);
   destroy?.();
-  server.buffers["#rust"]!.kicked = true;
+  findBuffer(server, "#rust")!.kicked = true;
   const kicked = await render(server);
   expect((await kicked.colorOf("rust")).equals(muted)).toBe(true);
 });
@@ -292,12 +292,12 @@ test("the sigil before a name is muted, the name is not", async () => {
 
 test("a channel that mentions you shows its count filled; a DM's count is not filled", async () => {
   const server = lab("connected");
-  server.buffers["#rust"]!.hasMention = true;
+  findBuffer(server, "#rust")!.hasMention = true;
   // Every line of a DM is a mention, and its "@" says so already.
-  server.buffers["erin"]!.hasMention = true;
-  server.buffers["erin"]!.unread = 2;
+  findBuffer(server, "erin")!.hasMention = true;
+  findBuffer(server, "erin")!.unread = 2;
   // A mention with no unread line, as a kick of you leaves.
-  server.buffers[STATUS_BUFFER]!.hasMention = true;
+  findBuffer(server, STATUS_BUFFER)!.hasMention = true;
   const s = await render(server);
   const rows = await s.screen();
   const red = parseColor(theme.red);
@@ -314,8 +314,8 @@ test("a channel that mentions you shows its count filled; a DM's count is not fi
 
 test("a filled count and a plain one keep their digits in the same column", async () => {
   const server = lab("connected");
-  server.buffers["#rust"]!.hasMention = true;
-  server.buffers["erin"]!.unread = 7;
+  findBuffer(server, "#rust")!.hasMention = true;
+  findBuffer(server, "erin")!.unread = 7;
   const s = await render(server);
   const rows = await s.screen();
   const rust = rows[await s.rowOf("#rust")]!;
@@ -332,8 +332,8 @@ function oftc(status: ConnectionStatus = "connected"): ServerState {
 
 test("pinned buffers show in a Pinned section above the servers, in pin order, and leave their group", async () => {
   const s = await render([lab("connected"), oftc()], [
-    { serverId: "oftc", buffer: "#rust" },
-    { serverId: "lab", buffer: "erin" },
+    at("oftc", "#rust"),
+    at("lab", "erin"),
   ]);
   const rows = (await s.screen()).map((r) => r.trim()).filter(Boolean);
   expect(rows.slice(0, 5)).toEqual([
@@ -353,7 +353,7 @@ test("with no pins there is no Pinned section", async () => {
 });
 
 test("with one server a pinned row shows only its name", async () => {
-  const s = await render(lab("connected"), [{ serverId: "lab", buffer: "erin" }, { serverId: "lab", buffer: "#rust" }]);
+  const s = await render(lab("connected"), [at("lab", "erin"), at("lab", "#rust")]);
   const rows = (await s.screen()).map((r) => r.trim());
   expect(rows).toContain("@erin");
   expect(rows.some((r) => r.startsWith("@erin "))).toBe(false);
@@ -361,21 +361,21 @@ test("with one server a pinned row shows only its name", async () => {
 
 test("the server after a pinned name is muted, the name is not", async () => {
   const muted = parseColor(theme.fgMuted);
-  const s = await render([lab("connected"), oftc()], [{ serverId: "oftc", buffer: "#rust" }]);
+  const s = await render([lab("connected"), oftc()], [at("oftc", "#rust")]);
   expect((await s.colorOf("oftc")).equals(muted)).toBe(true);
   expect((await s.colorOf("rust")).equals(muted)).toBe(false);
 });
 
 test("a pin of a server that is not connected is muted, in its place", async () => {
   const muted = parseColor(theme.fgMuted);
-  const s = await render([lab("connected"), oftc("disconnected")], [{ serverId: "oftc", buffer: "#rust" }]);
+  const s = await render([lab("connected"), oftc("disconnected")], [at("oftc", "#rust")]);
   const rows = (await s.screen()).map((r) => r.trim());
   expect(rows.filter(Boolean)[2]).toBe("#rust oftc");
   expect((await s.colorOf("#rust oftc")).equals(muted)).toBe(true);
 });
 
 test("a pinned row has no close mark, and a middle click does not close it; a left click selects it", async () => {
-  const s = await render([lab("connected"), oftc()], [{ serverId: "lab", buffer: "erin" }]);
+  const s = await render([lab("connected"), oftc()], [at("lab", "erin")]);
   const y = await s.rowOf("@erin lab");
   await act(() => s.mockMouse.moveTo(3, y));
   expect((await s.screen())[y]).not.toContain("×");
@@ -397,7 +397,7 @@ test("a narrow row cuts the name and keeps its server whole", () => {
 test("a narrow sidebar shows the cut name with its server whole", async () => {
   const server = lab("connected");
   addBuffer(server, buffer("#rust-offtopic-chat"));
-  const s = await render([server, oftc()], [{ serverId: "lab", buffer: "#rust-offtopic-chat" }], 20);
+  const s = await render([server, oftc()], [at("lab", "#rust-offtopic-chat")], 20);
   const row = (await s.screen())[await s.rowOf("#rust-of")]!;
   expect(row.trim()).toMatch(/^#rust-of.*… lab$/);
 });
@@ -406,7 +406,7 @@ test("the sidebar is wide enough for a pinned name with its server", () => {
   const servers = [lab("connected"), oftc()];
   addBuffer(servers[0]!, buffer("#a-long-channel"));
   const without = sidebarWidth(servers);
-  expect(sidebarWidth(servers, [{ serverId: "lab", buffer: "#a-long-channel" }])).toBe(without + " lab".length);
+  expect(sidebarWidth(servers, [at("lab", "#a-long-channel")])).toBe(without + " lab".length);
 });
 
 test("the header of a server honk stopped retrying ends with its own glyph", async () => {
@@ -459,9 +459,9 @@ test("with the filter on, the sidebar shows the Pinned, unread and active Buffer
   const s = lab("connected");
   addBuffer(s, buffer("#bun"));
   addBuffer(s, buffer("#zig"));
-  const sidebar = await render(s, [{ serverId: "lab", buffer: "#bun" }], 24, {
+  const sidebar = await render(s, [at("lab", "#bun")], 24, {
     hideRead: true,
-    active: { serverId: "lab", buffer: "erin" },
+    active: at("lab", "erin"),
   });
   const text = (await sidebar.screen()).join("\n");
   expect(text).toContain("#bun");
@@ -473,8 +473,8 @@ test("with the filter on, the sidebar shows the Pinned, unread and active Buffer
 
 test("with the filter on, *status shows while its Server is not connected", async () => {
   const off = lab("disconnected");
-  off.buffers["#rust"]!.unread = 0;
-  const sidebar = await render(off, [], 24, { hideRead: true, active: { serverId: "lab", buffer: "#rust" } });
+  findBuffer(off, "#rust")!.unread = 0;
+  const sidebar = await render(off, [], 24, { hideRead: true, active: at("lab", "#rust") });
   expect((await sidebar.screen()).join("\n")).toContain("*status");
 });
 

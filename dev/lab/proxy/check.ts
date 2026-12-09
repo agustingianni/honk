@@ -27,6 +27,7 @@ import { STATUS_BUFFER } from "../../../src/irc/names.ts";
 import { until } from "../../fakeircd/testing.ts";
 import { socksProxy } from "../../../src/irc/protocol/socks5.ts";
 import { tcpTransport, type Link } from "../../../src/irc/protocol/transport.ts";
+import { findBuffer } from "../../../src/irc/buffers.ts";
 
 const here = import.meta.dir;
 const CERT = readFileSync(join(here, "generated/certs/cert.pem"), "utf-8");
@@ -364,7 +365,7 @@ async function run(c: Case): Promise<{ ok: boolean; last: string }> {
     ...(c.ca ? { protocol: { ca: CERT } } : {}),
   });
   m.addServer(loaded.servers[0]!);
-  const lines = (buffer = STATUS_BUFFER) => m.getSnapshot().servers[0]?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  const lines = (buffer: string = STATUS_BUFFER) => findBuffer(m.getSnapshot().servers[0], buffer)?.messages.map((x) => x.text) ?? [];
   const reached = (want: Case["want"], from: number) => {
     const s = m.getSnapshot().servers[0];
     if (want instanceof RegExp) return lines().slice(from).some((l) => want.test(l));

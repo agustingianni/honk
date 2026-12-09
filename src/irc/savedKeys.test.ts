@@ -5,6 +5,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { emptyState, loadState, saveState, startServers } from "../state.ts";
 import { tempDir } from "../testTempDir.ts";
+import { findBuffer } from "./buffers.ts";
 import { IrcManager } from "./manager.ts";
 
 /** The key of a channel on a remembered server is saved in state.json, so a restart joins it (docs/adr/0006). */
@@ -13,7 +14,7 @@ let irc: FakeIrcd;
 let m: IrcManager;
 const ID = "127.0.0.1";
 const server = () => m.getSnapshot().servers.find((s) => s.id === ID);
-const joined = (channel: string) => (server()?.buffers[channel]?.users.length ?? 0) > 0;
+const joined = (channel: string) => (findBuffer(server(), channel)?.users.length ?? 0) > 0;
 const joins = () => irc.received.filter((l) => l.command === "JOIN").map((l) => l.raw);
 
 beforeEach(async () => {

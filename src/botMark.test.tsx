@@ -10,6 +10,7 @@ import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";
 import { usersCount } from "./ui/display.ts";
 import { applyGlyphs } from "./ui/glyphs.ts";
+import { findBuffer } from "./irc/buffers.ts";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
@@ -43,7 +44,7 @@ async function botScreen(ascii: boolean): Promise<{ chat: string[]; users: strin
     autoConnect: false,
   });
   await manager.connectServer("fake");
-  const honk = () => manager.getSnapshot().servers[0]?.buffers["#honk"];
+  const honk = () => findBuffer(manager.getSnapshot().servers[0], "#honk");
   await until(() => honk()?.users.length === 3);
   irc.sendRaw("@bot :ci!c@host PRIVMSG #honk :build passed");
   irc.sendRaw(":alice!a@host PRIVMSG #honk :nice");
