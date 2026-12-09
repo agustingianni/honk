@@ -10,7 +10,6 @@ import { bufferKey, canPin, channelMember, findBuffer, isOnline, powerOver, rank
 import { hasMask } from "../irc/ignore.ts";
 import { STATUS_BUFFER, sameNick, viaServer } from "../irc/names.ts";
 import { isPinned } from "../irc/pins.ts";
-import { ranksOf } from "../irc/userList.ts";
 import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
 import { bufferDisplayName } from "./display.ts";
 import type { BufferBadge } from "./display.ts";
@@ -393,7 +392,7 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
   const power = powerOver(server, buffer, nick);
   if (!power) return rows;
   const member = channelMember(server, buffer, nick);
-  const ranks = member ? ranksOf(member) : "";
+  const ranks = member?.ranks ?? member?.prefix ?? "";
   /** One row that gives or takes the rank of `mode`, from whether she has it: "Op alice" runs /op, "Deop alice" /deop. */
   const toggle = (mode: string, give: string) => {
     const symbol = rankSymbol(server, mode);

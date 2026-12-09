@@ -53,11 +53,6 @@ export interface UserListServer {
   chanmodes(): string;
 }
 
-/** Every rank `entry` has, such as "@+": its `ranks`, or its one `prefix`. ranksOf({ prefix: "@", nick: "bob" }) -> "@". */
-export function ranksOf(entry: NickEntry): string {
-  return entry.ranks ?? entry.prefix;
-}
-
 /** Moves the value of `from` in `map`, if it has one, to `to`. */
 function moveKey<V>(map: Map<string, V>, from: string, to: string): void {
   const value = map.get(from);
@@ -86,8 +81,6 @@ export class UserLists {
   private readonly kept = new Map<string, Change[]>();
   /** Channel keys whose sorted list must be made again. */
   private readonly dirty = new Set<string>();
-  /** The sorted list of each channel, as last made. */
-  private readonly sorted = new Map<string, NickEntry[]>();
   /**
    * The nick keys of bots: a line from them had the `bot` tag, or 335 said so (#378).
    * Only nicks in a channel with you: honk hears their QUIT, and drops the mark when
@@ -105,11 +98,6 @@ export class UserLists {
   /** The channels `nick` is in, as channel keys. */
   channelsOf(nick: string): string[] {
     return [...(this.nicks.get(this.server.fold(nick)) ?? [])];
-  }
-
-  /** True if `nick` is in `channel`. */
-  has(channel: string, nick: string): boolean {
-    return this.channels.get(this.server.fold(channel))?.has(this.server.fold(nick)) === true;
   }
 
   /**
@@ -265,7 +253,6 @@ export class UserLists {
     this.channels.delete(key);
     this.names.delete(key);
     this.kept.delete(key);
-    this.sorted.delete(key);
     this.dirty.add(key);
   }
 
@@ -321,8 +308,6 @@ export class UserLists {
     }
     moveKey(this.names, fromKey, toKey);
     moveKey(this.kept, fromKey, toKey);
-    this.sorted.delete(toKey);
-    moveKey(this.sorted, fromKey, toKey);
     if (this.dirty.delete(fromKey)) this.dirty.add(toKey);
   }
 
@@ -344,7 +329,6 @@ export class UserLists {
     this.nicks.clear();
     this.names.clear();
     this.kept.clear();
-    this.sorted.clear();
     this.dirty.clear();
     for (const marks of [this.bots, this.away]) marks.clear();
     for (const key of had) this.dirty.add(key);
@@ -358,25 +342,11 @@ export class UserLists {
     const out = new Map<string, NickEntry[]>();
     for (const key of this.dirty) {
       const list = this.channels.get(key);
-      // No list: clear() emptied it.
-      const entries = list ? this.sort(list) : [];
-      if (list) this.sorted.set(key, entries);
-      out.set(key, entries);
+      // No list: clear() or forget() emptied it.
+      out.set(key, list ? this.sort(list) : []);
     }
     this.dirty.clear();
     return out;
-  }
-
-  /** The sorted list of `channel` (empty if honk has none). */
-  list(channel: string): NickEntry[] {
-    const key = this.server.fold(channel);
-    if (this.dirty.has(key) || !this.sorted.has(key)) {
-      const list = this.channels.get(key);
-      if (!list) return [];
-      this.sorted.set(key, this.sort(list));
-      this.dirty.delete(key);
-    }
-    return this.sorted.get(key)!;
   }
 
   /** Applies a kept change to `list`, the NAMES reply that is now the channel's list. */
