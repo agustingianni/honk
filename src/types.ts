@@ -397,8 +397,10 @@ export interface BufferState {
    */
   scrollbackFull?: boolean;
   /**
-   * A channel you were kicked from: it stays open, dimmed, until any JOIN of yours
-   * (a /join) brings it back. Text typed in it is not sent. See Membership.kick.
+   * A channel you are not in: you were kicked from it, or the server refused the JOIN
+   * honk made at connect for a channel of the config or of state.json. It stays open,
+   * dimmed, until any JOIN of yours (a /join) brings it back, and a reconnect does not
+   * join it. Text typed in it is not sent. See Membership.kick and IrcManager.openRefused.
    */
   kicked?: boolean;
   /**

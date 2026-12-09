@@ -2862,6 +2862,7 @@ export class IrcManager {
         this.onKicked(h, joining, joins.key(joining));
       }
       this.reopen.joinFailed(serverId, joining);
+      if (!requested) this.openRefused(h, joining);
     }
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
@@ -3278,6 +3279,26 @@ export class IrcManager {
     if (removed === undefined) return;
     this.bufferKeyChanged(h, removed, undefined);
     this.emit();
+  }
+
+  /**
+   * The server refused a channel honk joined by itself at connect: one of the config, or
+   * one saved in state.json. Its buffer opens, dimmed, as after a kick, so the error shows
+   * in it and you can close it, which stops honk joining it:
+   *
+   *   honk -> JOIN #locked                        (saved, but not its key)
+   *   :srv 475 goose #locked :Cannot join channel (+k)
+   *   #locked (dimmed): "Can't join #locked: it needs a key. Type /join #locked <key>."
+   *
+   * A reconnect does not try it again; a /join does.
+   */
+  private openRefused(h: ServerHandle, channel: string): void {
+    const serverId = h.state.id;
+    const fold = this.foldFor(serverId);
+    if (hasBuffer(h.state, channel)) return;
+    if (!this.wantedChannels(serverId, h.state, false).some((name) => fold(name) === fold(channel))) return;
+    const buf = this.ensureBuffer(h, channel, "channel", true);
+    if (buf) putBuffer(h.state, this.bufferKey(serverId, channel), { ...buf, kicked: true });
   }
 
   /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
