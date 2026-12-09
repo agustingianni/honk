@@ -3,7 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { reloadWith, testConfigPath } from "./testReload.ts";
-import { bufferNames } from "../testFixtures.ts";
+import { bufferNames, key } from "../testFixtures.ts";
 import { findBuffer } from "./buffers.ts";
 
 /**
@@ -142,7 +142,7 @@ test("a /join moves the view once: a later JOIN the server makes for that channe
   await until(() => !open().includes("#go"));
   irc.sendRaw(":goose!u@h JOIN #go");
   await until(() => open().includes("#go"));
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });
 
 test("a /join cut off by a lost connection no longer moves the view when a JOIN comes later", async () => {
@@ -156,7 +156,7 @@ test("a /join cut off by a lost connection no longer moves the view when a JOIN 
   await marker();
   irc.sendRaw(":goose!u@h JOIN #go");
   await until(() => open().includes("#go"));
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });
 
 test("a /join answered after 30 s no longer moves the view", async () => {
@@ -169,7 +169,7 @@ test("a /join answered after 30 s no longer moves the view", async () => {
   irc.sendRaw(":goose!u@h JOIN #go");
   await irc.synced();
   expect(open()).toContain("#go");
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });
 
 test("a closed channel stays closed when the casemapping changes: a reconnect does not join it", async () => {

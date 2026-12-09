@@ -538,9 +538,19 @@ export interface ModeSyntax {
   chanmodes: string;
 }
 
+/** A Buffer of a server, by its key, such as the one on screen. */
 export interface ActiveBuffer {
   serverId: string;
-  buffer: string;
+  buffer: BufferKey;
+}
+
+/**
+ * A Buffer of a server by its name, as you and the server spell it, and as state.json
+ * keeps it: a key such as "#{x}" (rfc1459) no longer says whether the name had "[" or "{".
+ */
+export interface NamedBuffer {
+  serverId: string;
+  buffer: BufferName;
 }
 
 /** A newer honk release, found by the update check (src/updateCheck.ts). */

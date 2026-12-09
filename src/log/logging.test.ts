@@ -19,7 +19,7 @@ import { storedMessages } from "./scrollback.ts";
 import { BACKFILL_SINCE } from "./backfill.ts";
 import { timestampParam } from "../irc/protocol/message.ts";
 import { tempDir } from "../testTempDir.ts";
-import { bufferNames } from "../testFixtures.ts";
+import { at as activeAt, bufferNames, key } from "../testFixtures.ts";
 import { findBuffer } from "../irc/buffers.ts";
 
 /** How long a test waits for History after a reconnect. */
@@ -1257,7 +1257,7 @@ describe("openLogLine: a search hit in its real Buffer (#119)", () => {
     const { view, line } = hitFor(query, "old 20");
     const id = manager.openLogLine(view.serverId, view.buffer, line)?.lineId;
     expect(findBuffer(server(), "#honk")!.messages.find((m) => m.id === id)?.text).toBe("old 20");
-    expect(manager.getSnapshot().active).toEqual({ serverId: "net", buffer: "#honk" });
+    expect(manager.getSnapshot().active).toEqual(activeAt("net", "#honk"));
   });
 
   test("a hit older than the Buffer holds loads older pages until it is in the Buffer", async () => {
@@ -1305,7 +1305,7 @@ describe("openLogLine: a search hit in its real Buffer (#119)", () => {
     });
     const { view, line } = hitFor(query, "gone channel");
     expect(manager.openLogLine(view.serverId, view.buffer, line)).toBeUndefined();
-    expect(manager.getSnapshot().active?.buffer).toBe("#honk");
+    expect(manager.getSnapshot().active?.buffer).toBe(key("#honk"));
   });
 });
 

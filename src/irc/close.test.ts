@@ -3,7 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import { bufferNames } from "../testFixtures.ts";
+import { bufferNames, key } from "../testFixtures.ts";
 import { findBuffer } from "./buffers.ts";
 
 /** Closing a channel or DM: /close, /part and Alt+W all end in IrcManager.close. */
@@ -67,7 +67,7 @@ test("/close in a channel closes it at once, sends PART, and shows the buffer ab
   const part = irc.waitFor((l) => l.command === "PART");
   await type("/close");
   expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
   expect((await part).params).toEqual(["#rust"]);
 });
 
@@ -152,7 +152,7 @@ test("the buffer you land on after a close is read: its badge goes", async () =>
   await Bun.sleep(READ_DELAY_MS * 2);
   m.noteInput();
   await type("/close");
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
   await until(() => findBuffer(server(), "#honk")!.unread === 0);
 });
 
@@ -190,7 +190,7 @@ test("/close in a DM closes it without sending anything, and a new line from tha
   const before = irc.channelList();
   await type("/close");
   expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
-  expect(active()).toBe("#rust");
+  expect(active()).toBe(key("#rust"));
   expect(irc.channelList()).toEqual(before);
   irc.say("erin", "goose", "are you there?");
   await until(() => open().includes("erin"));
@@ -281,5 +281,5 @@ test("/join of an open channel you are not in waits for its JOIN to switch there
   m.setActive("alpha", "#honk");
   await type("/join #rust");
   await until(() => texts().some((t) => /#rust/.test(t) && /ban/i.test(t)));
-  expect(active()).toBe("#honk");
+  expect(active()).toBe(key("#honk"));
 });

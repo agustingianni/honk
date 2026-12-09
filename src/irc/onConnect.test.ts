@@ -14,6 +14,7 @@ import { IrcManager } from "./manager.ts";
 import type { ServerConfig } from "../types.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -102,7 +103,7 @@ test("on a reconnect you stay where you are: a /msg opens its DM, an error goes 
   m.setActive("lab", "#honk");
   await reconnect(() => texts().filter((t) => t.startsWith("/frobnicate")).length === 2);
   await until(() => (findBuffer(server(), "#rust")?.users.length ?? 0) > 0);
-  expect(m.getSnapshot().active).toEqual({ serverId: "lab", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("lab", "#honk"));
   expect(findBuffer(server(), "bot")).toBeDefined();
   expect(texts("#honk").join("\n")).not.toContain("frobnicate");
 });

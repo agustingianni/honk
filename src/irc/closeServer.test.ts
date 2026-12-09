@@ -3,7 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import { bufferNames } from "../testFixtures.ts";
+import { at, bufferNames } from "../testFixtures.ts";
 import { findBuffer } from "./buffers.ts";
 
 /** Closing a server: /close in its *status, the omnibox, and Alt+W (closeActive). */
@@ -46,7 +46,7 @@ test("/close in *status sends QUIT, removes the server, and shows the *status of
   m.handleInput("/close");
   await settle();
   expect(ids()).toEqual(["alpha"]);
-  expect(active()).toEqual({ serverId: "alpha", buffer: STATUS_BUFFER });
+  expect(active()).toEqual(at("alpha", STATUS_BUFFER));
   expect((await quit).params).toEqual(["Leaving"]);
 });
 
@@ -55,7 +55,7 @@ test("closing the first server shows the *status of the one below", async () => 
   m.handleInput("/close");
   await settle();
   expect(ids()).toEqual(["beta"]);
-  expect(active()).toEqual({ serverId: "beta", buffer: STATUS_BUFFER });
+  expect(active()).toEqual(at("beta", STATUS_BUFFER));
 });
 
 test("closing a server you are not looking at keeps the screen where it is", async () => {
@@ -63,7 +63,7 @@ test("closing a server you are not looking at keeps the screen where it is", asy
   m.runCommandOn("beta", "/close");
   await settle();
   expect(ids()).toEqual(["alpha"]);
-  expect(active()).toEqual({ serverId: "alpha", buffer: "#honk" });
+  expect(active()).toEqual(at("alpha", "#honk"));
 });
 
 test("a closed server's connection ends", async () => {

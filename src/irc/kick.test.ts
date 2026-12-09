@@ -5,6 +5,7 @@ import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { reloadWith, testConfigPath } from "./testReload.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 /** Being kicked: the channel stays open, dimmed, until you /join it again or close it. */
 
@@ -50,7 +51,7 @@ test("a kick keeps the channel open, on screen, with the kick as a mention, and 
   m.setActive("alpha", "#rust");
   const status = texts(STATUS_BUFFER).length;
   await kicked();
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#rust"));
   const line = rust()!.messages.at(-1)!;
   expect(line.text).toBe("op kicked you from #rust (spam)");
   // The notification's title names who kicked you.

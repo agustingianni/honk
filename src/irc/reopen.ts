@@ -13,7 +13,7 @@
  * what it needs from the manager through ReopenHost.
  */
 
-import type { ActiveBuffer } from "../types.ts";
+import type { NamedBuffer } from "../types.ts";
 
 /** What Reopen needs from the manager. */
 export interface ReopenHost {
@@ -36,17 +36,17 @@ export interface ReopenHost {
 
 export class Reopen {
   /** The buffer honk waits for: see restoreActive in manager.ts. */
-  private target: ActiveBuffer | null = null;
+  private target: NamedBuffer | null = null;
 
   constructor(private readonly host: ReopenHost) {}
 
   /** The buffer honk waits for, which honk saves while it waits. See activeToSave. */
-  get waiting(): ActiveBuffer | null {
+  get waiting(): NamedBuffer | null {
     return this.target;
   }
 
   /** Waits for `buffer` to show: the buffer of the last run, or a link's channel. */
-  waitFor(buffer: ActiveBuffer): void {
+  waitFor(buffer: NamedBuffer): void {
     this.target = { ...buffer };
   }
 

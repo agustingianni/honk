@@ -5,6 +5,7 @@ import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { isMarker } from "./protocol/sendQueue.ts";
 import { findBuffer } from "./buffers.ts";
+import { key } from "../testFixtures.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -168,7 +169,7 @@ test("/notice to a nick shows in the DM with that nick and puts it on screen, as
   await irc.synced();
   expect(texts("alice")).toEqual(["ping"]);
   expect(texts(STATUS_BUFFER)).not.toContain("ping");
-  expect(m.getSnapshot().active?.buffer).toBe("alice");
+  expect(m.getSnapshot().active?.buffer).toBe(key("alice"));
 });
 
 test("WHOIS shows one fact per line, with the away text once", async () => {
@@ -801,7 +802,7 @@ test("a click on a channel name joins it once, then only switches to it", async 
   await until(() => m.getSnapshot().active?.buffer === "#rust");
   m.setActive("alpha", "#honk");
   m.openChannel("alpha", "#RUST"); // channel names match without case
-  expect(m.getSnapshot().active?.buffer).toBe("#rust");
+  expect(m.getSnapshot().active?.buffer).toBe(key("#rust"));
   await irc.synced();
   const joins = irc.received.filter((l) => l.command === "JOIN" && l.params[0] === "#rust");
   expect(joins.length).toBe(1);

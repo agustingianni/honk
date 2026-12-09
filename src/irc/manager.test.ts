@@ -7,6 +7,7 @@ import { timestampParam } from "./protocol/message.ts";
 import { MISSED_TARGETS_PAGES } from "./missed.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -159,7 +160,7 @@ test("a NICK onto the nick of an open DM merges the two, and the screen follows"
   m.setActive("alpha", "bob");
   irc.sendRaw(":bob!b@h NICK robert");
   await until(() => !findBuffer(server(), "bob"));
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "robert" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "robert"));
 });
 
 test("a draft/multiline message shows as one Line with the BATCH msgid", async () => {

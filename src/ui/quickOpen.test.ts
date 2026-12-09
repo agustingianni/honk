@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import type { ServerState } from "../types.ts";
-import { buffer, nicks, server } from "../testFixtures.ts";
+import { at, buffer, nicks, server } from "../testFixtures.ts";
 import { quickOpenRows } from "./Omnibox.tsx";
 
 const noop = () => {};
 const rows = (q: string, servers: ServerState[]) =>
   quickOpenRows(q, {
     servers,
-    active: { serverId: "alpha", buffer: "#honk" },
+    active: at("alpha", "#honk"),
     recentKeys: [],
     onSelectBuffer: noop,
     onOpenDm: noop,

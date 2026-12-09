@@ -4,6 +4,7 @@ import { applyBindings, LEADER_TIMEOUT_MS, REPEAT_TIMEOUT_MS, resolveBindings } 
 import { inputLine, oneServer, renderApp } from "./testApp.tsx";
 import { isLeaderWaiting, isRepeating } from "./ui/leader.ts";
 import { glyphs } from "./ui/glyphs.ts";
+import { key } from "./testFixtures.ts";
 
 let destroy: (() => void) | undefined;
 
@@ -147,13 +148,13 @@ describe("the leader key", () => {
       const app = await threeBuffers();
       await ctrlX(app);
       await arrow(app, "down");
-      expect(active(app)).toBe("erin");
+      expect(active(app)).toBe(key("erin"));
       await app.screenUntil((s) => s.includes("switch again"));
       await arrow(app, "down");
-      expect(active(app)).toBe("zed");
+      expect(active(app)).toBe(key("zed"));
       await arrow(app, "up");
       await arrow(app, "up");
-      expect(active(app)).toBe("*status");
+      expect(active(app)).toBe(key("*status"));
       // *status kept its "abc": no arrow reached the input.
       expect(await typeX(app)).toBe(`${glyphs.prompt} abcX`);
     });
@@ -164,7 +165,7 @@ describe("the leader key", () => {
       await arrow(app, "down");
       await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS / 2));
       await arrow(app, "down");
-      expect(active(app)).toBe("zed");
+      expect(active(app)).toBe(key("zed"));
       // A whole wait after the first Down, but only half of one after the second.
       await act(async () => Bun.sleep(REPEAT_TIMEOUT_MS / 2));
       expect(isRepeating()).toBe(true);
@@ -173,14 +174,14 @@ describe("the leader key", () => {
       expect(await app.screen()).not.toContain("switch again");
       // Down alone is the input's again: the buffer stays.
       await arrow(app, "down");
-      expect(active(app)).toBe("zed");
+      expect(active(app)).toBe(key("zed"));
     });
 
     test("any other key ends the repeat and does what it always does", async () => {
       const app = await threeBuffers();
       await ctrlX(app);
       await arrow(app, "down");
-      expect(active(app)).toBe("erin");
+      expect(active(app)).toBe(key("erin"));
       await act(async () => app.mockInput.typeText("h"));
       expect(isRepeating()).toBe(false);
       expect(await typeX(app)).toBe(`${glyphs.prompt} hX`);
@@ -189,7 +190,7 @@ describe("the leader key", () => {
     test("Ctrl+X W does not repeat: W alone types", async () => {
       const app = await threeBuffers();
       await act(async () => app.mockInput.pressArrow("down", { meta: true }));
-      expect(active(app)).toBe("erin");
+      expect(active(app)).toBe(key("erin"));
       await ctrlX(app);
       await act(async () => app.mockInput.typeText("w"));
       await app.screenUntil((s) => !s.includes("@erin"));
@@ -204,11 +205,11 @@ describe("the leader key", () => {
       const app = await threeBuffers();
       await ctrlX(app);
       await act(async () => app.mockInput.typeText("n"));
-      expect(active(app)).toBe("erin");
+      expect(active(app)).toBe(key("erin"));
       expect(isRepeating()).toBe(false);
       // A second N right away types, in erin.
       await act(async () => app.mockInput.typeText("n"));
-      expect(active(app)).toBe("erin");
+      expect(active(app)).toBe(key("erin"));
       expect(await typeX(app)).toBe(`${glyphs.prompt} nX`);
     });
   });

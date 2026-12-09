@@ -5,7 +5,7 @@ import { act } from "react";
 import { addBuffer, findBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { allThemes } from "../themes/index.ts";
-import { buffer, server as testServer } from "../testFixtures.ts";
+import { at, buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { theme } from "../theme.ts";
 import type { ComponentProps } from "react";
@@ -34,7 +34,7 @@ function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: strin
   const noop = () => {};
   return {
     servers,
-    active: { serverId: "lab", buffer: "#rust" },
+    active: at("lab", "#rust"),
     pins,
     onSetPinned: (id, buf, pinned) => void calls.push(`${pinned ? "pin" : "unpin"} ${id} ${buf}`),
     onMovePin: (id, buf, delta) => void calls.push(`move ${id} ${buf} ${delta}`),
@@ -156,16 +156,13 @@ test("Pin and Unpin act on a buffer of another server", async () => {
   await actions([lab(false), beta()], ">pin erin", [], calls);
   expect(calls).toEqual(["pin beta erin"]);
   const unpin = ["run"];
-  const screen = await actions([lab(false), beta()], ">unpin honk", [{ serverId: "beta", buffer: "#honk" }], unpin);
+  const screen = await actions([lab(false), beta()], ">unpin honk", [at("beta", "#honk")], unpin);
   expect(unpin).toEqual(["unpin beta #honk"]);
   expect(screen).not.toContain("Sidebar: Pin #honk");
 });
 
 test("a pinned buffer offers Move Pin Up and Down", async () => {
-  const pins = [
-    { serverId: "beta", buffer: "#honk" },
-    { serverId: "lab", buffer: "#rust" },
-  ];
+  const pins = [at("beta", "#honk"), at("lab", "#rust")];
   const screen = await actions([lab(false), beta()], ">move pin", pins);
   expect(screen).toContain("Sidebar: Move Pin Up");
   expect(screen).toContain("Sidebar: Move Pin Down");

@@ -23,7 +23,7 @@ import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
 import { casemappingOf, sameNick } from "../irc/names.ts";
 import { type Casemapping, nameKey } from "../irc/protocol/casemapping.ts";
-import type { ActiveBuffer, ServerState } from "../types.ts";
+import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
 import { Clickable, useBackdropClose } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
 import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
@@ -467,7 +467,7 @@ export function Omnibox({
    * Where a line a menu row typed runs, while the query still starts with it: Set Topic
    * of a channel on another server. Otherwise a typed line runs on the buffer on screen.
    */
-  const [fillTarget, setFillTarget] = useState<(ActiveBuffer & { text: string }) | undefined>(undefined);
+  const [fillTarget, setFillTarget] = useState<(NamedBuffer & { text: string }) | undefined>(undefined);
   /** The server whose "+ Join" rows come first in the "#" list: a server row's "Join a Channel...". */
   const [joinServerId, setJoinServerId] = useState<string | undefined>(undefined);
   // The selected item's id, not its row: the list is rebuilt when buffers or unread

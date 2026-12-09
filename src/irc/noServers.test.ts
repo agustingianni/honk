@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 /**
  * A manager with no servers, as on the welcome screen: no Buffer is on screen, and the
@@ -160,10 +161,10 @@ test("closing the server on screen shows the *status of the one above it, or bel
   m.setActive("beta", STATUS_BUFFER);
   m.closeServer("beta");
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: STATUS_BUFFER });
+  expect(m.getSnapshot().active).toEqual(at("alpha", STATUS_BUFFER));
   m.closeServer("alpha");
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "gamma", buffer: STATUS_BUFFER });
+  expect(m.getSnapshot().active).toEqual(at("gamma", STATUS_BUFFER));
   m.closeServer("gamma");
   await settle();
   expect(m.getSnapshot().active).toBeNull();

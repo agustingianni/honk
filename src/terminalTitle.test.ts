@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isTerminalTitle, terminalTitle } from "./terminalTitle.ts";
-import { buffer, server } from "./testFixtures.ts";
+import { at, buffer, server } from "./testFixtures.ts";
 import type { ActiveBuffer, BufferKey, BufferState, ServerState, StoreSnapshot } from "./types.ts";
 
 function snapshot(servers: ServerState[], active: ActiveBuffer | null): StoreSnapshot {
@@ -11,7 +11,7 @@ function snapshot(servers: ServerState[], active: ActiveBuffer | null): StoreSna
 function titleOf(buffers: Record<string, BufferState>, key: string, extra: Partial<ServerState> = {}): string {
   const keyed = buffers as Record<BufferKey, BufferState>;
   const libera = { ...server("libera"), buffers: keyed, bufferOrder: Object.keys(keyed) as BufferKey[], ...extra };
-  return terminalTitle(snapshot([libera], { serverId: "libera", buffer: key }));
+  return terminalTitle(snapshot([libera], at("libera", key)));
 }
 
 /** A title for a buffer named `name`, on screen. */
@@ -34,7 +34,7 @@ describe("terminalTitle", () => {
   test("counts the buffers with a mention, on every server, first", () => {
     const libera = server("libera", [buffer("#rust"), buffer("#honk", { hasMention: true, unread: 3 })]);
     const oftc = server("oftc", [buffer("alice", { hasMention: true, unread: 1 }), buffer("#debian", { unread: 9 })]);
-    expect(terminalTitle(snapshot([libera, oftc], { serverId: "libera", buffer: "#rust" }))).toBe("(2) #rust - honk");
+    expect(terminalTitle(snapshot([libera, oftc], at("libera", "#rust")))).toBe("(2) #rust - honk");
   });
 
   test("counts the buffer on screen while its mention waits, as when you are in another window", () => {

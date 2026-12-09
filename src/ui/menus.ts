@@ -11,7 +11,7 @@ import { hasMask } from "../irc/ignore.ts";
 import { STATUS_BUFFER, sameNick, viaServer } from "../irc/names.ts";
 import { isPinned } from "../irc/pins.ts";
 import { ranksOf } from "../irc/userList.ts";
-import type { ActiveBuffer, ServerState } from "../types.ts";
+import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
 import { bufferDisplayName } from "./display.ts";
 import type { BufferBadge } from "./display.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
@@ -64,7 +64,7 @@ interface NickContext {
    * Types this command in the omnibox, for the rest of it: "/dcc send alice ". It runs
    * on `on`, a server and buffer that may not be on screen.
    */
-  onFill: (text: string, on: ActiveBuffer) => void;
+  onFill: (text: string, on: NamedBuffer) => void;
   /** "dcc": { "enabled": true }: offer to send a file. */
   dcc: boolean;
 }

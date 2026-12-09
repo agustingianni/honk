@@ -12,6 +12,7 @@ import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
 import { renderApp } from "./testApp.tsx";
 import { tempDir } from "./testTempDir.ts";
 import { findBuffer } from "./irc/buffers.ts";
+import { at } from "./testFixtures.ts";
 
 let irc: FakeIrcd | undefined;
 let manager: IrcManager | undefined;
@@ -78,7 +79,7 @@ test("Alt+M lists the unread Mentions and DMs; Enter shows a Mention in its Buff
 
   await act(async () => app.mockInput.pressEnter());
   screen = await app.screen();
-  expect(m.getSnapshot().active).toEqual({ serverId: "net", buffer: "#rust" });
+  expect(m.getSnapshot().active).toEqual(at("net", "#rust"));
   expect(screen).not.toContain("Mentions (");
   expect(screen).not.toContain("from the log");
 
@@ -94,7 +95,7 @@ test("Enter on a DM row opens the DM", async () => {
   await act(async () => app.mockInput.pressKey("m", { meta: true }));
   await act(async () => app.mockInput.typeText("dave"));
   await act(async () => app.mockInput.pressEnter());
-  expect(m.getSnapshot().active).toEqual({ serverId: "net", buffer: "dave" });
+  expect(m.getSnapshot().active).toEqual(at("net", "dave"));
   expect(await app.screen()).not.toContain("Mentions (");
 });
 

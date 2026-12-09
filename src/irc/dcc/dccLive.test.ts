@@ -10,6 +10,7 @@ import { IrcManager } from "../manager.ts";
 import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS } from "./transfer.ts";
 import { findBuffer } from "../buffers.ts";
+import { at } from "../../testFixtures.ts";
 
 /**
  * Two clients on one FakeIrcd: goose (honk, which receives) and bob (another honk,
@@ -73,7 +74,7 @@ describe("DCC between two clients through fakeircd", () => {
     await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers a DCC chat/.test(t)));
     goose.handleInput("/dcc accept 1");
     await peer.connected;
-    expect(goose.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "=bob" });
+    expect(goose.getSnapshot().active).toEqual(at("alpha", "=bob"));
     expect(findBuffer(server(goose), "=bob")?.kind).toBe("dcc");
     peer.send("hi goose\r\n");
     await until(() => texts(goose, "=bob").includes("hi goose"));

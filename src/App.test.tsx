@@ -9,6 +9,7 @@ import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { tempDir } from "./testTempDir.ts";
 import { findBuffer } from "./irc/buffers.ts";
+import { at } from "./testFixtures.ts";
 
 let log: Log;
 
@@ -161,7 +162,7 @@ test("Enter on a hit in an open Buffer shows that Buffer at the hit; Esc goes ba
     expect(screen).not.toContain("from the log");
     expect(screen).toContain("line 50");
     expect(screen).not.toContain("line 300");
-    expect(manager.getSnapshot().active).toEqual({ serverId: "net", buffer: "alice" });
+    expect(manager.getSnapshot().active).toEqual(at("net", "alice"));
 
     await app.escape();
     screen = await app.screen();

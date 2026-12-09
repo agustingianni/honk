@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 /** /op, /ban, /kick, /invite and /mode against fakeircd (#175): what goes out, and what shows. */
 
@@ -134,7 +135,7 @@ test("/cycle parts and joins again with the key, and the buffer stays with its L
   expect(lines()).toContain("before the cycle");
   expect(lines()).toContain("goose left #locked (brb)");
   expect(sentLines("PART")).toEqual(["PART #locked brb"]);
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#locked" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#locked"));
   await until(() => (locked()?.users.length ?? 0) > 1);
   // The key stays after the cycle: a reconnect joins with it.
   irc.drop();

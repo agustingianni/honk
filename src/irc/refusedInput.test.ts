@@ -4,6 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { findBuffer } from "./buffers.ts";
+import { at, key } from "../testFixtures.ts";
 
 /**
  * A line honk refuses at once, with an error and nothing sent, comes back from
@@ -72,7 +73,7 @@ test("a line typed in a buffer that is no longer the active one is refused, and 
   await inRust();
   // A key switched to *status, and the screen still shows #rust and its text.
   m.setActive("alpha", STATUS_BUFFER);
-  const rust = { serverId: "alpha", buffer: "#rust" };
+  const rust = at("alpha", "#rust");
   expect(m.handleInput("for rust", rust)).toBe("refused");
   expect(m.handleInput("/part", rust)).toBe("refused");
   // Back in #rust, the same line goes to #rust.

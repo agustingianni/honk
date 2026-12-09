@@ -4,7 +4,7 @@ import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
-import { cellOf } from "./testFixtures.ts";
+import { at, cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
 import { DOUBLE_CLICK_MS, stopClickClock } from "./ui/Clickable.tsx";
 import { findBuffer } from "./irc/buffers.ts";
@@ -82,7 +82,7 @@ test("a right-click on a channel row offers that channel's actions, and #rust st
   expect(screen).toContain("Set Topic...");
   expect(screen).toContain("Ban List");
   expect(screen).toContain("Close #go");
-  expect(snapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+  expect(snapshot().active).toEqual(at("alpha", "#rust"));
 });
 
 test("Set Topic... on #go, while #rust is on screen, sends TOPIC for #go", async () => {
@@ -110,7 +110,7 @@ test("a right-click on a server row offers that server's actions", async () => {
   expect(screen).toContain("List Channels on alpha");
   expect(screen).toContain("Join a Channel...");
   expect(screen).toContain("Disconnect alpha");
-  expect(snapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+  expect(snapshot().active).toEqual(at("alpha", "#rust"));
 });
 
 test("a right-click on a channel name in a message offers Join when you are not in it, and its rows when you are", async () => {
@@ -169,7 +169,7 @@ test("a click on the sidebar closes the omnibox, and does not switch to the row 
   await openOmnibox(app);
 
   expect(await clickAt(app, go, MouseButtons.LEFT)).not.toContain(OPEN);
-  expect(snapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+  expect(snapshot().active).toEqual(at("alpha", "#rust"));
 });
 
 test("a right-click on the sidebar closes the omnibox, and opens no menu for the row under it", async () => {

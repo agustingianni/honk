@@ -5,6 +5,7 @@ import { DEMO_NETWORKS } from "./demo.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let m: IrcManager | undefined;
 afterEach(() => m?.disconnectAll());
@@ -65,5 +66,5 @@ test("/demo after closing the demo servers brings them back", async () => {
   m.handleInput("/demo");
   await Bun.sleep(0);
   expect(ids()).toEqual(demoIds);
-  expect(m.getSnapshot().active).toEqual({ serverId: "demo-libera", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("demo-libera", "#honk"));
 });

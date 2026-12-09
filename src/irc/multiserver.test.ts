@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let alpha: FakeIrcd;
 let beta: FakeIrcd;
@@ -47,7 +48,7 @@ describe("runCommandOn", () => {
   test("joins on a server that is not the active one, and moves there", async () => {
     m.runCommandOn("beta", "/join #go");
     await until(() => m.getSnapshot().active?.buffer === "#go");
-    expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#go" });
+    expect(m.getSnapshot().active).toEqual(at("beta", "#go"));
     expect(beta.channelList()["#go"]).toContain("goose");
     expect(alpha.channelList()["#go"]).toBeUndefined();
   });
@@ -59,7 +60,7 @@ describe("runCommandOn", () => {
     expect(texts("alpha", "#honk").at(-1)).toBe(
       "beta: Can't join #secret: you are banned from it.",
     );
-    expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+    expect(m.getSnapshot().active).toEqual(at("alpha", "#honk"));
   });
 
   test("a join error honk has no words for (480) on another server shows in the buffer you are in", async () => {

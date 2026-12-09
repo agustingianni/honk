@@ -4,13 +4,16 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { movedPin, type Pin, renamedPin, restoredPins, withPin } from "./pins.ts";
-import type { ServerConfig } from "../types.ts";
-import { bufferNames } from "../testFixtures.ts";
+import type { NamedBuffer, ServerConfig } from "../types.ts";
+import { at, bufferNames, key } from "../testFixtures.ts";
 import { findBuffer } from "./buffers.ts";
 
 /** Pinned buffers (#268): the Pinned section's list, closing, restarts, and nick changes. */
 
-const pin = (serverId: string, buffer: string): Pin => ({ serverId, buffer });
+/** A pin of Buffer `name`, as the manager keeps it. */
+const pin = (serverId: string, name: string): Pin => ({ serverId, buffer: key(name), name });
+/** A pin as state.json saves it: by name. */
+const saved = (serverId: string, buffer: string): NamedBuffer => ({ serverId, buffer });
 
 describe("the list of pins", () => {
   const a = pin("libera", "#rust");
@@ -24,23 +27,23 @@ describe("the list of pins", () => {
 
   test("a pin moves one place, and not past either end", () => {
     const all = () => true;
-    expect(movedPin([a, b, c], "libera", "erin", -1, all)).toEqual([a, c, b]);
-    expect(movedPin([a, b, c], "libera", "#rust", -1, all)).toEqual([a, b, c]);
-    expect(movedPin([a, b, c], "libera", "erin", 1, all)).toEqual([a, b, c]);
+    expect(movedPin([a, b, c], "libera", key("erin"), -1, all)).toEqual([a, c, b]);
+    expect(movedPin([a, b, c], "libera", key("#rust"), -1, all)).toEqual([a, b, c]);
+    expect(movedPin([a, b, c], "libera", key("erin"), 1, all)).toEqual([a, b, c]);
   });
 
   test("a move skips a hidden pin, which keeps its place", () => {
     const shown = (p: Pin) => p.serverId !== "oftc";
-    expect(movedPin([a, b, c], "libera", "erin", -1, shown)).toEqual([c, b, a]);
+    expect(movedPin([a, b, c], "libera", key("erin"), -1, shown)).toEqual([c, b, a]);
   });
 
   test("a renamed DM keeps its place; if the new name is pinned too, that pin stays", () => {
-    expect(renamedPin([a, c, b], "libera", "erin", "erin2")).toEqual([a, pin("libera", "erin2"), b]);
-    expect(renamedPin([a, c], "libera", "#rust", "erin")).toEqual([c]);
+    expect(renamedPin([a, c, b], "libera", key("erin"), key("erin2"), "erin2")).toEqual([a, pin("libera", "erin2"), b]);
+    expect(renamedPin([a, c], "libera", key("#rust"), key("erin"), "erin")).toEqual([c]);
   });
 
   test("saved pins load once each, in their order, without *status", () => {
-    expect(restoredPins([b, a, b, pin("oftc", STATUS_BUFFER), c])).toEqual([b, a, c]);
+    expect(restoredPins([b, a, b, pin("oftc", STATUS_BUFFER), c].map((p) => saved(p.serverId, p.name)), (p) => key(p.buffer))).toEqual([b, a, c]);
   });
 });
 
@@ -60,9 +63,9 @@ function config(id: string, irc: FakeIrcd, extra: Partial<ServerConfig> = {}): S
 }
 
 /** A new honk with alpha and beta, which starts with the `saved` pins, as at startup. */
-async function start(saved: Pin[] = [], extra: Partial<ServerConfig> = {}): Promise<void> {
+async function start(savedPins: NamedBuffer[] = [], extra: Partial<ServerConfig> = {}): Promise<void> {
   m = new IrcManager();
-  m.restorePins(saved);
+  m.restorePins(savedPins);
   m.addServer(config("alpha", alpha, extra));
   m.addServer(config("beta", beta));
   await m.connectServer("alpha");
@@ -71,10 +74,10 @@ async function start(saved: Pin[] = [], extra: Partial<ServerConfig> = {}): Prom
 
 /** honk quits and starts again with the pins it saved. */
 async function restart(extra: Partial<ServerConfig> = {}): Promise<void> {
-  const saved = m.pinnedBuffers();
+  const pinned = m.pinnedBuffers();
   m.disconnectAll();
   await until(() => alpha.clientList().length === 0 && beta.clientList().length === 0);
-  await start(saved, extra);
+  await start(pinned, extra);
 }
 
 beforeEach(async () => {
@@ -153,7 +156,7 @@ test("Alt+Up and Alt+Down walk the Pinned section first, then each server's grou
   expect(walk).toEqual(["alpha *status", "alpha #honk", "beta *status", "beta #honk"]);
   m.cycleBuffer(-1);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: STATUS_BUFFER });
+  expect(m.getSnapshot().active).toEqual(at("beta", STATUS_BUFFER));
 });
 
 test("Alt+N selects the Nth pin, on any server; with fewer than N pins it does nothing", async () => {
@@ -162,13 +165,13 @@ test("Alt+N selects the Nth pin, on any server; with fewer than N pins it does n
   m.setActive("alpha", STATUS_BUFFER);
   m.selectPin(2);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#honk"));
   m.selectPin(1);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("beta", "#honk"));
   m.selectPin(3);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("beta", "#honk"));
 });
 
 test("Alt+N counts the pins the sidebar shows: a disconnected server's pin counts, a closed server's does not", async () => {
@@ -178,12 +181,12 @@ test("Alt+N counts the pins the sidebar shows: a disconnected server's pin count
   await until(() => server("beta")?.status === "disconnected");
   m.selectPin(1);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("beta", "#honk"));
   m.runCommandOn("beta", "/close");
   await settle();
   m.selectPin(1);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#honk"));
 });
 
 test("Alt+W does nothing on a pinned buffer", async () => {
@@ -242,7 +245,7 @@ test("a pin of a disconnected server stays in its place", async () => {
   expect(pins()).toEqual([pin("beta", "#honk"), pin("alpha", "#honk")]);
   m.setActive("beta", "#honk");
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("beta", "#honk"));
 });
 
 test("a pin of a closed server is hidden, still saved, and back in its place when the server reopens", async () => {
@@ -251,11 +254,21 @@ test("a pin of a closed server is hidden, still saved, and back in its place whe
   m.runCommandOn("beta", "/close");
   await settle();
   expect(pins()).toEqual([pin("alpha", "#honk")]);
-  expect(m.pinnedBuffers()).toEqual([pin("beta", "#honk"), pin("alpha", "#honk")]);
+  expect(m.pinnedBuffers()).toEqual([saved("beta", "#honk"), saved("alpha", "#honk")]);
   m.handleInput(`/connect 127.0.0.1 ${beta.port}`);
   await until(() => inChannel(beta, "#honk"));
   await settle();
   expect(pins()).toEqual([pin("beta", "#honk"), pin("alpha", "#honk")]);
+});
+
+test("a pinned DM keeps the case its nick came back with when its server is closed (review)", async () => {
+  m.openDm("beta", "dave");
+  m.pin("beta", "dave");
+  beta.sendRaw(":Dave!d@h PRIVMSG goose :hi");
+  await until(() => findBuffer(server("beta"), "dave")?.name === "Dave");
+  m.runCommandOn("beta", "/close");
+  await settle();
+  expect(m.pinnedBuffers()).toEqual([saved("beta", "Dave")]);
 });
 
 test("a new server that takes a closed server's id does not get its pins", async () => {
@@ -305,13 +318,13 @@ test("with the sidebar hiding read Buffers, Alt+Down skips them and walks to the
   // Nothing unread yet: alpha's #honk is the only Buffer shown, so Alt+Down stays on it.
   m.cycleBuffer(1);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("alpha", "#honk"));
   // A new line shows beta's #honk again, and Alt+Down goes there past erin and the *status rows.
   beta.sendRaw(":bob!b@h PRIVMSG #honk :hello");
   await until(() => (findBuffer(server("beta"), "#honk")?.unread ?? 0) > 0);
   m.cycleBuffer(1);
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("beta", "#honk"));
 });
 
 test("with the sidebar hiding read Buffers, closing the one on screen goes to a neighbor it shows", async () => {
@@ -323,5 +336,5 @@ test("with the sidebar hiding read Buffers, closing the one on screen goes to a 
   // alpha's #honk, above erin, is read and hidden: the next one shown is beta's #honk.
   m.closeActive();
   await settle();
-  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  expect(m.getSnapshot().active).toEqual(at("beta", "#honk"));
 });

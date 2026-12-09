@@ -5,6 +5,7 @@ import { act } from "react";
 import { renderApp } from "../testApp.tsx";
 import { IrcManager } from "./manager.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 /**
  * A link on the command line, such as `honk ircs://irc.libera.chat/#trap`, comes from
@@ -47,7 +48,7 @@ afterEach(async () => {
 
 test("a link's channel opens on screen and sends no JOIN until Enter, then joins with the link's key", async () => {
   expect(joins()).toEqual(["JOIN #honk"]);
-  expect(m.getSnapshot().active).toEqual({ serverId: ID, buffer: "#secret" });
+  expect(m.getSnapshot().active).toEqual(at(ID, "#secret"));
   expect(texts("#secret")).toContain("Press Enter to join #secret on Libera.");
   expect(findBuffer(server(), "#secret")?.joinOnEnter).toBe(true);
 
@@ -115,10 +116,10 @@ async function restart(saved: string, linked: string): Promise<IrcManager> {
 
 test("the link's channel is on screen, not the buffer you had when honk quit", async () => {
   await restart("#honk", "#secret");
-  expect(m.getSnapshot().active).toEqual({ serverId: ID, buffer: "#secret" });
+  expect(m.getSnapshot().active).toEqual(at(ID, "#secret"));
 });
 
 test("a link to a channel the config joins anyway shows that channel once it joins", async () => {
   await restart("#honk", "#go");
-  expect(m.getSnapshot().active).toEqual({ serverId: ID, buffer: "#go" });
+  expect(m.getSnapshot().active).toEqual(at(ID, "#go"));
 });

@@ -10,6 +10,7 @@ import { parseSearch } from "../log/search.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { findBuffer } from "./buffers.ts";
+import { at } from "../testFixtures.ts";
 
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
@@ -75,7 +76,7 @@ test("honk requests draft/channel-rename and follows RENAME with Lines, badge, u
   expect(buf("#goose")!.hasMention).toBe(true);
   expect(texts("#goose")).toContain("before rename, hey goose!");
   expect(texts("#goose")).toContain("alice renamed #honk to #goose (rebrand)");
-  expect(m!.getSnapshot().pins).toEqual([{ serverId: "alpha", buffer: "#goose" }]);
+  expect(m!.getSnapshot().pins).toMatchObject([at("alpha", "#goose")]);
 
   // User list followed the rename: a QUIT of alice removes her from #goose and shows there.
   expect(buf("#goose")!.users.some((u) => u.nick === "alice")).toBe(true);
@@ -89,7 +90,7 @@ test("RENAME moves active focus and omits empty parentheses when reason is empty
   m!.setActive("alpha", "#honk");
   irc!.renameChannel("#honk", "#goose", "");
   await until(() => Boolean(buf("#goose")));
-  expect(m!.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#goose" });
+  expect(m!.getSnapshot().active).toEqual(at("alpha", "#goose"));
   expect(texts("#goose")).toContain("fake.irc renamed #honk to #goose");
 });
 

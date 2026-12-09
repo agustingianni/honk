@@ -43,7 +43,7 @@ import {
 import type { AskedKind } from "./askedReplies.ts";
 import { hasMask, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, sameNick, STATUS_BUFFER, STATUS_KEY, statusTarget, viaServer } from "./names.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -459,7 +459,7 @@ export class Commands {
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
           if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain && pinned === "same") {
-            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER }, unattended);
+            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_KEY }, unattended);
             return;
           }
           if (nickArg) known.config = { ...known.config, nick: nickArg };

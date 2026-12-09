@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { bufferNames } from "../testFixtures.ts";
-import type { Pin } from "./pins.ts";
+import type { NamedBuffer } from "../types.ts";
 import { findBuffer } from "./buffers.ts";
 import { IrcManager } from "./manager.ts";
 
@@ -19,7 +19,7 @@ const texts = (name: string) => findBuffer(server(), name)?.messages.map((x) => 
 const pinned = () => m.getSnapshot().pins.map((pin) => findBuffer(server(), pin.buffer)?.name);
 
 /** A honk with the `saved` pins, connected to a fakeircd (ascii, its default) in #honk. */
-async function start(saved: Pin[] = [], channels = ["#honk"]): Promise<void> {
+async function start(saved: NamedBuffer[] = [], channels = ["#honk"]): Promise<void> {
   irc = await FakeIrcd.start();
   m = new IrcManager({ protocol: FAST_RECONNECT });
   m.restorePins(saved);

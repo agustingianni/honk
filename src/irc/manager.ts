@@ -7,6 +7,7 @@ import { hostPort } from "./protocol/socks5.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
   ActiveBuffer,
+  NamedBuffer,
   BufferKey,
   BufferKind,
   BufferName,
@@ -596,7 +597,7 @@ export class IrcManager {
       this.activeChosen = true;
     },
     showStatusWhileWaiting: (serverId) => {
-      this.active = { serverId, buffer: STATUS_BUFFER };
+      this.active = { serverId, buffer: STATUS_KEY };
     },
     showFirstChannel: (serverId) => this.showFirstChannel(serverId),
   });
@@ -1310,7 +1311,7 @@ export class IrcManager {
    * goes where addAppNotice puts it: the welcome screen.
    */
   addNoticeHere(text: string, kind: MessageKind = "system"): void {
-    const active = this.active;
+    const active = this.activeByName();
     if (!active) return this.addAppNotice(text, kind);
     this.pushMessage(active.serverId, active.buffer, makeMessage(kind, text));
   }
@@ -1426,7 +1427,7 @@ export class IrcManager {
     }
 
     if (!this.active) {
-      this.active = { serverId: config.id, buffer: STATUS_BUFFER };
+      this.active = { serverId: config.id, buffer: STATUS_KEY };
     }
     this.logRecorder?.setNetwork(config.id, {
       display: config.name || config.host,
@@ -1436,19 +1437,16 @@ export class IrcManager {
     for (const nick of openDms) {
       if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(h, nick, "dm");
     }
-    // A saved pin names its Buffer. From here on it holds the key, as the sidebar does.
-    // Two saved pins with one key, such as "#[x]" and "#{x}" before 005, are one pin.
-    const pins: Pin[] = [];
-    for (const pin of this.pins) {
-      if (pin.serverId === config.id) {
-        // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
-        // pinned "!chan" is a channel, which honk rejoins.
-        this.ensureBuffer(h, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
-        pins.push({ ...pin, buffer: this.bufferKey(config.id, pin.buffer) });
-      } else {
-        pins.push(pin);
-      }
-    }
+    // Keyed again from its name: a pin of a server closed in this run has a key made with
+    // that server's last casemapping. Two pins with one key now, such as "#[x]" and
+    // "#{x}" before 005, are one pin.
+    const pins = this.pins.map((pin) => {
+      if (pin.serverId !== config.id) return pin;
+      // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
+      // pinned "!chan" is a channel, which honk rejoins.
+      this.ensureBuffer(h, pin.name, bufferKindFor(pin.name, ANY_CHANTYPES), true);
+      return { ...pin, buffer: this.bufferKey(config.id, pin.name) };
+    });
     this.pins = pins.filter((pin, i) => pinIndex(pins, pin.serverId, pin.buffer) === i);
     this.reopen.serverAdded(config.id);
     this.emit();
@@ -1903,7 +1901,7 @@ export class IrcManager {
       const ms = onConnectDelay(line);
       if (ms === undefined) {
         const nick = h.state.nick;
-        this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_BUFFER }, true);
+        this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_KEY }, true);
         continue;
       }
       // The config refuses a /delay honk can't use, so this does not happen.
@@ -2307,9 +2305,10 @@ export class IrcManager {
    */
   typed(text: string): void {
     if (!this.inEffect.sendTyping || !this.active) return;
-    const { serverId, buffer } = this.active;
-    const kind = this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, buffer)]?.kind;
+    const { serverId, buffer } = this.activeByName()!;
+    const kind = findBuffer(this.handles.get(serverId)?.state, buffer)?.kind;
     if ((kind !== "channel" && kind !== "dm") || this.demo.has(serverId) || this.whyNotTalk(serverId, buffer)) return;
+    // By name, as send() tells Typing when the message goes.
     this.typing.typed(serverId, buffer, text);
   }
 
@@ -2834,7 +2833,7 @@ export class IrcManager {
   /** The latest History of `target` came, or failed: it may fill its Offline time (#249). */
   private noteOfflineFill(serverId: string, target: string, reply: LatestReply | "failed"): void {
     const server = this.handles.get(serverId)?.state;
-    const messages = server?.buffers[this.bufferKey(serverId, target)]?.messages ?? [];
+    const messages = findBuffer(server, target)?.messages ?? [];
     if (server && answerOffline(server, messages, reply)) this.emit();
   }
 
@@ -2900,9 +2899,10 @@ export class IrcManager {
    * front ("beta: Can't join #x..."). Nothing happens if you are on that server.
    */
   private showInActiveFrom(serverId: string, kind: MessageKind, text: string): void {
-    if (!this.active || this.active.serverId === serverId) return;
+    const active = this.activeByName();
+    if (!active || active.serverId === serverId) return;
     const name = this.handles.get(serverId)?.state.name ?? serverId;
-    this.pushMessage(this.active.serverId, this.active.buffer, makeMessage(kind, `${name}: ${text}`));
+    this.pushMessage(active.serverId, active.buffer, makeMessage(kind, `${name}: ${text}`));
   }
 
   /**
@@ -2932,7 +2932,7 @@ export class IrcManager {
 
   /** Where replies to a command (errors, WHOIS) go: the active buffer if it is on this server. */
   private replyTarget(serverId: string): string {
-    return this.active?.serverId === serverId ? this.active.buffer : STATUS_BUFFER;
+    return this.active?.serverId === serverId ? this.activeByName()!.buffer : STATUS_BUFFER;
   }
 
   /** Where a reply about `name` shows: its buffer if open, else where you are (replyTarget). */
@@ -3007,7 +3007,7 @@ export class IrcManager {
   ): BufferState | null {
     const serverId = h.state.id;
     const server = h.state;
-    const existing = server.buffers[this.bufferKey(serverId, name)];
+    const existing = findBuffer(server, name);
     if (existing) return existing;
     const session = h.conn?.session;
     if (kind === "channel" && !asked && session && !session.isIn(name)) return null;
@@ -3200,12 +3200,12 @@ export class IrcManager {
   }
 
   /**
-   * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
-   * case-insensitive), or `name` itself if there is none yet.
+   * The key of Buffer `name` on this server: the name folded with the server's
+   * casemapping (see bufferKey), or with the default one if the server is not open.
    */
   private bufferKey(serverId: string, name: string): BufferKey {
     const server = this.handles.get(serverId)?.state;
-    return server ? bufferKey(server, name) : (name as BufferKey);
+    return server ? bufferKey(server, name) : (nameKey(name, DEFAULT_CASEMAPPING) as BufferKey);
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
@@ -3214,7 +3214,7 @@ export class IrcManager {
   }
 
   /** If Buffer `from` of this server is on screen, `to` is now. */
-  private moveActive(h: ServerHandle, from: string, to: string): void {
+  private moveActive(h: ServerHandle, from: BufferKey, to: BufferKey): void {
     const serverId = h.state.id;
     if (this.active?.serverId === serverId && this.active.buffer === from) {
       this.active = { serverId, buffer: to };
@@ -3226,13 +3226,16 @@ export class IrcManager {
    * (`to` undefined): what names it by its key follows. The screen goes to *status for
    * a gone one, and its pin goes away.
    */
-  private bufferKeyChanged(h: ServerHandle, from: string, to: string | undefined): void {
+  private bufferKeyChanged(h: ServerHandle, from: BufferKey, to: BufferKey | undefined): void {
     const serverId = h.state.id;
-    this.moveActive(h, from, to ?? STATUS_BUFFER);
+    this.moveActive(h, from, to ?? STATUS_KEY);
     // A renamed Buffer copied its typing list, which Typing knows under the old key.
     this.typing.clearBuffer(serverId, from);
     if (to !== undefined) this.typing.clearBuffer(serverId, to);
-    this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
+    this.pins =
+      to === undefined
+        ? withoutPin(this.pins, serverId, from)
+        : renamedPin(this.pins, serverId, from, to, h.state.buffers[to]?.name ?? (to as string));
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
     h.control.history.forgetEdge(from);
@@ -3362,8 +3365,8 @@ export class IrcManager {
     this.outbox.drop(serverId);
     this.typing.reset(serverId);
     this.closeConnection(h, "Leaving"); // QUIT, when connected
-    // Its pins name their Buffers again, as saved ones do: addServer reads them so.
-    this.pins = this.pins.map((pin) => (pin.serverId === serverId ? this.named(pin) : pin));
+    // Its pins stay, hidden, and keep the names of their Buffers for state.json.
+    this.pins = this.pins.map((pin) => (pin.serverId === serverId ? { ...pin, name: this.pinName(pin) } : pin));
     const at = this.openIds().indexOf(serverId);
     this.removeServer(serverId);
     const ids = this.openIds();
@@ -3446,7 +3449,7 @@ export class IrcManager {
     if (!this.active) return;
     const { serverId, buffer } = this.active;
     const server = this.handles.get(serverId)?.state;
-    const buf = server?.buffers[this.bufferKey(serverId, buffer)];
+    const buf = server?.buffers[buffer];
     if (!server || !buf?.joinOnEnter) return;
     if (this.liveSession(serverId)) return void this.commands.run("join");
     putBuffer(server, buffer, { ...buf, joinOnEnter: false });
@@ -3500,7 +3503,7 @@ export class IrcManager {
    */
   closeSoftly(serverId: string, name: string): boolean {
     const server = this.handles.get(serverId)?.state;
-    const buf = server?.buffers[this.bufferKey(serverId, name)];
+    const buf = findBuffer(server, name);
     if (!server || !buf || !canCloseSoftly(server, buf, this.isPinned(serverId, buf.name))) return false;
     if (buf.kind === "status") return this.closeServer(serverId);
     this.close(serverId, name);
@@ -3578,9 +3581,7 @@ export class IrcManager {
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
       namesYou: (serverId, bufferName, text, historyTime) => this.namesYou(serverId, bufferName, text, historyTime),
       shownLine: (serverId, bufferName, messageId) =>
-        this.handles
-          .get(serverId)
-          ?.state.buffers[this.bufferKey(serverId, bufferName)]?.messages.findLast((m) => m.id === messageId),
+        findBuffer(this.handles.get(serverId)?.state, bufferName)?.messages.findLast((m) => m.id === messageId),
       newestServerTime: (serverId) => this.handles.get(serverId)?.control.newestServerTime,
       hasCap: (serverId, cap) => this.handles.get(serverId)?.conn?.session.caps.has(cap) === true,
       requestFill: (serverId, target, fill) => {
@@ -3808,7 +3809,7 @@ export class IrcManager {
   private markReadTime(serverId: string, bufferName: string): number | undefined {
     const session = this.liveSession(serverId);
     const { state: server, control: ctrl } = this.handle(serverId);
-    const buf = server.buffers[this.bufferKey(serverId, bufferName)];
+    const buf = findBuffer(server, bufferName);
     if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
     if (!session.caps.has(READ_MARKER_CAP) && !this.log) return undefined;
     return newestServerTime(buf.messages);
@@ -3821,7 +3822,7 @@ export class IrcManager {
    */
   private sendReadMarker(serverId: string, bufferName: string, time: number): void {
     const session = this.liveSession(serverId);
-    const buf = this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, bufferName)];
+    const buf = findBuffer(this.handles.get(serverId)?.state, bufferName);
     if (!session || !buf || !viaServer(buf.kind)) return;
     if (session.caps.has(READ_MARKER_CAP)) session.markRead(buf.name, time);
     else this.log?.setReadAt(serverId, { name: buf.name, kind: buf.kind }, time);
@@ -3942,7 +3943,7 @@ export class IrcManager {
    * The buffer on screen when the last run quit (see state.ts), before the addServer of
    * the startup servers, which must include its server. See reopen.ts.
    */
-  restoreActive(saved: ActiveBuffer): void {
+  restoreActive(saved: NamedBuffer): void {
     this.reopen.waitFor(saved);
   }
 
@@ -3967,26 +3968,26 @@ export class IrcManager {
    * saved one: before the focus first moves (the *status honk starts on is no choice),
    * and for a server honk does not save, such as the demo's.
    */
-  activeToSave(): ActiveBuffer | null {
-    const shown = this.reopen.waiting ?? (this.activeChosen ? this.active : null);
+  activeToSave(): NamedBuffer | null {
+    const shown = this.reopen.waiting ?? (this.activeChosen ? this.activeByName() : null);
     if (!shown || !this.serverIds().includes(shown.serverId)) return null;
-    return this.named(shown);
+    return { ...shown };
   }
 
-  /**
-   * `at` with the name of its Buffer in place of its key, as state.json keeps it: a key
-   * such as "#{x}" (rfc1459) no longer says whether the name had "[" or "{".
-   */
-  private named(at: ActiveBuffer): ActiveBuffer {
-    return { ...at, buffer: findBuffer(this.handles.get(at.serverId)?.state, at.buffer)?.name ?? at.buffer };
+  /** The Buffer on screen by its name (`active` holds its key), or by its key if it has no Buffer. */
+  private activeByName(): NamedBuffer | undefined {
+    if (!this.active) return undefined;
+    const { serverId, buffer } = this.active;
+    return { serverId, buffer: this.handles.get(serverId)?.state.buffers[buffer]?.name ?? (buffer as string) };
   }
 
   /**
    * The pins saved by the last run (see state.ts), before addServer: each server opens
    * its pinned Buffers as it is added.
    */
-  restorePins(saved: readonly Pin[]): void {
-    this.pins = restoredPins(saved);
+  restorePins(saved: readonly NamedBuffer[]): void {
+    // Before its server is added: its Buffers are keyed with the default casemapping.
+    this.pins = restoredPins(saved, (pin) => nameKey(pin.buffer, DEFAULT_CASEMAPPING) as BufferKey);
   }
 
   /**
@@ -4359,9 +4360,14 @@ export class IrcManager {
   }
 
   /** All Pinned buffers in their order, also those of a server closed in this run. honk saves them. */
-  pinnedBuffers(): Pin[] {
+  pinnedBuffers(): NamedBuffer[] {
     const forgotten = this.forgotten();
-    return this.pins.filter((p) => !forgotten.has(p.serverId)).map((p) => this.named(p));
+    return this.pins.filter((p) => !forgotten.has(p.serverId)).map((p) => ({ serverId: p.serverId, buffer: this.pinName(p) }));
+  }
+
+  /** The name of a pin's Buffer: as it shows now, or as it last showed if its server is closed. */
+  private pinName(pin: Pin): BufferName {
+    return this.handles.get(pin.serverId)?.state.buffers[pin.buffer]?.name ?? pin.name;
   }
 
   /** Server id -> its renamed channels, for the servers that have any. honk saves them. */
@@ -4387,7 +4393,7 @@ export class IrcManager {
     const key = this.bufferKey(serverId, name);
     const buf = this.handles.get(serverId)?.state.buffers[key];
     if (!buf || !canPin(buf) || isPinned(this.pins, serverId, key)) return false;
-    this.pins = withPin(this.pins, { serverId, buffer: key });
+    this.pins = withPin(this.pins, { serverId, buffer: key, name: buf.name });
     this.emit();
     return true;
   }
@@ -4437,7 +4443,7 @@ export class IrcManager {
 
   /** True if the sidebar shows this pin: its server is open now. */
   private isShown(pin: Pin): boolean {
-    return this.handles.get(pin.serverId)?.state.buffers[this.bufferKey(pin.serverId, pin.buffer)] !== undefined;
+    return this.handles.get(pin.serverId)?.state.buffers[pin.buffer] !== undefined;
   }
 
   /** The pins the sidebar shows. */
@@ -4658,8 +4664,9 @@ export class IrcManager {
    * text, not run as a command.
    */
   sendLines(lines: string[]): void {
-    if (!this.active) return;
-    const { serverId, buffer } = this.active;
+    const active = this.activeByName();
+    if (!active) return;
+    const { serverId, buffer } = active;
     // With draft/multiline, batches; sendText cuts them and checks the line count.
     if (lines.length > 1 && this.multilineTo(serverId, buffer)) {
       this.sendText(lines.join("\n"));
@@ -4688,7 +4695,7 @@ export class IrcManager {
     const { serverId, buffer } = this.active;
     const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
     // A DCC chat and the demo take one message per line, with no server.
-    if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+    if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[buffer]?.kind === "dcc") {
       return plain;
     }
     const session = this.liveSession(serverId);
@@ -4715,7 +4722,7 @@ export class IrcManager {
    * go as a batch: no cap or no connection, a DCC chat, or the demo.
    */
   private multilineTo(serverId: string, buffer: string): MultilineLimits | undefined {
-    if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+    if (this.demo.has(serverId) || findBuffer(this.handles.get(serverId)?.state, buffer)?.kind === "dcc") {
       return undefined;
     }
     return this.liveSession(serverId)?.multiline;
@@ -4727,9 +4734,10 @@ export class IrcManager {
    * long line, as parts joined with draft/multiline-concat, when the server allows it.
    */
   private sendText(raw: string): boolean {
-    if (!raw.trim() || !this.active) return false;
+    const active = this.activeByName();
+    if (!raw.trim() || !active) return false;
     this.commands.textSent();
-    const { serverId, buffer } = this.active;
+    const { serverId, buffer } = active;
     const server = this.handles.get(serverId)?.state;
     // A DCC chat goes straight to the peer, with or without the server.
     const said = this.dccSay(serverId, buffer, raw, false);
@@ -4831,7 +4839,7 @@ export class IrcManager {
   /** Why you can't talk in `target` (kicked, or you must join it first), or undefined. */
   private whyNotTalk(serverId: string, target: string): string | undefined {
     const server = this.handles.get(serverId)?.state;
-    const buf = server?.buffers[this.bufferKey(serverId, target)];
+    const buf = findBuffer(server, target);
     if (!server || !buf) return undefined;
     if (buf.kicked) return kickedText(buf.name);
     if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
@@ -4846,7 +4854,7 @@ export class IrcManager {
    */
   runCommandOn(serverId: string, line: string, buffer: string = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.handles.has(serverId) || !line.startsWith("/")) return;
-    return this.commands.run(line.slice(1), { serverId, buffer });
+    return this.commands.run(line.slice(1), { serverId, buffer: this.bufferKey(serverId, buffer) });
   }
 
 }

@@ -11,6 +11,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 import { findBuffer } from "./buffers.ts";
+import { SEND_EVERY_MS } from "./typing.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -198,3 +199,17 @@ test("when you are kicked, nobody shows as typing in that channel (review)", asy
   await until(() => findBuffer(server(), "#honk")?.kicked === true);
   expect(typingIn("#honk")).toEqual([]);
 });
+
+test("a message to #Rust ends your typing there: no done notice follows (review)", async () => {
+  await start(undefined, { settings: { sendTyping: true } });
+  m.handleInput("/join #Rust");
+  await until(() => Boolean(findBuffer(server(), "#Rust")));
+  m.setActive("fake", "#Rust");
+  m.typed("hi");
+  m.handleInput("hi");
+  m.typed("");
+  await irc.waitFor((l) => l.command === "PRIVMSG");
+  // A done would wait SEND_EVERY_MS after the active notice.
+  await Bun.sleep(SEND_EVERY_MS + 300);
+  expect(tagmsgs()).toEqual(["@+typing=active TAGMSG #Rust"]);
+}, SEND_EVERY_MS + 5000);

@@ -7,7 +7,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "../irc/manager.ts";
 import { renderApp } from "../testApp.tsx";
-import { buffer, cellOf } from "../testFixtures.ts";
+import { buffer, cellOf, key } from "../testFixtures.ts";
 import type { ChatMessage } from "../types.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS, stopClickClock } from "./Clickable.tsx";
@@ -465,7 +465,7 @@ test("/preview from the omnibox closes it, and a click elsewhere closes the box 
       await act(() => app.mockMouse.click(status.x, status.y));
       await Bun.sleep(50);
       expect(await app.screen()).not.toContain("any key closes");
-      expect(manager.getSnapshot().active?.buffer).toBe("#honk");
+      expect(manager.getSnapshot().active?.buffer).toBe(key("#honk"));
     } finally {
       await app.destroy();
     }
