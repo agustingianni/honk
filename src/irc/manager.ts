@@ -3546,10 +3546,7 @@ export class IrcManager {
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
       isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
-      namesMissedNick: (serverId, bufferName, text, time) => {
-        const nick = this.handles.get(serverId)?.control.missed.nickAt(this.bufferKey(serverId, bufferName), time);
-        return nick !== undefined && mentionsNick(text, nick, this.casemapping(serverId));
-      },
+      namesMissedNick: (serverId, bufferName, text, time) => this.namesMissedNick(serverId, bufferName, text, time),
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
@@ -3727,12 +3724,26 @@ export class IrcManager {
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || isPersonal(kind)) return true;
     const h = this.handles.get(serverId);
-    const nicks = [h?.state.nick, h?.control.missed.nick()];
-    const mapping = this.casemapping(serverId);
     return (
-      nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping)) ||
+      this.namesNick(serverId, message.text, h?.state.nick) ||
+      this.namesNick(serverId, message.text, h?.control.missed.nick()) ||
       mentionsHighlight(message.text, this.highlightsOf(serverId))
     );
+  }
+
+  /**
+   * True if a History line in `bufferName` at `time` arrived while the connection was
+   * down, and `text` names the nick you had then. The Log asks it (#734), so a Mention
+   * of "goose" while you are back as "goose_" is a Mention there too. See missed.ts.
+   */
+  private namesMissedNick(serverId: string, bufferName: string, text: string, time: number): boolean {
+    const missed = this.handles.get(serverId)?.control.missed;
+    return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), time));
+  }
+
+  /** True if `text` names `nick` as a whole word, with the server's casemapping. False with no nick. */
+  private namesNick(serverId: string, text: string, nick: string | undefined): boolean {
+    return nick !== undefined && mentionsNick(text, nick, this.casemapping(serverId));
   }
 
   /** Tells honk whether the terminal window has focus. See ReadMarkerTracker.isReading. */

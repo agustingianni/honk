@@ -121,11 +121,16 @@ export class MissedLines {
   }
 
   /**
-   * Your nick when the connection was lost, if a History line from someone else at
-   * `time`, going into `bufferName`, arrived while the connection was down. The Log asks
-   * this of each History line, as the screen asks isMissed (#734).
+   * Your nick when the connection was lost, if a History line at `time`, going into
+   * `bufferName`, falls in the window. Unlike isMissed it reads only the Buffer and the
+   * time: the Log asks it of each History line it stores (#734).
+   *
+   *   lost at 10:00 as "goose", #honk open
+   *   missedNickAt("#honk", 10:05) -> "goose"
+   *   missedNickAt("#honk", 09:50) -> undefined (before the drop)
+   *   missedNickAt("#later", 10:05) -> undefined (not open at the drop)
    */
-  nickAt(bufferName: string, time: number): string | undefined {
+  missedNickAt(bufferName: string, time: number): string | undefined {
     return isInWindow(this.window, bufferName, time) ? this.window?.nick : undefined;
   }
 
