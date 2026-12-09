@@ -369,7 +369,7 @@ export function setKeysInConfigText(
   const current = servers![index] as Record<string, unknown>;
   const changed = Object.entries(values).filter(([k, v]) => JSON.stringify(current[k]) !== JSON.stringify(v));
   if (changed.length === 0) return text;
-  const entry = jsonSpans(text).members?.find((m) => m.key === "servers")?.value.items?.[index];
+  const entry = jsonSpans(text).members?.findLast((m) => m.key === "servers")?.value.items?.[index];
   if (!entry?.members) return undefined;
 
   const edits: { start: number; end: number; text: string }[] = [];
