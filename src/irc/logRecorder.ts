@@ -16,7 +16,7 @@
 
 import { isChannelName } from "./names.ts";
 import { DEFAULT_CASEMAPPING } from "./protocol/casemapping.ts";
-import type { ChatMessage } from "../types.ts";
+import type { BufferName, ChatMessage } from "../types.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Known, type Line, nickOf, type ViewOf } from "./protocol/index.ts";
 import { isHistoryService } from "./readMarker.ts";
@@ -50,7 +50,7 @@ export interface ChatInput {
 /** What LogRecorder needs from IrcManager. */
 export interface LogHost {
   /** The name of the Buffer as honk shows it ("Dave" for "dave"), or `name` if none is open. */
-  bufferName(serverId: string, name: string): string;
+  bufferName(serverId: string, name: string): BufferName;
   /** True if `name` is the server's *status buffer. */
   isStatus(serverId: string, name: string): boolean;
   /** `name` folded with the server's casemapping. See nameKey. */

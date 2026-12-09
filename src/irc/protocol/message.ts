@@ -119,12 +119,32 @@ export class InvalidLineError extends Error {
   override name = "InvalidLineError";
 }
 
+/** What marks a Buffer's key: BufferKey in types.ts is `string & KeyBrand`. */
+export type KeyBrand = { readonly __bufferKey: true };
+
+/**
+ * A param of a line honk sends: any string except a Buffer's key (BufferKey in
+ * types.ts). A key is folded, such as "#rust", and the server must get the name,
+ * "#Rust", so the typecheck refuses a key here.
+ */
+export type Param = string & { readonly [K in keyof KeyBrand]?: never };
+
+/**
+ * The params of a line honk sends. `readonly Param[]` alone is not enough: TypeScript
+ * widens an array literal such as `[key, text]` to string[] before it checks it, and
+ * the key passes. The tuple makes it check each element:
+ *
+ *   send("PRIVMSG", [key, text])    type error
+ *   send("PRIVMSG", [name, text])   fine, and so is any string[]
+ */
+export type Params = readonly [Param, ...Param[]] | readonly Param[];
+
 /**
  * Builds a line to send, without "\r\n". The last param gets ":" when it needs one.
  * Throws InvalidLineError on CR, LF or NUL anywhere, and on a middle param that is
  * empty, has a space, or starts with ":", since that would change the line's meaning.
  */
-export function formatMessage(command: string, params: readonly string[] = [], tags?: Tags): string {
+export function formatMessage(command: string, params: Params = [], tags?: Tags): string {
   let out = "";
   const entries = tags === undefined ? [] : tags instanceof Map ? [...tags] : Object.entries(tags);
   if (entries.length > 0) {

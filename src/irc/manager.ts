@@ -168,6 +168,7 @@ import {
   renameBuffer,
   updateLines,
   canPin,
+  nameOfKey,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
@@ -224,7 +225,7 @@ import { command } from "./messageLines.ts";
  * the text they come from. Spaces at the start and the end are kept, as in ASCII art
  * (#183). But spaces at the end that would go out as a message of their own are dropped.
  */
-function messageParts(session: Session, buffer: string, raw: string): { text: string; parts: string[] | string } {
+function messageParts(session: Session, buffer: BufferName, raw: string): { text: string; parts: string[] | string } {
   const parts = splitForSend(session, buffer, "message", raw);
   if (typeof parts === "string" || parts.length < 2 || parts.at(-1)!.trim()) return { text: raw, parts };
   const text = raw.trimEnd();
@@ -974,7 +975,7 @@ export class IrcManager {
       fold,
       chantypes: () => this.chantypes(serverId),
       openDms: () => dmNames(handle.state),
-      bufferName: (nick) => this.bufferKey(serverId, nick),
+      bufferKey: (nick) => this.bufferKey(serverId, nick),
       missed: () => missed.began(),
       startMissed: (since, nick) => missed.lost(since, nick, []),
       addMissed: (buffers) => missed.add(buffers),
@@ -3235,7 +3236,7 @@ export class IrcManager {
     this.pins =
       to === undefined
         ? withoutPin(this.pins, serverId, from)
-        : renamedPin(this.pins, serverId, from, to, h.state.buffers[to]?.name ?? (to as string));
+        : renamedPin(this.pins, serverId, from, to, nameOfKey(h.state, to));
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
     h.control.history.forgetEdge(from);
@@ -3978,7 +3979,7 @@ export class IrcManager {
   private activeByName(): NamedBuffer | undefined {
     if (!this.active) return undefined;
     const { serverId, buffer } = this.active;
-    return { serverId, buffer: this.handles.get(serverId)?.state.buffers[buffer]?.name ?? (buffer as string) };
+    return { serverId, buffer: nameOfKey(this.handles.get(serverId)?.state, buffer) };
   }
 
   /**
@@ -4693,6 +4694,8 @@ export class IrcManager {
   pasteMessages(lines: string[]): number | undefined {
     if (!this.active) return undefined;
     const { serverId, buffer } = this.active;
+    // The parts are measured against the name, as sendLines sends them.
+    const name = this.activeByName()!.buffer;
     const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
     // A DCC chat and the demo take one message per line, with no server.
     if (this.demo.has(serverId) || this.handles.get(serverId)?.state.buffers[buffer]?.kind === "dcc") {
@@ -4704,13 +4707,13 @@ export class IrcManager {
     if (limits && lines.length > 1) {
       // Cutting only adds lines: a paste over the limit is refused before it is cut.
       if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
-      const batches = this.batchesFor(session, buffer, lines.join("\n"), limits);
+      const batches = this.batchesFor(session, name, lines.join("\n"), limits);
       return typeof batches === "string" ? undefined : batches.length;
     }
     if (plain === undefined) return undefined;
     let n = 0;
     for (const line of lines) {
-      const { parts } = messageParts(session, buffer, line);
+      const { parts } = messageParts(session, name, line);
       if (typeof parts === "string") return undefined;
       n += parts.length;
     }
@@ -4773,7 +4776,7 @@ export class IrcManager {
    * to confirm the batch before it (SendQueue.pushGroup). Refuses a paste of
    * more than MAX_MULTILINE_PASTE_LINES lines.
    */
-  private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
+  private sendBatches(serverId: string, session: Session, buffer: BufferName, text: string, limits: MultilineLimits): boolean {
     const batches = this.batchesFor(session, buffer, text, limits);
     if (typeof batches === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", batches));
@@ -4786,7 +4789,7 @@ export class IrcManager {
   }
 
   /** The batches `text` goes out as (see multilineBatches), or why it can't go. */
-  private batchesFor(session: Session, buffer: string, text: string, limits: MultilineLimits): MultilinePart[][] | string {
+  private batchesFor(session: Session, buffer: BufferName, text: string, limits: MultilineLimits): MultilinePart[][] | string {
     const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
     if (typeof lines === "string") return lines;
     if (lines.length > MAX_MULTILINE_PASTE_LINES) return pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES);
@@ -4800,7 +4803,7 @@ export class IrcManager {
   private send(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     parts: readonly string[],

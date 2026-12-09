@@ -33,6 +33,7 @@ import {
 } from "./missed.ts";
 import type { Message, Session } from "./protocol/index.ts";
 import { clampLimit } from "./protocol/history.ts";
+import type { BufferKey } from "../types.ts";
 
 /** What MissedDms needs from the manager, for its server. */
 export interface MissedDmsHost {
@@ -44,8 +45,8 @@ export interface MissedDmsHost {
   chantypes(): string;
   /** The names of the open DMs, in sidebar order. */
   openDms(): string[];
-  /** The name of the open Buffer for `nick`, such as "BOB" for "Bob", or `nick` itself (see bufferKey). */
-  bufferName(nick: string): string;
+  /** The key of the Buffer for `nick`, such as "bob" for "Bob": the missed window holds keys. */
+  bufferKey(nick: string): BufferKey;
   /** When the missed window began, and your nick then. Undefined with no window. See missed.ts. */
   missed(): { since: number; nick: string } | undefined;
   /** Opens the missed window at `since`, with no Buffers in it yet. */
@@ -157,7 +158,7 @@ export class MissedDms {
     for (const name of this.host.openDms()) {
       if (!named.has(fold(name))) nicks.push(name);
     }
-    this.host.addMissed(nicks.map((nick) => this.host.bufferName(nick)));
+    this.host.addMissed(nicks.map((nick) => this.host.bufferKey(nick)));
     askDmHistory(session, nicks, timestampParam(missed.since - MISSED_MARGIN_MS));
     this.host.answeredTargets(nicks);
   }

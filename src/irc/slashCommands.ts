@@ -24,6 +24,7 @@ import {
   MAX_MESSAGES_WITH_HISTORY,
   makeMessage,
   putBuffer,
+  nameOfKey,
 } from "./buffers.ts";
 import {
   banMask,
@@ -48,7 +49,7 @@ import { nameKey } from "./protocol/casemapping.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";
-import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
+import type { ActiveBuffer, BufferName, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 import { command } from "./messageLines.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -204,18 +205,18 @@ export interface CommandHost {
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
   cycle(serverId: string, channel: string, reason: string): string;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
-  split(session: Session, target: string, kind: ChatKind, text: string): string[] | string;
+  split(session: Session, target: BufferName, kind: ChatKind, text: string): string[] | string;
   /** Shows your chat line and sends its parts. False (with an error shown) if it can't, as in a channel you were kicked from. */
   send(
     serverId: string,
     session: Session,
-    target: string,
+    target: BufferName,
     kind: ChatKind,
     text: string,
     parts: readonly string[],
   ): boolean;
   /** A /history: asks the server's History for Lines older than those of `target` on screen. See askOlder in history.ts. */
-  askOlder(serverId: string, session: Session, target: string, messages: readonly ChatMessage[], limit: number): void;
+  askOlder(serverId: string, session: Session, target: BufferName, messages: readonly ChatMessage[], limit: number): void;
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -331,7 +332,7 @@ export class Commands {
    *
    *   MODE #honk  -> "modes"    MODE goose  -> "modes"    MODE #honk b  -> "bans"
    */
-  private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
+  private askingMode(server: ServerState, session: Session, target: BufferName, modes: readonly string[]): void {
     if (target.includes(",")) return;
     const channel = isChannelName(target, server.chantypes);
     if (modes.length === 0) {
@@ -381,7 +382,7 @@ export class Commands {
     const activeServerId = target?.serverId;
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
     // The Buffer's name, as the server and you spell it: `target` holds its key.
-    const activeBuffer = (target && findBuffer(server, target.buffer)?.name) ?? target?.buffer ?? STATUS_BUFFER;
+    const activeBuffer = target ? nameOfKey(server, target.buffer) : STATUS_BUFFER;
     // Which names are channels on this server: CHANTYPES, or "#&" before its 005 (#370).
     const chantypes = chantypesOf(server);
     const isChannel = (name: string) => isChannelName(name, chantypes);

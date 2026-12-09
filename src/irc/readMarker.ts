@@ -158,7 +158,8 @@ export interface ReadMarkerCallbacks {
   newestTime(serverId: string, buffer: string): number | undefined;
   /**
    * Moves the marker: `MARKREAD <buffer> timestamp=<time>` to a server with the cap,
-   * or the local marker in the Log for one without it (#706).
+   * or the local marker in the Log for one without it (#706). `buffer` may be a key:
+   * the manager finds the Buffer and sends its name.
    */
   send(serverId: string, buffer: string, time: number): void;
   /** The server's casemapping, which decides which buffer names are one. See nameKey. */
