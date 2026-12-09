@@ -471,10 +471,11 @@ function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
  */
 function setConfig(server: ServerState, config: ServerConfig): void {
   // Another host or port may be no Bouncer at all: the next connection says.
-  if (!sameHost(server.config.host, config.host) || server.config.port !== config.port) server.bouncer = undefined;
+  const moved = !sameHost(server.config.host, config.host) || server.config.port !== config.port;
+  if (moved) server.bouncer = undefined;
   // A certificate rejected at another address, or without TLS now, is not one /trust may pin here.
   const tls = resolvePort(config).tls;
-  if (!sameHost(server.config.host, config.host) || server.config.port !== config.port || !tls) server.rejectedFingerprint = undefined;
+  if (moved || !tls) server.rejectedFingerprint = undefined;
   server.config = config;
   server.name = server.networkName || config.name || config.host;
   server.tls = tls;
@@ -1768,8 +1769,7 @@ export class IrcManager {
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
     // The certificate the text offers to /trust, for /trust alone and Tab.
     const f = st.kind === "stopped" ? st.fatal : undefined;
-    if (f?.code === "tls-failed" && f.pinnable && f.fingerprint) server.rejectedFingerprint = f.fingerprint;
-    else server.rejectedFingerprint = undefined;
+    server.rejectedFingerprint = f?.code === "tls-failed" && f.pinnable ? f.fingerprint : undefined;
 
     this.noteConnectionLost(h);
     ctrl.registered = false;
@@ -1813,7 +1813,6 @@ export class IrcManager {
     const server = h.state;
     const ctrl = h.control;
     ctrl.registered = true;
-    server.rejectedFingerprint = undefined;
     const afterLogin = ctrl.afterLogin;
     ctrl.afterLogin = undefined;
     // After the login's own work, which the server's channel list may need.

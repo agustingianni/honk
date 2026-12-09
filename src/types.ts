@@ -501,7 +501,7 @@ export interface ServerState {
   /**
    * The SHA-256 fingerprint of the certificate the last attempt rejected, when /trust
    * may pin it: "1D:B1:...". /trust with no fingerprint pins this one, and Tab after
-   * /trust puts it in. Unset when an attempt ends another way, and at login.
+   * /trust puts it in. Unset when the next attempt starts, and when the address changes.
    */
   rejectedFingerprint?: string;
 }

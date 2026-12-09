@@ -9,7 +9,7 @@ import {
   description,
   findSlashCommand,
   listCommand,
-  needsArgs,
+  fillsQuery,
   searchCommand,
   SLASH_COMMANDS,
   type SlashCommand,
@@ -530,8 +530,7 @@ export function Omnibox({
     if (cmd.name === "search") return { onSelect: () => openSearch(""), keepOpen: true };
     if (cmd.name === "mentions" && mentions) return { onSelect: openMentions, keepOpen: true };
     if (cmd.name === "list" && listable) return { onSelect: () => openChannels(listable.id, ""), keepOpen: true };
-    // /trust alone trusts a certificate: that takes an Enter on the line you can read.
-    if (needsArgs(cmd) || cmd.name === "trust") return { onSelect: () => setQuery(`/${cmd.name} `), keepOpen: true };
+    if (fillsQuery(cmd)) return { onSelect: () => setQuery(`/${cmd.name} `), keepOpen: true };
     return { onSelect: () => onRunCommand(`/${cmd.name}`) };
   };
   const searchRow = (id: string, label: string, hint?: string): OmniboxItem => ({

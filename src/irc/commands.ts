@@ -42,6 +42,11 @@ export interface SlashCommand {
   key?: Action;
   /** A short line to type, shown by the command hint before any argument and by /help. */
   example?: string;
+  /**
+   * Picked in the omnibox, it fills the query instead of running, though it runs without
+   * arguments: alone it does something you should see on the line first (/trust).
+   */
+  typedOnly?: true;
 }
 
 const arg = (syntax: string): CommandArg => ({ syntax });
@@ -208,6 +213,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     args: [optional("[sha256-fingerprint]", () => true)],
     summary: "Trust this server's own certificate by its fingerprint",
     more: "With no fingerprint, the certificate honk just rejected. The reply says how long honk keeps it",
+    typedOnly: true,
   },
   {
     name: "setname",
@@ -284,6 +290,11 @@ export function syntax(cmd: SlashCommand): string {
 /** True if the command can't run without arguments ("/whois" alone only prints its usage). */
 export function needsArgs(cmd: SlashCommand): boolean {
   return !cmd.flags?.length && (cmd.args?.[0]?.syntax.startsWith("<") ?? false);
+}
+
+/** True if choosing it in the omnibox fills the query: it needs arguments, or is typedOnly. */
+export function fillsQuery(cmd: SlashCommand): boolean {
+  return needsArgs(cmd) || cmd.typedOnly === true;
 }
 
 /** The summary and the rest of what /help says about it, as one text. */

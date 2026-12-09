@@ -400,8 +400,7 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
           "If this is your own server, check that it matches the one on the server, then type:" + command("/trust"),
         )
       : "If this is your own server, get the SHA-256 fingerprint of its certificate, then type:" + command("/trust <fingerprint>");
-    if (!fromConfig) return lines(rejected, check);
-    return lines(rejected, check, trustAtStart(fingerprint ?? "<fingerprint>"));
+    return lines(rejected, check, ...(fromConfig ? [trustAtStart(fingerprint ?? "<fingerprint>")] : []));
   }
   if (stsUntil === undefined) {
     // A trusted authority signed it: the host is right, but the certificate is not.
