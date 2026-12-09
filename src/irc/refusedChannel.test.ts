@@ -31,10 +31,15 @@ afterEach(async () => {
   await irc.stop();
 });
 
-/** honk starts with a server saved in state.json whose channels are #honk and #locked. */
-async function startSaved(): Promise<void> {
-  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#locked"], autoConnect: true };
+/** honk starts with a server saved in state.json, with `channels`, and connects it. */
+function start(channels: string[]): void {
+  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels, autoConnect: true };
   m.addServer(config, [], {}, "remembered");
+}
+
+/** honk starts with #honk and #locked saved, and the server refuses #locked. */
+async function startSaved(): Promise<void> {
+  start(["#honk", "#locked"]);
   await until(() => texts("#locked").includes(KEY_ERROR));
 }
 
@@ -57,16 +62,12 @@ test("a reconnect does not try it again", async () => {
   expect(joinsOf("#locked")).toBe(1);
 });
 
-test("/part or /close of it stops honk joining it, and state.json drops it", async () => {
-  for (const command of ["/part #locked", "/close #locked"]) {
-    await startSaved();
-    m.runCommandOn(ID, command);
-    await Bun.sleep(0); // the snapshot comes in a microtask
-    expect(server()?.buffers["#locked"]).toBeUndefined();
-    expect(m.rememberedServers()[0]?.channels).toEqual(["#honk"]);
-    m.disconnectAll();
-    m = new IrcManager();
-  }
+test.each(["/part #locked", "/close #locked"])("%s stops honk joining it, and state.json drops it", async (command) => {
+  await startSaved();
+  m.runCommandOn(ID, command);
+  await Bun.sleep(0); // the snapshot comes in a microtask
+  expect(server()?.buffers["#locked"]).toBeUndefined();
+  expect(m.rememberedServers()[0]?.channels).toEqual(["#honk"]);
 });
 
 test("/join with the key from its buffer joins it", async () => {
@@ -77,8 +78,7 @@ test("/join with the key from its buffer joins it", async () => {
 });
 
 test("a /join the server refuses opens no buffer: the error shows where you are", async () => {
-  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: true };
-  m.addServer(config, [], {}, "remembered");
+  start(["#honk"]);
   await until(() => (server()?.buffers["#honk"]?.users.length ?? 0) > 0);
   m.runCommandOn(ID, "/join #locked", "#honk");
   await until(() => texts("#honk").includes(KEY_ERROR));
@@ -87,8 +87,7 @@ test("a /join the server refuses opens no buffer: the error shows where you are"
 
 test("a ban opens it dimmed too", async () => {
   irc.ban("#banned");
-  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#banned"], autoConnect: true };
-  m.addServer(config, [], {}, "remembered");
+  start(["#honk", "#banned"]);
   await until(() => server()?.buffers["#banned"]?.kicked === true);
   expect(texts("#banned")).toEqual(["Can't join #banned: you are banned from it."]);
 });
@@ -96,8 +95,7 @@ test("a ban opens it dimmed too", async () => {
 test("a saved channel honk does not send (past CHANLIMIT) opens no buffer: the error shows in *status", async () => {
   // CHANLIMIT=#:1: honk joins #honk, and never sends the JOIN for #locked.
   irc.chanlimit = "#:1";
-  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#locked"], autoConnect: true };
-  m.addServer(config, [], {}, "remembered");
+  start(["#honk", "#locked"]);
   await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Can't join #locked")));
   expect(server()?.buffers["#locked"]).toBeUndefined();
 });

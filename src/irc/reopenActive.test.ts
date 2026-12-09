@@ -15,6 +15,9 @@ const at = (serverId: string, buffer: string): ActiveBuffer => ({ serverId, buff
 const active = () => m.getSnapshot().active;
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
+/** True when `channel` on `id` is open, dimmed: honk is not in it (refused, or kicked). */
+const dimmed = (id: string, channel: string) =>
+  m.getSnapshot().servers.find((s) => s.id === id)?.buffers[channel]?.kicked === true;
 const joined = (id: string, channel: string) =>
   Boolean(m.getSnapshot().servers.find((s) => s.id === id)?.buffers[channel]);
 
@@ -100,7 +103,7 @@ test("a saved channel the server refuses (a ban): it shows dimmed, with the reas
   beta.ban("#rust");
   await start(at("beta", "#rust"));
   await m.connectServer("beta");
-  await until(() => m.getSnapshot().servers.find((s) => s.id === "beta")?.buffers["#rust"]?.kicked === true);
+  await until(() => dimmed("beta", "#rust"));
   expect(active()).toEqual(at("beta", "#rust"));
   expect(m.activeToSave()).toEqual(at("beta", "#rust"));
 });
@@ -123,7 +126,7 @@ test("a saved channel the server refuses, with no other channel: it shows dimmed
   await settle();
   expect(m.activeToSave()).toEqual(at("beta", "#rust"));
   await m.connectServer("beta");
-  await until(() => m.getSnapshot().servers.find((s) => s.id === "beta")?.buffers["#rust"]?.kicked === true);
+  await until(() => dimmed("beta", "#rust"));
   expect(m.activeToSave()).toEqual(at("beta", "#rust"));
 });
 

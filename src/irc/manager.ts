@@ -600,7 +600,11 @@ export class IrcManager {
     showStatusWhileWaiting: (serverId) => {
       this.active = { serverId, buffer: STATUS_BUFFER };
     },
-    showFirstChannel: (serverId, refused) => this.showFirstChannel(serverId, refused),
+    showFirstChannel: (serverId) => this.showFirstChannel(serverId),
+    showRefused: (serverId, channel) => {
+      // The *status shows while honk waits: the refused channel takes its place.
+      if (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER) this.setActive(serverId, channel);
+    },
   });
   /** The focus moved in this run (setActive), so `active` is not just the first *status. */
   private activeChosen = false;
@@ -2006,12 +2010,13 @@ export class IrcManager {
       want.push(joinKey ? { name, key: joinKey } : { name });
     }
     if (want.length === 0) return;
-    const { refused } = session.join(want);
-    for (const r of refused) {
+    const refused = new Set<string>();
+    for (const r of session.join(want).refused) {
+      refused.add(r.name);
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
       this.reopen.joinFailed(serverId, r.name);
     }
-    h.control.joins.sentAuto(want.map((c) => c.name).filter((name) => !refused.some((r) => r.name === name)));
+    h.control.joins.sentAuto(want.flatMap((c) => (refused.has(c.name) ? [] : [c.name])));
   }
 
   /**
@@ -3304,12 +3309,7 @@ export class IrcManager {
    * A reconnect does not try it again; a /join does.
    */
   private openRefused(h: ServerHandle, channel: string): void {
-    const serverId = h.state.id;
-    if (hasBuffer(h.state, channel)) return;
-    const buf = this.ensureBuffer(h, channel, "channel", true);
-    if (!buf) return;
-    putBuffer(h.state, this.bufferKey(serverId, channel), { ...buf, kicked: true });
-    this.emit();
+    if (this.ensureBuffer(h, channel, "channel", true)) this.onKicked(h, channel, h.control.joins.key(channel));
   }
 
   /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
@@ -3945,14 +3945,12 @@ export class IrcManager {
    * The channel to reopen could not be joined: honk shows the first channel it is in, as
    * it would have without a saved buffer, and saves that. See Reopen.joinFailed.
    */
-  private showFirstChannel(serverId: string, refused: string): void {
+  private showFirstChannel(serverId: string): void {
     // The *status on screen is saved, unless a channel replaces it.
     this.activeChosen = true;
     const h = this.handles.get(serverId);
     if (!h || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
     const server = h.state;
-    // A refused channel of yours opens dimmed, with the reason in it (see openRefused).
-    if (hasBuffer(server, refused)) return this.setActive(serverId, refused);
     const session = h.conn?.session;
     const first = channelNames(server).find((name) => session?.isIn(name));
     if (first) this.setActive(serverId, first);
