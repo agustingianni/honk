@@ -152,6 +152,18 @@ const INPUT_MAX_ROWS = 5;
 /** What Tab completes: the input as typed, and the cursor in it as a UTF-16 index. */
 type TypedText = { typed: string; cursor: number };
 
+/** A big paste that asks first. */
+interface PendingPaste {
+  /** The lines it sends: `typed` starts the first one, and blank lines are left out. */
+  lines: string[];
+  /** How many messages it goes out as. */
+  messages: number;
+  /** What the input held before the paste, which Esc gives back. */
+  typed: string;
+  /** The paste alone, without `typed`, which Esc saves for Ctrl+Y. */
+  text: string;
+}
+
 /** True when the word Tab completes is a channel name ("#ru"). */
 function isChannelWord({ typed, cursor }: TypedText): boolean {
   return wordAt(typed, cursor).word.startsWith("#");
@@ -656,9 +668,8 @@ export function ChatPane({
   const inputRef = useRef<ChatInputRenderable>(null);
   const chatFeed = useRef<FeedHandle>(null);
   const [inputValue, setInputValue] = useState("");
-  // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
-  // the input held before it, which Esc gives back.
-  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
+  // A big paste that waits for Enter (send) or Esc (drop); see usePaste.
+  const [pendingPaste, setPendingPaste] = useState<PendingPaste | null>(null);
   const casemapping = casemappingOf(server);
 
   // Tab completion: the open list of matches. The ref is for the key handler, the state
@@ -724,8 +735,7 @@ export function ChatPane({
    */
   const putAway = (): boolean => {
     if (pendingPaste) {
-      setInputText(pendingPaste.typed);
-      setPendingPaste(null);
+      dropPaste(pendingPaste);
       return true;
     }
     if ((inputRef.current?.value ?? inputValue) === "") return false;
@@ -805,8 +815,7 @@ export function ChatPane({
         onPasteLines(pendingPaste.lines);
         setPendingPaste(null);
       } else if (key.name === "escape") {
-        setInputText(pendingPaste.typed);
-        setPendingPaste(null);
+        dropPaste(pendingPaste);
       }
       return true;
     }
@@ -935,6 +944,16 @@ export function ChatPane({
     return false;
   });
 
+  /**
+   * Drops the paste that asks: the text you had before it goes back in the input, and
+   * Ctrl+Y brings the paste back (see ChatInputRenderable.save).
+   */
+  const dropPaste = (paste: PendingPaste) => {
+    inputRef.current?.save(paste.text);
+    setInputText(paste.typed);
+    setPendingPaste(null);
+  };
+
   // A paste with line breaks: the input is one line and would glue the lines together,
   // so each line is sent as its own message. Text already typed starts the first line.
   usePaste((event) => {
@@ -954,7 +973,7 @@ export function ChatPane({
     // paste honk would refuse goes on, so its error shows.
     const messages = confirmPaste?.(lines);
     // With no buffer there is nowhere to show the question: the paste goes on.
-    if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed });
+    if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed, text });
     else if (lines.length > 0) onPasteLines(lines);
     chatFeed.current?.toEnd();
   });

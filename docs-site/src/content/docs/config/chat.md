@@ -140,7 +140,8 @@ fn main() {
 ```
 
 The first lines are there so you notice a wrong clipboard. Esc gives back what
-you had typed before the paste. On a server with draft/multiline, a paste goes
+you had typed before the paste, and keeps the paste: Ctrl+Y asks about it again,
+in any buffer. A paste with a password, such as `/oper`, is not kept. On a server with draft/multiline, a paste goes
 out as one message, or as several when it is bigger than the server allows in
 one, up to 100 lines. Without it, each line is its own message, up to 10 lines.
 A bigger paste is refused, with no question.
