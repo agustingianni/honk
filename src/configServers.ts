@@ -239,7 +239,10 @@ function addServersKey(text: string, entry: SavedServer): string {
 
 /** Adds the entry after the last item of the top-level "servers" array. */
 function appendToServers(text: string, entry: SavedServer): string {
-  const { open, close } = serversArray(text);
+  // JSON.parse keeps the last of two "servers" keys, so that is the one to add to.
+  const list = jsonSpans(text).members!.findLast((m) => m.key === "servers")!.value;
+  const open = list.start;
+  const close = list.end - 1;
   const inside = text.slice(open + 1, close);
   const lineStart = text.lastIndexOf("\n", open) + 1;
   const outer = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
@@ -251,37 +254,6 @@ function appendToServers(text: string, entry: SavedServer): string {
   const sameLine = itemLine <= open;
   const item = sameLine ? nested : (/^[^\S\n]*/.exec(text.slice(itemLine))?.[0] ?? nested);
   return `${text.slice(0, end)},\n${item}${entryText(entry)}${sameLine ? `\n${outer}` : ""}${text.slice(end)}`;
-}
-
-/**
- * Where the top-level "servers" array starts ("[") and ends ("]"). It reads the text
- * as JSON tokens, so a "]" or a "servers" inside a string does not count.
- */
-function serversArray(text: string): { open: number; close: number } {
-  let depth = 0;
-  let lastString = "";
-  let keyIsServers = false;
-  let open = -1;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') {
-      let j = i + 1;
-      while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
-      lastString = text.slice(i, j + 1);
-      i = j;
-      continue;
-    }
-    if (c === ":") keyIsServers = depth === 1 && lastString === '"servers"';
-    else if (c === "{" || c === "[") {
-      if (c === "[" && keyIsServers && open === -1) open = i;
-      depth++;
-      keyIsServers = false;
-    } else if (c === "}" || c === "]") {
-      depth--;
-      if (c === "]" && open !== -1 && depth === 1) return { open, close: i };
-    }
-  }
-  throw new Error('honk could not find "servers" in the config file');
 }
 
 /**
