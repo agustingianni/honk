@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { NickEntry } from "../types.ts";
 import { nameKey } from "./protocol/casemapping.ts";
 import { firstBot, UserLists } from "./userList.ts";
 
@@ -15,7 +16,16 @@ function setup(prefix = "(ov)@+") {
   return { lists, folds: () => folds };
 }
 
-const shown = (lists: UserLists, channel: string) => lists.list(channel).map((u) => u.prefix + u.nick);
+const latest = new WeakMap<UserLists, Map<string, NickEntry[]>>();
+/** The sorted list of `channel`, as the screen has it from takeChanged. */
+function list(lists: UserLists, channel: string): NickEntry[] {
+  const seen = latest.get(lists) ?? new Map<string, NickEntry[]>();
+  latest.set(lists, seen);
+  for (const [key, users] of lists.takeChanged()) seen.set(key, users);
+  return seen.get(nameKey(channel, "rfc1459")) ?? [];
+}
+
+const shown = (lists: UserLists, channel: string) => list(lists, channel).map((u) => u.prefix + u.nick);
 
 describe("UserLists", () => {
   test("bots come after the people, each part by rank then nick (#378)", () => {
@@ -25,7 +35,7 @@ describe("UserLists", () => {
     lists.markBot("ChanServ");
     lists.markBot("ci");
     expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "goose", "@ChanServ", "ci"]);
-    expect(firstBot(lists.list("#honk"))).toBe(3);
+    expect(firstBot(list(lists, "#honk"))).toBe(3);
     expect(firstBot([{}, {}])).toBe(2);
     expect(firstBot([])).toBe(0);
   });
@@ -204,12 +214,12 @@ describe("UserLists", () => {
     const { lists } = setup();
     lists.namesReply("#honk", "@+alice bob");
     lists.endOfNames("#honk");
-    expect(lists.list("#honk")).toEqual([
+    expect(list(lists, "#honk")).toEqual([
       { prefix: "@", ranks: "@+", nick: "alice" },
       { prefix: "", nick: "bob" },
     ]);
     lists.mode("#honk", ["-v", "alice"]);
-    expect(lists.list("#honk")[0]).toEqual({ prefix: "@", nick: "alice" });
+    expect(list(lists, "#honk")[0]).toEqual({ prefix: "@", nick: "alice" });
   });
 
   test("QUIT and NICK touch only that nick's channels, and say which", () => {
@@ -265,12 +275,11 @@ describe("UserLists", () => {
       ["#b", []],
     ]);
     expect(lists.takeChanged().size).toBe(0);
-    expect(lists.list("#a")).toEqual([]);
   });
 
   test("away (#189): a NICK moves it, and it goes on a QUIT, a PART from the last shared channel, or a new NAMES without the nick", () => {
     const { lists } = setup();
-    const away = (channel: string) => lists.list(channel).filter((u) => u.away).map((u) => u.nick);
+    const away = (channel: string) => list(lists, channel).filter((u) => u.away).map((u) => u.nick);
     lists.namesReply("#a", "goose alice bob carol");
     lists.endOfNames("#a");
     lists.join("#b", "carol");
