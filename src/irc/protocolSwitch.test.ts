@@ -7,7 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until, selfIn } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig, ServerState } from "../types.ts";
 import { IrcManager, NO_CLIENT_CHANGES } from "./manager.ts";
 import { readConfigServers } from "../config.ts";
@@ -23,7 +23,7 @@ let m: IrcManager;
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const lines = (buffer: string) => server().buffers[buffer]?.messages ?? [];
 /** True once honk has its own JOIN of `buffer`: its nick is in the user list. */
-const joined = (buffer: string) => server().buffers[buffer]?.users.some((u) => u.nick === server().nick) === true;
+const joined = (buffer: string) => selfIn(server(), buffer);
 const texts = (buffer: string) => lines(buffer).map((x) => x.text);
 /** The texts of a buffer of the first server that `which` picks. */
 const textsOf = (which: (s: ServerState) => boolean, buffer: string) =>

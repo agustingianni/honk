@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import { join } from "node:path";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
-import { until } from "../dev/fakeircd/testing.ts";
+import { until, selfIn } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
 import { renderApp } from "./testApp.tsx";
@@ -48,7 +48,7 @@ async function start(seed?: (log: Log) => void) {
   });
   await m.connectServer("net");
   const buffers = () => m.getSnapshot().servers[0]!.buffers;
-  await until(() => buffers()["#rust"]?.users.some((u) => u.nick === "goose") === true);
+  await until(() => selfIn(m.getSnapshot().servers[0], "#rust"));
   m.setActive("net", "#honk");
   irc.say("alice", "#rust", "goose: did the fix land?");
   irc.say("dave", "goose", "are you around?");

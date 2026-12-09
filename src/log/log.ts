@@ -752,7 +752,9 @@ export class Log {
   /**
    * Up to `limit` Lines of Buffer `name` on the Server's Network, oldest first: the
    * newest ones, or the ones before `before`. Empty if the Log has none, or on a failed
-   * read. See scrollback.ts.
+   * read. See scrollback.ts. Your own joins stay out: the Log keeps every JOIN, so the
+   * History copy of one is a Replay, but most of yours are honk's joins at a restart or
+   * a reconnect, which say nothing (see IrcManager.onOwnJoin).
    */
   scrollback(
     serverId: string,
@@ -762,7 +764,7 @@ export class Log {
   ): StoredLine[] {
     const result = this.read(() => {
       const row = this.bufferRow(serverId, name);
-      return row ? linesBeside(this.db, row.id, "older", before, limit, { withRedacted: true }) : [];
+      return row ? linesBeside(this.db, row.id, "older", before, limit, { withRedacted: true, withSelfJoins: false }) : [];
     });
     return Array.isArray(result) ? result : [];
   }

@@ -95,9 +95,8 @@ export class Channels {
   private readonly replays = new WeakSet<Line>();
   /**
    * Channels whose JOIN honk sent on its own (see sentJoins), with when the mark
-   * expires: at the echo, a refusal, a new connection, or after OWN_JOIN_TTL_MS. The
-   * limit covers a refusal this file does not know, such as 437 or FAIL JOIN, so a JOIN
-   * the server makes for you much later is not taken for honk's own.
+   * expires: at the echo, a new connection, or after OWN_JOIN_TTL_MS. The limit is for
+   * a JOIN the server refused: a JOIN it makes for you much later is not honk's own.
    */
   private readonly ownPending = new Map<string, number>();
   /** Echoes of the JOINs in ownPending. See isOwnJoin. */
@@ -261,24 +260,13 @@ export class Channels {
       case "442": // ERR_NOTONCHANNEL
       case "403": // ERR_NOSUCHCHANNEL
         if (this.parting.delete(this.fold(m.params[1] ?? ""))) this.partAnswers.add(i);
-        this.ownPending.delete(this.fold(m.params[1] ?? ""));
-        return;
-      // A refused JOIN: a later one of that channel is not honk's own.
-      case "405": // ERR_TOOMANYCHANNELS
-      case "471": // ERR_CHANNELISFULL
-      case "473": // ERR_INVITEONLYCHAN
-      case "474": // ERR_BANNEDFROMCHAN
-      case "475": // ERR_BADCHANNELKEY
-      case "477": // ERR_NEEDREGGEDNICK
-      case "489": // ERR_SECUREONLYCHAN
-        this.ownPending.delete(this.fold(m.params[1] ?? ""));
         return;
       case "470": {
-        // ERR_LINKCHANNEL: the JOIN of params[1] lands in params[2].
+        // ERR_LINKCHANNEL: honk's own JOIN of params[1] lands in params[2], which is then honk's own too.
         const to = m.params[2];
-        const expires = this.ownPending.get(this.fold(m.params[1] ?? ""));
-        this.ownPending.delete(this.fold(m.params[1] ?? ""));
-        if (expires !== undefined && to && !this.isIn(to)) this.ownPending.set(this.fold(to), expires);
+        if (this.takeOwn(this.fold(m.params[1] ?? "")) && to && !this.isIn(to)) {
+          this.ownPending.set(this.fold(to), Date.now() + OWN_JOIN_TTL_MS);
+        }
         return;
       }
       case "MODE":

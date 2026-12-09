@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { until, selfIn } from "../../dev/fakeircd/testing.ts";
 import type { ChatMessage } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { checkReplay, HistoryBatch } from "./replay.ts";
@@ -268,7 +268,7 @@ describe("through the manager", () => {
       autoConnect: false,
     });
     await m.connectServer("alpha");
-    await until(() => m.getSnapshot().servers.find((s) => s.id === "alpha")!.buffers["#honk"]?.users.some((u) => u.nick === "goose") === true);
+    await until(() => selfIn(m.getSnapshot().servers.find((s) => s.id === "alpha"), "#honk"));
     // The History that honk asks for after the join comes first.
     await until(() => irc.received.some((l) => l.command === "CHATHISTORY"));
     await irc.synced();

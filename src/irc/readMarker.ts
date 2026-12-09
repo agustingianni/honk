@@ -268,9 +268,14 @@ export class ReadMarkerTracker {
     this.startReading();
   }
 
-  /** A new connection to the server registered: send again what the old one may have lost. */
+  /**
+   * A new connection to the server registered: send again what the old one may have
+   * lost. For the buffer on screen that waits for the usual delay, as a new line there
+   * would, so honk is back in a channel by then.
+   */
   onConnected(serverId: string): void {
     this.sentMarkers.get(serverId)?.clear();
+    if (this.callbacks.onScreen()?.serverId === serverId) this.schedule();
   }
 
   /**

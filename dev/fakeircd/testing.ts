@@ -2,6 +2,7 @@
 
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import type { ServerState } from "../../src/types.ts";
 
 /** Waits until `check` passes, polling every 20ms. Throws after `timeoutMs`. */
 export async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
@@ -10,6 +11,14 @@ export async function until(check: () => boolean, timeoutMs = 3000): Promise<voi
     if (Date.now() > end) throw new Error("timed out");
     await Bun.sleep(20);
   }
+}
+
+/**
+ * True once honk has its own JOIN of `channel`: its nick is in the channel's user list.
+ * Honk's own joins at login and after a reconnect show no "You joined" Line to wait for.
+ */
+export function selfIn(server: ServerState | undefined, channel: string): boolean {
+  return server?.buffers[channel]?.users.some((u) => u.nick === server.nick) === true;
 }
 
 /**

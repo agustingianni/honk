@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until, selfIn } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 
 /**
@@ -146,11 +146,10 @@ test("a knock in the middle of a /banlist does not end it", async () => {
 test("an ask cut off by a lost connection is forgotten: the reply after the reconnect does not show", async () => {
   m.setActive("alpha", "#honk");
   m.handleInput("/mode #honk +b");
-  const before = texts("#honk").length;
   irc.drop();
   await until(() => server().status !== "connected");
   // honk's own rejoin, so it can't land among the lines after the 368.
-  await until(() => server().status === "connected" && server().buffers["#honk"]?.users.some((u) => u.nick === "goose") === true);
+  await until(() => server().status === "connected" && selfIn(server(), "#honk"));
   const lines = await afterRaw("#honk", ":fake.server 368 $NICK #honk :End of channel ban list");
   expect(lines).toEqual([]);
 });

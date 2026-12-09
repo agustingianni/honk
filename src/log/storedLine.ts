@@ -91,7 +91,7 @@ export function storedLine(r: StoredRow): StoredLine {
 /**
  * Up to `limit` Lines of the Buffer with row id `bufferId`, oldest first: the ones
  * older or newer than `from`, or with no `from`, the newest ones. Redacted lines come
- * only with `withRedacted`.
+ * only with `withRedacted`, and your own joins only with `withSelfJoins`.
  */
 export function linesBeside(
   db: Database,
@@ -99,7 +99,7 @@ export function linesBeside(
   side: "older" | "newer",
   from: LineCursor | undefined,
   limit: number,
-  { withRedacted }: { withRedacted: boolean },
+  { withRedacted, withSelfJoins }: { withRedacted: boolean; withSelfJoins: boolean },
 ): StoredLine[] {
   const [cmp, order] = side === "older" ? (["<", "DESC"] as const) : ([">", "ASC"] as const);
   // The same as "ts < t OR (ts = t AND id < i)", written so that SQLite bounds the
@@ -107,10 +107,11 @@ export function linesBeside(
   // 5 ms for a page deep in a Buffer of 100,000 Lines.
   const page = from ? `AND ts ${cmp}= ? AND (ts ${cmp} ? OR id ${cmp} ?)` : "";
   const redacted = withRedacted ? "" : "AND redacted_at IS NULL";
+  const selfJoins = withSelfJoins ? "" : "AND NOT (kind = 'join' AND self = 1)";
   const params = from ? [bufferId, from.time, from.time, from.id, limit] : [bufferId, limit];
   const rows = db
     .query(
-      `SELECT ${STORED_COLUMNS} FROM message WHERE buffer_id = ? ${redacted} ${page}
+      `SELECT ${STORED_COLUMNS} FROM message WHERE buffer_id = ? ${redacted} ${selfJoins} ${page}
        ORDER BY ts ${order}, id ${order} LIMIT ?`,
     )
     .all(...params) as StoredRow[];

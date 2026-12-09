@@ -253,19 +253,6 @@ test("a /join after a reconnect, of a channel you closed before it, still says '
   await until(() => texts("#rust").includes("You joined #rust"));
 });
 
-test("a JOIN the server makes for you after it refused honk's own still says 'You joined'", async () => {
-  irc.ban("#rust");
-  irc.drop();
-  await until(() => !inChannel("#honk"));
-  await until(() => connected() && inChannel("#honk"));
-  await marker();
-  expect(inChannel("#rust")).toBe(false);
-  irc.unban("#rust");
-  // As SAJOIN would.
-  irc.sendRaw(":goose!u@h JOIN #rust");
-  await until(() => texts("#rust").includes("You joined #rust"));
-});
-
 test("honk's own JOIN that the server forwards to another channel says no 'You joined' there", async () => {
   irc.forward("#old", "#new");
   await newConnection(["#honk", "#old"]);

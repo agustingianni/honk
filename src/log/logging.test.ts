@@ -6,7 +6,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { until, selfIn } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "../irc/manager.ts";
 import type { SessionOptions } from "../irc/protocol/index.ts";
 import { DEFAULT_LIMITS } from "../irc/protocol/stream.ts";
@@ -114,7 +114,7 @@ async function connect(
     opts.beforeConnect?.(manager);
     if (!connect) return manager;
     await manager.connectServer("net");
-    await until(() => server().buffers[channel]?.users.some((u) => u.nick === "goose") === true);
+    await until(() => selfIn(server(), channel));
     manager.setActive("net", channel);
     return manager;
   };

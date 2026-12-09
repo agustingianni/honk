@@ -2337,18 +2337,15 @@ export class IrcManager {
     // With the JOIN's msgid and time, the same Line from the Log is a Replay of
     // this one, whatever the clocks say and however the server cases the name. A join
     // honk made on its own, at login or after a reconnect, says nothing: each restart
-    // would add one more "You joined" to the channel. A /join of a channel honk was
-    // joining anyway still says it.
+    // would add one more "You joined" to the channel. One you asked for still says it,
+    // such as an irc:// link to a server that was not connected: its JOIN goes out with
+    // the auto-join.
     if (!replayed && (!own || requested)) {
       this.pushMessage(
         serverId,
         channel,
         makeMessage("join", selfJoinText(channel), { tags: joinTags, isSelf: true }),
       );
-    } else if (!replayed && this.active?.serverId === serverId && this.same(serverId, this.active.buffer, channel)) {
-      // No Line starts the read marker's timer, so the join does: a marker the old
-      // connection lost goes out again (see ReadMarkerTracker.onConnected).
-      this.readMarkerTracker.onNewLine();
     }
     // Ask for the latest History. The Sync marker is for the whole Network: when the
     // Buffer has Lines from the Log, the Log holds this channel up to the marker, so
@@ -2964,22 +2961,17 @@ export class IrcManager {
 
   /**
    * Up to `limit` Lines of Buffer `name` from the Log, as Log.scrollback reads them, but
-   * without your own joins, and without the Lines of people you ignore (#361). The Log
-   * keeps every JOIN, so the History copy of one is a Replay, but most of yours are
-   * honk's joins at a restart or a reconnect, which say nothing (see onOwnJoin). The Log
-   * keeps only an ignored person's nick, so an entry for a host hides nothing here.
-   * Older pages are read until `limit` Lines are found or the Log has no more, so a run
-   * of hidden Lines does not end the scrollback.
+   * without the Lines of people you ignore (#361). The Log keeps only their nick, so an
+   * entry for a host hides nothing here. Older pages are read until `limit` Lines are
+   * found or the Log has no more, so a run of ignored Lines does not end the scrollback.
    */
   private shownScrollback(log: Log, h: ServerHandle, name: string, before?: LineCursor, limit = SCROLLBACK_LINES): StoredLine[] {
     const serverId = h.state.id;
-    const ignoring = this.ignoreList(serverId).length > 0;
+    const first = log.scrollback(serverId, name, before, limit);
+    if (this.ignoreList(serverId).length === 0) return first;
     // A Line of yours under an older nick is still yours.
-    const shown = (rows: StoredLine[]) =>
-      rows.filter((r) =>
-        r.self ? r.kind !== "join" : !ignoring || !this.ignores(serverId, r.nick, ignoreTypeOf(r.kind)),
-      );
-    let rows = log.scrollback(serverId, name, before, limit);
+    const shown = (rows: StoredLine[]) => rows.filter((r) => r.self || !this.ignores(serverId, r.nick, ignoreTypeOf(r.kind)));
+    let rows = first;
     // Newest page first; flattened oldest first at the end.
     const pages = [shown(rows)];
     let count = pages[0]!.length;

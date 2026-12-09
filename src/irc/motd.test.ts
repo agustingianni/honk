@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { until, selfIn } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { type MotdStore, unchangedMotdText } from "./motd.ts";
 import { STATUS_BUFFER } from "./names.ts";
@@ -15,8 +15,7 @@ const lines = (buffer: string) =>
   m?.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
 const status = () => lines(STATUS_BUFFER);
 /** True once honk has its JOIN of #honk: its nick is in the user list. */
-const inHonk = () =>
-  m?.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers["#honk"]?.users.some((u) => u.nick === "goose") === true;
+const inHonk = () => selfIn(m?.getSnapshot().servers.find((s) => s.id === "alpha"), "#honk");
 const motdShown = () => status().some((t) => t.startsWith("- ") || t.startsWith("The message of the day"));
 
 /** Starts honk, as a new run, and waits for `ready`: by default, the MOTD at login. */

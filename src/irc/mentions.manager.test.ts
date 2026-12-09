@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until, selfIn } from "../../dev/fakeircd/testing.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
@@ -71,7 +71,7 @@ async function start(opts: Options = {}) {
     });
     await manager.connectServer(id);
     await until(() => irc.channelList()["#honk"]?.some((n) => /goose/.test(n)) === true);
-    await until(() => buffer(id, "#honk")?.users.some((u) => u.nick === "goose") === true);
+    await until(() => selfIn(m!.getSnapshot().servers.find((s) => s.id === id), "#honk"));
   }
   manager.setActive("net", "#honk");
   manager.setFocused(true);
