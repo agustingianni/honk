@@ -495,6 +495,11 @@ export function kickedText(channel: string, end = "."): string {
   return `You are not in ${channel}. Type /join to rejoin${end}`;
 }
 
+/** Why text typed in a dimmed channel that needs a key is not sent (see BufferState.needsKey). */
+export function needsKeyText(channel: string, end = "."): string {
+  return `You are not in ${channel}. Type /join ${channel} <key> to join${end}`;
+}
+
 /**
  * What a channel from a link says until you join it (see BufferState.joinOnEnter). The
  * input's placeholder leaves out the network and ends with "..." instead.

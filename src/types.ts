@@ -405,6 +405,11 @@ export interface BufferState {
    */
   kicked?: boolean;
   /**
+   * A dimmed (`kicked`) channel that the server refused for a key (475): its input and
+   * menu ask for the key, as a /join without one fails again. Any JOIN of yours ends it.
+   */
+  needsKey?: boolean;
+  /**
    * A channel of a link on the command line, which a web page may have chosen: honk
    * has not joined it, and joins it when you press Enter in it. Until then it is not
    * joined on a reconnect and not remembered. Any JOIN of yours ends it.

@@ -70,11 +70,25 @@ test.each(["/part #locked", "/close #locked"])("%s stops honk joining it, and st
   expect(m.rememberedServers()[0]?.channels).toEqual(["#honk"]);
 });
 
-test("/join with the key from its buffer joins it", async () => {
+test("refused for a key, it asks for the key: a /join with none fails again", async () => {
+  await startSaved();
+  expect(server()?.buffers["#locked"]?.needsKey).toBe(true);
+  m.setActive(ID, "#locked");
+  expect(m.handleInput("hello")).toBe("refused");
+  await Bun.sleep(0); // the snapshot comes in a microtask
+  expect(texts("#locked").at(-1)).toBe("You are not in #locked. Type /join #locked <key> to join.");
+  // /join alone fails again, and the buffer still asks for the key.
+  m.handleInput("/join");
+  await until(() => texts("#locked").filter((t) => t === KEY_ERROR).length === 2);
+  expect(server()?.buffers["#locked"]?.needsKey).toBe(true);
+});
+
+test("/join with the key from its buffer joins it, and it no longer asks for a key", async () => {
   await startSaved();
   m.runCommandOn(ID, "/join #locked sekrit", "#locked");
   await until(() => server()?.buffers["#locked"]?.kicked === false);
   expect(server()?.buffers["#locked"]?.users.length).toBeGreaterThan(0);
+  expect(server()?.buffers["#locked"]?.needsKey).toBe(false);
 });
 
 test("a /join the server refuses opens no buffer: the error shows where you are", async () => {
@@ -85,11 +99,12 @@ test("a /join the server refuses opens no buffer: the error shows where you are"
   expect(server()?.buffers["#locked"]).toBeUndefined();
 });
 
-test("a ban opens it dimmed too", async () => {
+test("a ban opens it dimmed too, and asks for no key", async () => {
   irc.ban("#banned");
   start(["#honk", "#banned"]);
   await until(() => server()?.buffers["#banned"]?.kicked === true);
   expect(texts("#banned")).toEqual(["Can't join #banned: you are banned from it."]);
+  expect(server()?.buffers["#banned"]?.needsKey).toBeUndefined();
 });
 
 test("a saved channel honk does not send (past CHANLIMIT) opens no buffer: the error shows in *status", async () => {

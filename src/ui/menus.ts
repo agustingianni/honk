@@ -229,7 +229,17 @@ export function bufferActions(server: ServerState, name: string, ctx: MenuContex
   const close = here ? keyName("closeBuffer", "short") : undefined;
   if (buf.kind === "channel") {
     // A channel you were kicked from, or one from a link, can only be joined.
-    if (buf.kicked || buf.joinOnEnter) {
+    if (buf.needsKey) {
+      // A /join with no key fails again: the input gets the command, for the key.
+      rows.push({
+        id: "cmd-rejoin",
+        group: "Channel",
+        label: `Join ${name} with a Key...`,
+        detail: server.name,
+        keepOpen: true,
+        onSelect: () => ctx.onFill(`/join ${name} `, { serverId: server.id, buffer: name }),
+      });
+    } else if (buf.kicked || buf.joinOnEnter) {
       rows.push({
         id: "cmd-rejoin",
         group: "Channel",

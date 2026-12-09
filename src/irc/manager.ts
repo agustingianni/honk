@@ -45,7 +45,7 @@ import { andList, type MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
-import { joinOnEnterText, kickedText } from "./commands.ts";
+import { joinOnEnterText, kickedText, needsKeyText } from "./commands.ts";
 import {
   backOnlineText,
   configRenameHint,
@@ -2337,7 +2337,7 @@ export class IrcManager {
     const server = h.state;
     this.endInvite(server, channel);
     if (buf?.kicked || buf?.joinOnEnter) {
-      putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, joinOnEnter: false });
+      putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, needsKey: false, joinOnEnter: false });
     }
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
@@ -2877,6 +2877,7 @@ export class IrcManager {
       }
       // Before Reopen gives up on it: a refused channel that was on screen shows, dimmed.
       if (joins.takeAuto(joining) && OPENS_REFUSED.has(name)) this.openRefused(h, joining);
+      if (name === "err_badchannelkey") this.markNeedsKey(h, joining);
       this.reopen.joinFailed(serverId, joining);
     }
     // A message the server refused: mark that line "not sent" instead of letting the
@@ -3310,6 +3311,18 @@ export class IrcManager {
    */
   private openRefused(h: ServerHandle, channel: string): void {
     if (this.ensureBuffer(h, channel, "channel", true)) this.onKicked(h, channel, h.control.joins.key(channel));
+  }
+
+  /**
+   * The server wants a key for `channel`, whose buffer is dimmed: its input and menu then
+   * ask for one, as a /join with no key fails again. Any JOIN of yours ends it.
+   */
+  private markNeedsKey(h: ServerHandle, channel: string): void {
+    const key = this.bufferKey(h.state.id, channel);
+    const buf = h.state.buffers[key];
+    if (!buf?.kicked || buf.needsKey) return;
+    putBuffer(h.state, key, { ...buf, needsKey: true });
+    this.emit();
   }
 
   /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
@@ -4820,6 +4833,7 @@ export class IrcManager {
     const server = this.handles.get(serverId)?.state;
     const buf = server?.buffers[this.bufferKey(serverId, target)];
     if (!server || !buf) return undefined;
+    if (buf.needsKey) return needsKeyText(buf.name);
     if (buf.kicked) return kickedText(buf.name);
     if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
     return undefined;

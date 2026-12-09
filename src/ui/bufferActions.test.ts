@@ -74,6 +74,13 @@ test("a kicked channel offers Rejoin in place of Set Topic and Ban List", () => 
   expect(rows.map((r) => r.label)).not.toContain("Ban List");
 });
 
+test("a channel refused for a key offers to join with a key: the input gets the command", () => {
+  const refused = lab();
+  refused.buffers["#go"] = buffer("#go", { kicked: true, needsKey: true });
+  const rows = actionsFor(onLab("#go"), [refused]);
+  expect(rows[0]).toEqual({ label: "Join #go with a Key...", runs: "fill /join #go " });
+});
+
 test("a pinned channel offers Unpin", () => {
   const rows = actionsFor(onLab("#go"), [lab()], { pins: [{ serverId: "lab", buffer: "#go" }] });
   expect(rows).toContainEqual({ label: "Unpin #go", runs: "unpin lab #go" });
