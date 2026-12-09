@@ -817,6 +817,14 @@ describe("Commands", () => {
       expect(replies).toEqual([expect.stringContaining("The link's channel has a space.")]);
     });
 
+    test("/reconnect, as other clients spell it, connects this server again", () => {
+      const { added, connected, replies, commands } = setup(STATUS_BUFFER);
+      commands.run("reconnect");
+      expect(replies).toEqual([]);
+      expect(added).toEqual([]);
+      expect(connected).toEqual(["lab"]);
+    });
+
     test("on a connected server, a channel joins with no reconnect", () => {
       const { sent, connected, server, commands } = setup(STATUS_BUFFER);
       commands.run("connect 127.0.0.1 #new");

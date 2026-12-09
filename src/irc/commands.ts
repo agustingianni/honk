@@ -170,6 +170,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {
     name: "connect",
+    aliases: ["reconnect"],
     flags: [{ name: "-notls" }, { name: "-fingerprint", value: "<sha256>" }],
     // Told apart as parseConnectArgs does: a port by its digits, a channel by # or &.
     args: [
