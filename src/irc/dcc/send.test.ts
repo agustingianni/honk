@@ -5,7 +5,7 @@ import { DccFileReceiver } from "../../../dev/fakeircd/dccPeer.ts";
 import { until } from "../../../dev/fakeircd/testing.ts";
 import { tempDir } from "../../testTempDir.ts";
 import { FileSend, listenOnPort, offerName, openToSend, sendRoute } from "./send.ts";
-import { type TransferEnd } from "./transfer.ts";
+import type { TransferEnd } from "./transfer.ts";
 
 describe("offerName", () => {
   test("is the base name, cleaned, with no quotes", () => {
