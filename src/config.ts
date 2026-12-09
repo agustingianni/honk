@@ -544,8 +544,9 @@ export function readChannels(
   if (value === undefined || value === null) return { channels: [] };
   const where = `"channels" of ${host}`;
   if (Array.isArray(value)) {
-    const map = Object.fromEntries(value.filter((c) => typeof c === "string").map((c) => [c, {}]));
-    throw new ConfigError(`${path}: ${where} is a list. Write it as a map of channels: "channels": ${JSON.stringify(map)}`);
+    const names = value.filter((c) => typeof c === "string").map((c) => `${JSON.stringify(c)}: {}`);
+    const map = names.length > 0 ? `{ ${names.join(", ")} }` : "{}";
+    throw new ConfigError(`${path}: ${where} is a list. Write it as a map of channels: "channels": ${map}`);
   }
   if (!isObject(value)) {
     throw new ConfigError(`${path}: ${where} must be a map of channels, such as {"#honk": {}, "#locked": {"key": "sekrit"}}`);

@@ -1186,7 +1186,7 @@ describe("channels: a map of each channel to its settings", () => {
 
   test("the list of honk 0.3 shows the map to write", () => {
     expect(fails(["#honk", "#rust"])).toBe(
-      'honk.json: "channels" of irc.example.org is a list. Write it as a map of channels: "channels": {"#honk":{},"#rust":{}}',
+      'honk.json: "channels" of irc.example.org is a list. Write it as a map of channels: "channels": { "#honk": {}, "#rust": {} }',
     );
   });
 
