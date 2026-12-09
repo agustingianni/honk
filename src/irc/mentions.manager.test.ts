@@ -250,4 +250,21 @@ describe("IrcManager.mentions", () => {
     await until(() => buffer("net", "#honk")!.unread === 0);
     expect(rows()).toEqual(["read #honk alice: goose: you there?"]);
   });
+
+  test("a live line that names the nick you had before a reconnect is no Mention, on screen or in the list", async () => {
+    const { fake } = await start();
+    fake.holdNick("goose");
+    fake.drop();
+    await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+    await until(() => m!.getSnapshot().servers[0]!.status === "connected", 5000);
+    expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
+    m!.setActive("net", STATUS_BUFFER);
+    // A read marker: the screen checks whether a line after it is for you.
+    fake.setReadMarker("#honk", Date.now() - 1000);
+    await Bun.sleep(50);
+    fake.say("alice", "#honk", "goose: still there?");
+    await until(() => buffer("net", "#honk")!.unread > 0);
+    expect(buffer("net", "#honk")!.hasMention).toBe(false);
+    expect(rows()).toEqual([]);
+  });
 });

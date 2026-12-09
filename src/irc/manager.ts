@@ -172,7 +172,7 @@ import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
-import { LogRecorder } from "./logRecorder.ts";
+import { LogRecorder, type NamedLine } from "./logRecorder.ts";
 import { onConnectDelay, withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import { sidebarOrder, sidebarRows } from "./sidebarRows.ts";
@@ -3560,8 +3560,7 @@ export class IrcManager {
       same: (serverId, a, b) => this.same(serverId, a, b),
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
-      isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
-      namesMissedNick: (serverId, bufferName, text, time) => this.namesMissedNick(serverId, bufferName, text, time),
+      namesYou: (serverId, bufferName, line) => this.namesYou(serverId, this.bufferKey(serverId, bufferName), line),
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
@@ -3636,7 +3635,7 @@ export class IrcManager {
     const missed =
       ctrl.missed.isMissed(bufferName, message) && !isMarkedRead(marker, message);
     // In a DM it is a Line for you; elsewhere it names you, maybe by your nick from before.
-    if (missed && this.isForYou(serverId, buf.kind, message)) {
+    if (missed && this.isForYou(serverId, buf, message)) {
       message = { ...message, ...(isPersonal(buf.kind) ? { toYou: true } : { isMention: true }) };
     }
 
@@ -3673,7 +3672,7 @@ export class IrcManager {
       mentionEvent ||
       (unreadLine &&
         (isLineForYou(message) ||
-          (afterMarker && this.isForYou(serverId, buf.kind, message))));
+          (afterMarker && this.isForYou(serverId, buf, message))));
 
     putBuffer(server, bufferName, {
       ...buf,
@@ -3732,22 +3731,29 @@ export class IrcManager {
 
   /**
    * True if an unread line is for you: a Mention, any DM line, or a line that names
-   * you or one of your highlight words. Your nick is the one now, or the one you had
-   * when the connection dropped ("goose" while you are back as "goose_"). A missed
-   * History line that is for you is a Mention; see missed.ts.
+   * you. See namesYou. A missed History line that is for you is a Mention; see missed.ts.
    */
-  private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
-    if (message.isMention || isPersonal(kind)) return true;
-    return (
-      this.isMentionIn(serverId, message.text) ||
-      this.namesNick(serverId, message.text, this.handles.get(serverId)?.control.missed.nick())
-    );
+  private isForYou(serverId: string, buf: BufferState, message: ChatMessage): boolean {
+    if (message.isMention || isPersonal(buf.kind)) return true;
+    return this.namesYou(serverId, buf.name, { text: message.text, time: message.timestamp, history: message.isHistory === true });
   }
 
-  /** See LogHost.namesMissedNick. */
-  private namesMissedNick(serverId: string, bufferName: string, text: string, time: number): boolean {
+  /**
+   * True if a line in Buffer `bufferName` names you: your nick now, one of your
+   * Highlight words, or, for a History line in the missed window, the nick you had when
+   * the connection dropped ("goose" while you are back as "goose_"). A live line that
+   * names the old nick is not for you. The screen and the Log both ask this
+   * (LogHost.namesYou). See MissedLines.missedNickAt.
+   *
+   *   dropped at 10:00 as "goose", back as "goose_"
+   *   History "goose: hi" at 10:05  -> true
+   *   History "goose: hi" at 09:50  -> false (before the drop)
+   *   live    "goose: hi" at 10:20  -> false
+   */
+  private namesYou(serverId: string, bufferName: string, line: NamedLine): boolean {
     const missed = this.handles.get(serverId)?.control.missed;
-    return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), time));
+    const oldNick = line.history ? missed?.missedNickAt(bufferName, line.time) : undefined;
+    return this.isMentionIn(serverId, line.text) || this.namesNick(serverId, line.text, oldNick);
   }
 
   /** True if `text` names `nick` as a whole word, with the server's casemapping. False with no nick. */
@@ -3814,7 +3820,7 @@ export class IrcManager {
     return unreadAfter(
       buf.messages,
       time,
-      (m) => this.isForYou(serverId, buf.kind, m),
+      (m) => this.isForYou(serverId, buf, m),
       (m) => this.countsInUnread(m),
     );
   }
