@@ -3743,25 +3743,28 @@ export class IrcManager {
    * Highlight words, or the nick you had before a drop. The screen, notifications and
    * the Log all ask this. The nick from before the drop counts for
    *
-   * - any line, live or History, while honk waits to take that nick back (nickWatch.ts):
-   *   people still call you by it;
+   * - a live line, while honk waits to take that nick back (nickWatch.ts): people still
+   *   call you by it;
    * - a History line at `historyTime` in the missed window (MissedLines.missedNickAt).
    *
    *   10:00  drop as goose; honk is back as goose_, waits to take goose back
    *   10:06  live "goose: hello??"  -> true
    *   10:08  honk is goose again    -> the nick now covers it
    *
-   * A nick that was not yours at the drop never counts, even while honk waits for it:
-   * someone else may be using it.
+   * A nick that was not yours at the last drop never counts, even while honk waits for
+   * it: someone else may be using it. So after a restart, while your ghost from the last
+   * run still holds the nick, it does not count: honk can't tell the ghost from someone
+   * else. Nor can it after a long drop, when someone else took the nick in the meantime;
+   * then it counts until you change nick.
    */
   private namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean {
     if (this.isMentionIn(serverId, text)) return true;
-    const h = this.handles.get(serverId);
-    const missed = h?.control.missed;
-    const regaining = h?.conn?.nickWatch.regaining();
-    if (this.same(serverId, regaining, missed?.began()?.nick) && this.namesNick(serverId, text, regaining)) return true;
-    if (historyTime === undefined) return false;
-    return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), historyTime));
+    const missed = this.handles.get(serverId)?.control.missed;
+    if (historyTime !== undefined) {
+      return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), historyTime));
+    }
+    const regaining = this.handles.get(serverId)?.conn?.nickWatch.regaining();
+    return this.same(serverId, regaining, missed?.began()?.nick) && this.namesNick(serverId, text, regaining);
   }
 
   /** True if `text` names `nick` as a whole word, with the server's casemapping. False with no nick. */

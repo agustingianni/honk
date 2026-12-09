@@ -62,9 +62,10 @@ export interface LogHost {
   /** Your nick on the server. */
   nick(serverId: string): string | undefined;
   /**
-   * True if `text` in `bufferName` names you: your nick, a Highlight word, or, for a
-   * History line (`historyTime` set) that came while the connection was down, the nick
-   * you had then. The screen asks the same. See IrcManager.namesYou.
+   * True if `text` in `bufferName` names you: your nick, a Highlight word, or the nick
+   * you had before a drop (a live line while honk waits to take it back, or a History
+   * line at `historyTime` that came while the connection was down). The screen asks the
+   * same. See IrcManager.namesYou.
    */
   namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean;
   /** Your line `messageId` in `bufferName`, as the screen shows it now. */

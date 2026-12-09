@@ -280,17 +280,41 @@ describe("IrcManager.mentions", () => {
     expect(rows()).toEqual(["unread #honk alice: goose: still there?"]);
   });
 
-  test("a nick someone else held when you connected is not yours: a line that names it is no Mention", async () => {
+  test("a nick someone else held when you connected is not yours, even after a drop: a line that names it is no Mention", async () => {
     const { fake } = await start({
       before: (irc) => {
         irc.monitorLimit = 100;
         irc.holdNick("goose");
       },
     });
+    // honk is goose_ and waits for goose; the drop happens as goose_.
     expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
+    fake.drop();
+    await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+    await rejoined();
     m!.setActive("net", STATUS_BUFFER);
     fake.say("alice", "#honk", "goose: you around?");
     await until(() => buffer("net", "#honk")!.unread === 1);
+    expect(buffer("net", "#honk")!.hasMention).toBe(false);
+    expect(rows()).toEqual([]);
+  });
+
+  test("without MONITOR honk does not wait to take the nick back: a live line that names it is no Mention", async () => {
+    const { fake } = await start();
+    await dropHoldingNick(fake);
+    await rejoined();
+    expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
+    m!.setActive("net", STATUS_BUFFER);
+    // A read marker: the screen checks again whether a line after it is for you. The
+    // unread line it covers going read shows that honk has it.
+    fake.say("alice", "#honk", "no mention here");
+    await until(() => buffer("net", "#honk")!.unread === 1);
+    const marker = Date.now() + 100;
+    fake.setReadMarker("#honk", marker);
+    await until(() => buffer("net", "#honk")!.unread === 0);
+    await until(() => Date.now() > marker);
+    fake.say("alice", "#honk", "goose: still there?");
+    await until(() => buffer("net", "#honk")!.unread > 0);
     expect(buffer("net", "#honk")!.hasMention).toBe(false);
     expect(rows()).toEqual([]);
   });
