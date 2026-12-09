@@ -91,6 +91,13 @@ async function readAndLeave() {
   m!.setActive("net", STATUS_BUFFER);
 }
 
+/** The link drops, and the dead connection still holds "goose": honk comes back as another nick. */
+async function dropHoldingNick(fake: FakeIrcd) {
+  fake.holdNick("goose");
+  fake.drop();
+  await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+}
+
 describe("IrcManager.mentions", () => {
   /** A past run's Mention of goose in #honk, `daysAgo` days ago. */
   const pastMention = (l: Log, text: string, daysAgo: number, ms = 0) =>
@@ -237,10 +244,7 @@ describe("IrcManager.mentions", () => {
 
   test("a missed Mention of the nick you had before a reconnect stays listed after you read it (#734)", async () => {
     const { fake } = await start();
-    // The dead connection still holds "goose": honk comes back as another nick.
-    fake.holdNick("goose");
-    fake.drop();
-    await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+    await dropHoldingNick(fake);
     fake.say("alice", "#honk", "goose: you there?");
     await until(() => m!.getSnapshot().servers[0]!.status === "connected" && has("net", "#honk", "you there?"), 5000);
     expect(m!.getSnapshot().servers[0]!.nick).not.toBe("goose");
@@ -253,9 +257,7 @@ describe("IrcManager.mentions", () => {
 
   test("a live line that names the nick you had before a reconnect is no Mention, on screen or in the list", async () => {
     const { fake } = await start();
-    fake.holdNick("goose");
-    fake.drop();
-    await until(() => m!.getSnapshot().servers[0]!.status !== "connected");
+    await dropHoldingNick(fake);
     // Back in #honk: its second "You joined".
     const joins = () => buffer("net", "#honk")!.messages.filter((x) => x.kind === "join" && x.from === undefined).length;
     await until(() => joins() === 2, 5000);

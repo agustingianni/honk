@@ -172,7 +172,7 @@ import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
-import { LogRecorder, type NamedLine } from "./logRecorder.ts";
+import { LogRecorder } from "./logRecorder.ts";
 import { onConnectDelay, withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import { sidebarOrder, sidebarRows } from "./sidebarRows.ts";
@@ -3560,7 +3560,7 @@ export class IrcManager {
       same: (serverId, a, b) => this.same(serverId, a, b),
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
-      namesYou: (serverId, bufferName, line) => this.namesYou(serverId, this.bufferKey(serverId, bufferName), line),
+      namesYou: (serverId, bufferName, text, historyTime) => this.namesYou(serverId, bufferName, text, historyTime),
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
@@ -3735,25 +3735,20 @@ export class IrcManager {
    */
   private isForYou(serverId: string, buf: BufferState, message: ChatMessage): boolean {
     if (message.isMention || isPersonal(buf.kind)) return true;
-    return this.namesYou(serverId, buf.name, { text: message.text, time: message.timestamp, history: message.isHistory === true });
+    return this.namesYou(serverId, buf.name, message.text, message.isHistory ? message.timestamp : undefined);
   }
 
   /**
-   * True if a line in Buffer `bufferName` names you: your nick now, one of your
-   * Highlight words, or, for a History line in the missed window, the nick you had when
-   * the connection dropped ("goose" while you are back as "goose_"). A live line that
-   * names the old nick is not for you. The screen and the Log both ask this
-   * (LogHost.namesYou). See MissedLines.missedNickAt.
-   *
-   *   dropped at 10:00 as "goose", back as "goose_"
-   *   History "goose: hi" at 10:05  -> true
-   *   History "goose: hi" at 09:50  -> false (before the drop)
-   *   live    "goose: hi" at 10:20  -> false
+   * True if `text` in Buffer `bufferName` names you: your nick now, one of your
+   * Highlight words, or, for a History line at `historyTime` in the missed window, the
+   * nick you had when the connection dropped (see MissedLines.missedNickAt). A live
+   * line that names the old nick is not for you. The screen and the Log both ask this.
    */
-  private namesYou(serverId: string, bufferName: string, line: NamedLine): boolean {
+  private namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean {
+    if (this.isMentionIn(serverId, text)) return true;
+    if (historyTime === undefined) return false;
     const missed = this.handles.get(serverId)?.control.missed;
-    const oldNick = line.history ? missed?.missedNickAt(bufferName, line.time) : undefined;
-    return this.isMentionIn(serverId, line.text) || this.namesNick(serverId, line.text, oldNick);
+    return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), historyTime));
   }
 
   /** True if `text` names `nick` as a whole word, with the server's casemapping. False with no nick. */

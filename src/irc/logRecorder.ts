@@ -47,14 +47,6 @@ export interface ChatInput {
   self: boolean;
 }
 
-/** What LogHost.namesYou reads of a line. */
-export interface NamedLine {
-  text: string;
-  time: number;
-  /** True for a History line: only one may name the nick you had before a drop. */
-  history: boolean;
-}
-
 /** What LogRecorder needs from IrcManager. */
 export interface LogHost {
   /** The name of the Buffer as honk shows it ("Dave" for "dave"), or `name` if none is open. */
@@ -70,11 +62,11 @@ export interface LogHost {
   /** Your nick on the server. */
   nick(serverId: string): string | undefined;
   /**
-   * True if a line in `bufferName` names you: your nick, a Highlight word, or, for a
-   * History line that came while the connection was down, the nick you had then
-   * ("goose" while you are back as "goose_"). The screen asks the same. See missed.ts.
+   * True if `text` in `bufferName` names you: your nick, a Highlight word, or, for a
+   * History line (`historyTime` set) that came while the connection was down, the nick
+   * you had then. The screen asks the same. See IrcManager.namesYou.
    */
-  namesYou(serverId: string, bufferName: string, line: NamedLine): boolean;
+  namesYou(serverId: string, bufferName: string, text: string, historyTime?: number): boolean;
   /** Your line `messageId` in `bufferName`, as the screen shows it now. */
   shownLine(serverId: string, bufferName: string, messageId: string): ChatMessage | undefined;
   /** The server time of the newest live Line on the connection. */
@@ -286,20 +278,20 @@ export class LogRecorder {
   }
 
   /** A Chat line as the Log stores it. A DM line is a Mention only when it names you (#707, #734). */
-  private chatLine(serverId: string, target: string, input: ChatInput, history: boolean): LogLine {
+  private chatLine(serverId: string, target: string, input: ChatInput, historyTime?: number): LogLine {
     return {
       kind: input.kind,
       nick: input.from,
       text: input.text,
       ...input.tags,
       self: input.self,
-      mention: !input.self && this.host.namesYou(serverId, target, { text: input.text, time: input.tags.time, history }),
+      mention: !input.self && this.host.namesYou(serverId, target, input.text, historyTime),
     };
   }
 
   /** A live Chat line in `target`. */
   chat(serverId: string, target: string, input: ChatInput): void {
-    this.add(serverId, target, this.chatLine(serverId, target, input, false));
+    this.add(serverId, target, this.chatLine(serverId, target, input));
   }
 
   /** A live Event in `bufferName`, with the time and msgid tags of its IRC line. */
@@ -353,7 +345,7 @@ export class LogRecorder {
         // draft/event-playback. Its text is translated, so honk can't read the Event back
         // out of it. It still counts for the gap check.
         if (isHistoryService(input.from)) noteTime(input.tags);
-        else addLine(lineTarget, this.chatLine(serverId, lineTarget, input, true));
+        else addLine(lineTarget, this.chatLine(serverId, lineTarget, input, input.tags.time));
       },
       event: (v, tags) => {
         const found = eventOf(v, this.host.chantypes(serverId));
