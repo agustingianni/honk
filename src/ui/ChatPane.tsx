@@ -63,9 +63,10 @@ interface ChatPaneProps {
   onTyped?: (text: string) => void;
   /**
    * For a paste that asks first: the number of messages it goes out as. Undefined
-   * sends it at once. App asks above the "pasteConfirmLines" config key.
+   * sends it at once. App asks above the "pasteConfirmLines" config key, or `always`,
+   * for a cancelled paste that Ctrl+Y brings back.
    */
-  confirmPaste?: (lines: string[]) => number | undefined;
+  confirmPaste?: (lines: string[], always?: boolean) => number | undefined;
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
   /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
@@ -657,7 +658,8 @@ export function ChatPane({
   const chatFeed = useRef<FeedHandle>(null);
   const [inputValue, setInputValue] = useState("");
   // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
-  // the input held before it, which Esc gives back.
+  // the input held before it, which Esc gives back. `text`: the paste alone, without
+  // `typed`, which Esc saves for Ctrl+Y.
   const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string; text: string } | null>(null);
   const casemapping = casemappingOf(server);
 
@@ -934,15 +936,17 @@ export function ChatPane({
 
   /**
    * Sends `text`, which has line breaks, one message a line. Text already typed starts the
-   * first line. Ctrl+Y on a cancelled paste comes here too, and asks again.
+   * first line. Ctrl+Y on a cancelled paste comes here too (`again`), and always asks
+   * again: with no buffer to ask in, it does nothing.
    */
-  const pasteLines = (text: string) => {
+  const pasteLines = (text: string, again = false) => {
+    if (again && !buffer) return;
     const typed = inputRef.current?.value ?? inputValue;
     const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
     setInputText("");
     // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
     // paste honk would refuse goes on, so its error shows.
-    const messages = confirmPaste?.(lines);
+    const messages = confirmPaste?.(lines, again);
     // With no buffer there is nowhere to show the question: the paste goes on.
     if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed, text });
     else if (lines.length > 0) onPasteLines(lines);
@@ -950,11 +954,12 @@ export function ChatPane({
   };
   /**
    * Drops the paste that asks: the text you had before it goes back in the input, and
-   * Ctrl+Y brings the paste back. A paste with a password is not kept.
+   * Ctrl+Y brings the paste back. A paste with a password is not kept, and Ctrl+Y then
+   * pastes nothing, not an older deleted text you would not expect.
    */
   const dropPaste = () => {
     if (!pendingPaste) return;
-    if (!pendingPaste.lines.some(holdsPassword)) inputRef.current?.save(pendingPaste.text);
+    inputRef.current?.save(pendingPaste.lines.some(holdsPassword) ? "" : pendingPaste.text);
     setInputText(pendingPaste.typed);
     setPendingPaste(null);
   };
@@ -1210,7 +1215,7 @@ export function ChatPane({
           onInput={handleInput}
           onSubmit={handleSubmit}
           holdsSecret={holdsPassword}
-          onYankLines={pasteLines}
+          onYankLines={(text) => pasteLines(text, true)}
         />
         {typingShown ? <text fg={theme.fgMuted}>{typingLabel}</text> : null}
       </box>
