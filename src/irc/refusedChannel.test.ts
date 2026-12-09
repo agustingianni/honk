@@ -84,6 +84,14 @@ test("refused for a key, it asks for the key: a /join with none fails again", as
   expect(findBuffer(server(), "#locked")?.needsKey).toBe(true);
 });
 
+test("refused for a key and then banned, it stops asking for the key", async () => {
+  await startSaved();
+  irc.ban("#locked");
+  m.runCommandOn(ID, "/join #locked sekrit", "#locked");
+  await until(() => findBuffer(server(), "#locked")?.needsKey === false);
+  expect(findBuffer(server(), "#locked")?.kicked).toBe(true);
+});
+
 test("/join with the key from its buffer joins it, and it no longer asks for a key", async () => {
   await startSaved();
   m.runCommandOn(ID, "/join #locked sekrit", "#locked");
@@ -105,7 +113,7 @@ test("a ban opens it dimmed too, and asks for no key", async () => {
   start(["#honk", "#banned"]);
   await until(() => findBuffer(server(), "#banned")?.kicked === true);
   expect(texts("#banned")).toEqual(["Can't join #banned: you are banned from it."]);
-  expect(findBuffer(server(), "#banned")?.needsKey).toBeUndefined();
+  expect(findBuffer(server(), "#banned")?.needsKey).toBe(false);
 });
 
 test("a saved channel honk does not send (past CHANLIMIT) opens no buffer: the error shows in *status", async () => {

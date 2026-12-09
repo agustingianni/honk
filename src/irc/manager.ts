@@ -49,7 +49,7 @@ import { andList, type MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
-import { joinOnEnterText, kickedText, needsKeyText } from "./commands.ts";
+import { joinOnEnterText, notJoinedText } from "./commands.ts";
 import {
   backOnlineText,
   configRenameHint,
@@ -2884,14 +2884,18 @@ export class IrcManager {
     if (joining) {
       const joins = h.control.joins;
       requested = joins.takeAsked(joining);
+      const needsKey = name === "err_badchannelkey";
+      const auto = joins.takeAuto(joining);
       // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
       if (joins.isCycling(joining)) {
         h.conn?.users.forget(joining);
-        this.onKicked(h, joining, joins.key(joining));
+        this.onKicked(h, joining, joins.key(joining), needsKey);
+      } else if (auto && OPENS_REFUSED.has(name)) {
+        // Before Reopen gives up on it: a refused channel that was on screen shows, dimmed.
+        this.openRefused(h, joining, needsKey);
+      } else {
+        this.refusedAgain(h, joining, needsKey);
       }
-      // Before Reopen gives up on it: a refused channel that was on screen shows, dimmed.
-      if (joins.takeAuto(joining) && OPENS_REFUSED.has(name)) this.openRefused(h, joining);
-      if (name === "err_badchannelkey") this.markNeedsKey(h, joining);
       this.reopen.joinFailed(serverId, joining);
     }
     // A message the server refused: mark that line "not sent" instead of letting the
@@ -3327,30 +3331,35 @@ export class IrcManager {
    *
    * A reconnect does not try it again; a /join does.
    */
-  private openRefused(h: ServerHandle, channel: string): void {
-    if (this.ensureBuffer(h, channel, "channel", true)) this.onKicked(h, channel, h.control.joins.key(channel));
+  private openRefused(h: ServerHandle, channel: string, needsKey: boolean): void {
+    if (this.ensureBuffer(h, channel, "channel", true)) {
+      this.onKicked(h, channel, h.control.joins.key(channel), needsKey);
+    }
   }
 
   /**
-   * The server wants a key for `channel`, whose buffer is dimmed: its input and menu then
-   * ask for one, as a /join with no key fails again. Any JOIN of yours ends it.
+   * A /join of a dimmed `channel` was refused again: it asks for a key only when the
+   * server wants one, so a 475 and then a ban (474) stops asking for the key.
    */
-  private markNeedsKey(h: ServerHandle, channel: string): void {
+  private refusedAgain(h: ServerHandle, channel: string, needsKey: boolean): void {
     const key = this.bufferKey(h.state.id, channel);
     const buf = h.state.buffers[key];
-    if (!buf?.kicked || buf.needsKey) return;
-    putBuffer(h.state, key, { ...buf, needsKey: true });
+    if (!buf?.kicked || !!buf.needsKey === needsKey) return;
+    putBuffer(h.state, key, { ...buf, needsKey });
     this.emit();
   }
 
-  /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
-  private onKicked(h: ServerHandle, channel: string, joinKeyword: string | undefined): void {
+  /**
+   * You were kicked from `channel`, or a JOIN honk sent was refused (`needsKey` for a
+   * 475). A channel you closed stays closed; an open one is marked.
+   */
+  private onKicked(h: ServerHandle, channel: string, joinKeyword: string | undefined, needsKey = false): void {
     h.control.joins.kicked(channel, joinKeyword);
     const server = h.state;
     const key = this.bufferKey(server.id, channel);
     const buf = server.buffers[key];
     if (!buf) return;
-    putBuffer(server, key, { ...buf, kicked: true });
+    putBuffer(server, key, { ...buf, kicked: true, needsKey });
     this.emit();
   }
 
@@ -4889,10 +4898,7 @@ export class IrcManager {
     const server = this.handles.get(serverId)?.state;
     const buf = findBuffer(server, target);
     if (!server || !buf) return undefined;
-    if (buf.needsKey) return needsKeyText(buf.name);
-    if (buf.kicked) return kickedText(buf.name);
-    if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
-    return undefined;
+    return notJoinedText(buf, server.name);
   }
 
   /**

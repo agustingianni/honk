@@ -3,6 +3,7 @@ import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { ANY_CHANTYPES, isChannelName, isOneChannel } from "./names.ts";
 import { hidePasswords, redact } from "./protocol/redact.ts";
 import { byteLength } from "./protocol/splitter.ts";
+import type { BufferState } from "../types.ts";
 
 /** One argument of a slash command. */
 export interface CommandArg {
@@ -488,16 +489,22 @@ export function usage(name: string): string {
 }
 
 /**
- * Why text typed in a channel you were kicked from is not sent. The input's
- * placeholder ends with "..." instead.
+ * Why text typed in a channel you are not in is not sent, or undefined when you are in
+ * it. The input's placeholder leaves out the network and ends with "..." instead:
+ *
+ *   kicked                  You are not in #go. Type /join to rejoin.
+ *   kicked, needsKey        You are not in #go. Type /join #go <key> to join.
+ *   joinOnEnter (a link)    Press Enter to join #go on Libera.
  */
-export function kickedText(channel: string, end = "."): string {
-  return `You are not in ${channel}. Type /join to rejoin${end}`;
-}
-
-/** Why text typed in a dimmed channel that needs a key is not sent (see BufferState.needsKey). */
-export function needsKeyText(channel: string, end = "."): string {
-  return `You are not in ${channel}. Type /join ${channel} <key> to join${end}`;
+export function notJoinedText(
+  buf: Pick<BufferState, "name" | "kicked" | "needsKey" | "joinOnEnter">,
+  network?: string,
+  end = ".",
+): string | undefined {
+  if (buf.kicked && buf.needsKey) return `You are not in ${buf.name}. Type /join ${buf.name} <key> to join${end}`;
+  if (buf.kicked) return `You are not in ${buf.name}. Type /join to rejoin${end}`;
+  if (buf.joinOnEnter) return joinOnEnterText(buf.name, network, end);
+  return undefined;
 }
 
 /**

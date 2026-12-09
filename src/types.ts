@@ -420,7 +420,8 @@ export interface BufferState {
   kicked?: boolean;
   /**
    * A dimmed (`kicked`) channel that the server refused for a key (475): its input and
-   * menu ask for the key, as a /join without one fails again. Any JOIN of yours ends it.
+   * menu ask for the key, as a /join without one fails again. Any JOIN of yours, a kick,
+   * or a refusal for another reason ends it. It means nothing without `kicked`.
    */
   needsKey?: boolean;
   /**
