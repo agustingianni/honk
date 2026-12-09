@@ -124,12 +124,24 @@ test("#180: a self-signed certificate is rejected, with the tlsFingerprint line 
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is self-signed.\n` +
       "honk stopped reconnecting.\n" +
-      "If this is your own server, check that this SHA-256 fingerprint matches the one on the server, then type:\n" +
-      `  /trust ${pin}\n` +
+      "Its SHA-256 fingerprint is:\n" +
+      `  ${pin}\n` +
+      "If this is your own server, check that it matches the one on the server, then type:\n" +
+      "  /trust\n" +
       "To trust it at every start, add this to the server in your config:\n" +
       `  "tlsFingerprint": "${pin}"`,
   );
   expect(irc.received).toEqual([]);
+});
+
+test("/trust alone pins the certificate honk just rejected, and logs in", async () => {
+  await start({ tls: true }, { tls: true });
+  await until(() => rejected() !== "");
+  expect(server().rejectedFingerprint).toBe(irc.certFingerprint!);
+  m.runCommandOn("alpha", "/trust");
+  await until(() => server().status === "connected");
+  expect(server().config.tlsFingerprint).toBe(irc.certFingerprint!);
+  expect(server().rejectedFingerprint).toBeUndefined();
 });
 
 /** As behind "ssh -L 6697:irc.fake.test:6697": host 127.0.0.1, and the far server's trusted certificate. */

@@ -498,6 +498,12 @@ export interface ServerState {
    * and so does the end of the connection.
    */
   invites?: readonly Invite[];
+  /**
+   * The SHA-256 fingerprint of the certificate the last attempt rejected, when /trust
+   * may pin it: "1D:B1:...". /trust with no fingerprint pins this one, and Tab after
+   * /trust puts it in. Unset when an attempt ends another way, and at login.
+   */
+  rejectedFingerprint?: string;
 }
 
 /** An INVITE to you: "alice invited you to #secret". */

@@ -274,6 +274,14 @@ describe("the certificate pin of a server you added (#180)", () => {
     expect(texts("pw")).toContain(`Trusting the certificate ${pin} for 127.0.0.1 until honk quits.\nTo keep it, type:\n  /save`);
   });
 
+  test("on a server you added, the certificate error names no config line", async () => {
+    m.handleInput(`/connect -tls 127.0.0.1 ${secure.port}`);
+    await until(() => texts(at()?.id ?? "").some((t) => t.includes("was rejected")));
+    const error = texts(at()!.id).find((t) => t.includes("was rejected"))!;
+    expect(error).toEndWith("then type:\n  /trust");
+    expect(error).not.toContain("config");
+  });
+
   test("on a config server, /trust lasts until honk quits", async () => {
     m.addServer({ id: "cfg", host: ID, port: secure.port, tls: true, nick: "goose", channels: [], autoConnect: false });
     const pin = secure.certFingerprint!;

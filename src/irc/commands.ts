@@ -205,9 +205,9 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "trust",
-    args: [arg("<sha256-fingerprint>")],
+    args: [optional("[sha256-fingerprint]", () => true)],
     summary: "Trust this server's own certificate by its fingerprint",
-    more: "Until honk quits",
+    more: "With no fingerprint, the certificate honk just rejected. The reply says how long honk keeps it",
   },
   {
     name: "setname",

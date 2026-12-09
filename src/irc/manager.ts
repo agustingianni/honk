@@ -1755,11 +1755,16 @@ export class IrcManager {
     const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
       pinFromCommand: this.pinnedByCommand.has(serverId),
+      fromConfig: pinKeep(ctrl.added, server.config) === "config",
       proxyHost: conn.proxyHost,
       serverName: conn.config.tlsServerName,
     });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
+    // The certificate the text offers to /trust, for /trust alone and Tab.
+    const f = st.kind === "stopped" ? st.fatal : undefined;
+    if (f?.code === "tls-failed" && f.pinnable && f.fingerprint) server.rejectedFingerprint = f.fingerprint;
+    else server.rejectedFingerprint = undefined;
 
     this.noteConnectionLost(h);
     ctrl.registered = false;
@@ -1803,6 +1808,7 @@ export class IrcManager {
     const server = h.state;
     const ctrl = h.control;
     ctrl.registered = true;
+    server.rejectedFingerprint = undefined;
     const afterLogin = ctrl.afterLogin;
     ctrl.afterLogin = undefined;
     // After the login's own work, which the server's channel list may need.

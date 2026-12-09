@@ -350,6 +350,7 @@ type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 /** What describeEnd knows about a server beyond its endpoint, for a certificate error. */
 interface CertErrorOptions {
   pinFromCommand?: boolean;
+  fromConfig?: boolean;
   proxied?: boolean;
   serverName?: string | undefined;
 }
@@ -358,10 +359,12 @@ interface CertErrorOptions {
  * The message for a rejected TLS certificate: what happened, then what to do, with each
  * command and config line on a line of its own. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
+ * `fromConfig`: the server is in the config file. One you added keeps a /trust pin
+ * without the config (trust.ts), so the text names no config line for it.
  * `proxied`: the connection went through a proxy (#377).
  * `serverName`: the server's "tlsServerName", the name honk checked instead of the host (#489).
  */
-function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false, serverName }: CertErrorOptions = {}): string {
+function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, fromConfig = true, proxied = false, serverName }: CertErrorOptions = {}): string {
   const { stsUntil, names = [], fingerprint } = f;
   const where = `The TLS certificate of ${hostPort(at.host, at.port)} was rejected`;
   if (code === PIN_MISMATCH) {
@@ -389,11 +392,16 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
   const rejected = lines(`${where}: ${reason}.`, STOPPED);
   // The user decides: honk never trusts a certificate on its own.
   if (f.pinnable) {
-    const fp = fingerprint ?? "<fingerprint>";
+    // With the fingerprint known, /trust alone pins it (ServerState.rejectedFingerprint):
+    // the fingerprint is long, and a narrow pane wraps it, so it is hard to copy.
     const check = fingerprint
-      ? "If this is your own server, check that this SHA-256 fingerprint matches the one on the server, then type:"
-      : "If this is your own server, get the SHA-256 fingerprint of its certificate, then type:";
-    return lines(rejected, check + command(`/trust ${fp}`), trustAtStart(fp));
+      ? lines(
+          "Its SHA-256 fingerprint is:" + command(fingerprint),
+          "If this is your own server, check that it matches the one on the server, then type:" + command("/trust"),
+        )
+      : "If this is your own server, get the SHA-256 fingerprint of its certificate, then type:" + command("/trust <fingerprint>");
+    if (!fromConfig) return lines(rejected, check);
+    return lines(rejected, check, trustAtStart(fingerprint ?? "<fingerprint>"));
   }
   if (stsUntil === undefined) {
     // A trusted authority signed it: the host is right, but the certificate is not.
@@ -570,7 +578,7 @@ export function networkText(host: string, port: number, network: string): string
 export function describeEnd(
   end: SessionEnd,
   at: Endpoint,
-  o: { pinFromCommand?: boolean; proxyHost?: string | undefined; serverName?: string | undefined } = {},
+  o: { pinFromCommand?: boolean; fromConfig?: boolean; proxyHost?: string | undefined; serverName?: string | undefined } = {},
 ): string | null {
   const f = end.fatal;
   if (f) {
@@ -578,6 +586,7 @@ export function describeEnd(
       case "tls-failed":
         return describeCertError(end.code ?? f.text, at, f, {
           pinFromCommand: o.pinFromCommand,
+          fromConfig: o.fromConfig,
           proxied: o.proxyHost !== undefined,
           serverName: o.serverName,
         });

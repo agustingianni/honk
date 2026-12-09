@@ -519,9 +519,10 @@ export class Commands {
         if (!server?.config.host) {
           return refuse("Connect to a server first: /trust pins the certificate of the server you are on.");
         }
-        if (!rest) return refuse(usage("trust"));
+        // Alone, it pins the certificate the last attempt rejected, which the error showed.
+        if (!rest && !server.rejectedFingerprint) return refuse(usage("trust"));
         // The whole rest: some dialogs show a fingerprint split by spaces.
-        const fingerprint = parseFingerprint(rest);
+        const fingerprint = rest ? parseFingerprint(rest) : server.rejectedFingerprint;
         if (!fingerprint) return refuse(`${rest} is not ${FINGERPRINT_EXAMPLE}. ${usage("trust")}`);
         const pinned = this.trust(server.id, fingerprint, reply);
         if (pinned === "refused") return "refused";
