@@ -37,15 +37,17 @@ export function parseMarkRead(
 }
 
 /**
- * Ergo replays joins, parts and quits in its history as ordinary messages from this
- * service ("goose_ joined the channel") when the client doesn't ask for
- * draft/event-playback. They are not chat, and one that names you is not a mention.
+ * True if `nick` is Ergo's HistServ. Ergo replays joins, parts and quits in its history
+ * as ordinary messages from it ("goose_ joined the channel") when the client doesn't
+ * ask for draft/event-playback. They are not chat, and one that names you is not a mention.
  */
-const HISTORY_SERVICE = "histserv";
-
-/** True if `nick` is Ergo's HistServ, whose lines are replayed Events, not chat. */
 export function isHistoryService(nick: string | undefined): boolean {
-  return nick?.toLowerCase() === HISTORY_SERVICE;
+  return nick?.toLowerCase() === "histserv";
+}
+
+/** A Line someone wrote: a message, an action or a notice. */
+export function isTalkKind(kind: MessageKind): boolean {
+  return kind === "message" || kind === "action" || kind === "notice";
 }
 
 /**
@@ -53,11 +55,6 @@ export function isHistoryService(nick: string | undefined): boolean {
  * Ergo's HistServ replays are not. missed.ts uses the same rule, and the Log keeps no
  * HistServ line (logRecorder.ts).
  */
-/** A Line someone wrote: a message, an action or a notice. */
-export function isTalkKind(kind: MessageKind): boolean {
-  return kind === "message" || kind === "action" || kind === "notice";
-}
-
 export function isReadableLine(message: ChatMessage): boolean {
   return (
     !message.isSelf &&
@@ -102,9 +99,7 @@ export function isAfterMarker(marker: number | undefined, message: ChatMessage):
 export function newestServerTime(messages: readonly ChatMessage[]): number | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.isSelf || m.serverTime !== undefined) continue;
-    if (m.kind !== "message" && m.kind !== "action" && m.kind !== "notice") continue;
-    return m.timestamp;
+    if (!m.isSelf && m.serverTime === undefined && isTalkKind(m.kind)) return m.timestamp;
   }
   return undefined;
 }
@@ -373,10 +368,7 @@ export class ReadMarkerTracker {
     if (time === undefined) return;
     const key = this.key(serverId, buffer);
     const sent = markersOf(this.sentMarkers, serverId);
-    const known = Math.max(
-      this.serverMarkers.get(serverId)?.get(key) ?? -Infinity,
-      sent.get(key) ?? -Infinity,
-    );
+    const known = Math.max(this.serverMarker(serverId, buffer) ?? -Infinity, sent.get(key) ?? -Infinity);
     if (time <= known) return;
     sent.set(key, time);
     this.callbacks.send(serverId, buffer, time);
