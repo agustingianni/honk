@@ -25,7 +25,6 @@ import {
   chantypesOf,
   isPersonal,
   viaServer,
-  mentionsHighlight,
   mentionsNick,
   isChannelName,
   isDccName,
@@ -3723,19 +3722,13 @@ export class IrcManager {
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || isPersonal(kind)) return true;
-    const h = this.handles.get(serverId);
     return (
-      this.namesNick(serverId, message.text, h?.state.nick) ||
-      this.namesNick(serverId, message.text, h?.control.missed.nick()) ||
-      mentionsHighlight(message.text, this.highlightsOf(serverId))
+      this.isMentionIn(serverId, message.text) ||
+      this.namesNick(serverId, message.text, this.handles.get(serverId)?.control.missed.nick())
     );
   }
 
-  /**
-   * True if a History line in `bufferName` at `time` arrived while the connection was
-   * down, and `text` names the nick you had then. The Log asks it (#734), so a Mention
-   * of "goose" while you are back as "goose_" is a Mention there too. See missed.ts.
-   */
+  /** See LogHost.namesMissedNick. */
   private namesMissedNick(serverId: string, bufferName: string, text: string, time: number): boolean {
     const missed = this.handles.get(serverId)?.control.missed;
     return this.namesNick(serverId, text, missed?.missedNickAt(this.bufferKey(serverId, bufferName), time));

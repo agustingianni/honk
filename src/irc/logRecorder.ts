@@ -294,8 +294,8 @@ export class LogRecorder {
   /** A History Chat line: also a Mention when it names the nick you had before a drop (#734). */
   private historyChatLine(serverId: string, target: string, input: ChatInput): LogLine {
     const line = this.chatLine(serverId, target, input);
-    if (line.mention || input.self) return line;
-    return { ...line, mention: this.host.namesMissedNick(serverId, target, input.text, input.tags.time) };
+    line.mention ||= !input.self && this.host.namesMissedNick(serverId, target, input.text, input.tags.time);
+    return line;
   }
 
   /** A live Chat line in `target`. */
