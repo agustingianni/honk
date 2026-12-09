@@ -84,10 +84,39 @@ git push -u origin join-key
 gh pr create --title "fix: /join now accepts a channel key" --body-file pr.md
 ```
 
+Before a pull request opens, follow `docs/agents/verify-a-change.md`: the
+reviews to run, how to drive honk live and make screenshots, how to change a
+test, how to measure speed, and how to check a key design.
+
 A pull request merges only after `Typecheck and build` and
 `Check commit messages` pass. The user reviews it and then merges it, or runs
 `gh pr merge <number> --squash --auto` so that GitHub merges it once the checks
 pass.
+
+main does not require a branch to be up to date before it merges, so two pull
+requests that each pass can break main together. When other pull requests
+merged after a branch's checks ran, run `gh pr update-branch <number>` and let
+the checks pass again before it merges. This matters most for a new config
+key, which also needs an entry in `src/configSchema.ts` and `bun run schema`.
+
+After each merge, watch the `ci` run on main:
+
+```
+id=$(gh run list --branch main --workflow ci --limit 1 --json databaseId -q '.[0].databaseId')
+gh run watch $id --exit-status
+```
+
+When main is red, its fix comes first, in its own small pull request. Check
+the open and just-merged pull requests before you write one: another agent may
+have the fix already.
+
+For stacked pull requests, after the base squash merges, move the child onto
+main:
+
+```
+git rebase --onto origin/main <old-base-branch>
+gh pr edit <number> --base main
+```
 
 `docs`, `chore`, and `ci` changes may go straight to main. They still use a
 worktree, and push its branch to main with `git push origin HEAD:main`.
