@@ -16,6 +16,7 @@ need first. `/help` lists them all, and `/help join` explains one.
 | `/away lunch` | Set yourself away. `/away` alone brings you back |
 | `/whois alice` | Look someone up |
 | `/list rust` | List the channels on this server, searched for "rust" (see [Channel list](/honk/docs/using/channel-list/)) |
+| `/mentions` | List your unread mentions on every server (see [Mentions](/honk/docs/using/mentions/)) |
 | `/connect irc.libera.chat` | Connect to another server (see [Connect to a server](/honk/docs/start/connect/)) |
 | `/register you@example.org pw` | Register your nick (see [Register your nick](/honk/docs/config/nicks-and-login/#register-your-nick)) |
 | `/settings` | Change settings (see [Settings screen](/honk/docs/config/settings/)) |

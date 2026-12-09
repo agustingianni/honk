@@ -57,6 +57,7 @@ import {
   type SearchResult,
   searchLog,
 } from "./search.ts";
+import { type MentionLine, mentionLines } from "./mentions.ts";
 import { SCROLLBACK_LINES } from "./scrollback.ts";
 import { type LineCursor, linesBeside, modeSyntaxOf, type StoredLine } from "./storedLine.ts";
 
@@ -731,6 +732,15 @@ export class Log {
       return row.n;
     });
     return typeof result === "number" ? result : limit;
+  }
+
+  /**
+   * Up to `limit` Mentions in channels from `since` (Unix ms) on, newest first, with what
+   * waits in memory written first. Empty on a failed read. See mentions.ts.
+   */
+  mentions(since: number, limit: number): MentionLine[] {
+    const result = this.read(() => mentionLines(this.db, since, limit));
+    return Array.isArray(result) ? result : [];
   }
 
   /** The Lines around the Line with row id `id`, from a search hit. */

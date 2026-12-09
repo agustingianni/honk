@@ -15,7 +15,7 @@ import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../version.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -325,6 +325,15 @@ const SCHEMA_V8 = `
 ALTER TABLE buffer ADD COLUMN read_at INTEGER;
 `;
 
+/**
+ * Version 9: an index of the Mentions only, newest first, for the Mentions list (#707).
+ * It is small: most Lines are no Mention. Rows from before version 9 keep their
+ * `mention`, so a DM line from then is still 1; the list reads only channel rows.
+ */
+const SCHEMA_V9 = `
+CREATE INDEX message_mention_ts ON message (ts) WHERE mention = 1;
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
@@ -338,6 +347,7 @@ const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V6),
   (db) => db.run(SCHEMA_V7),
   (db) => db.run(SCHEMA_V8),
+  (db) => db.run(SCHEMA_V9),
 ];
 
 /** The migrations that build the message table again: MIGRATIONS[6], to version 7. */

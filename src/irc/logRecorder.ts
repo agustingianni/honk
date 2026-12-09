@@ -61,8 +61,8 @@ export interface LogHost {
   same(serverId: string, a: string | undefined, b: string | undefined): boolean;
   /** Your nick on the server. */
   nick(serverId: string): string | undefined;
-  /** True if a line with `text` in `target` is a Mention: it names your nick, or it is in a DM. */
-  isMentionIn(serverId: string, target: string, text: string): boolean;
+  /** True if a line with `text` is a Mention: it names your nick or a Highlight word, in a channel or a DM. */
+  isMentionIn(serverId: string, text: string): boolean;
   /** Your line `messageId` in `bufferName`, as the screen shows it now. */
   shownLine(serverId: string, bufferName: string, messageId: string): ChatMessage | undefined;
   /** The server time of the newest live Line on the connection. */
@@ -273,7 +273,7 @@ export class LogRecorder {
     this.log.add(serverId, { name, kind: isChannelName(name, this.host.chantypes(serverId)) ? "channel" : "dm" }, line, batch);
   }
 
-  /** A Chat line as the Log stores it. Every Chat line in a DM is a Mention. */
+  /** A Chat line as the Log stores it. A DM line is a Mention only when it names you (#707). */
   private chatLine(serverId: string, target: string, input: ChatInput): LogLine {
     return {
       kind: input.kind,
@@ -281,7 +281,7 @@ export class LogRecorder {
       text: input.text,
       ...input.tags,
       self: input.self,
-      mention: !input.self && this.host.isMentionIn(serverId, target, input.text),
+      mention: !input.self && this.host.isMentionIn(serverId, input.text),
     };
   }
 

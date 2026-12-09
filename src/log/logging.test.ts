@@ -298,11 +298,13 @@ test("your line whose Echo never came is not logged", async () => {
   expect(texts()).not.toContain("lost in the void");
 });
 
-test("a DM is its own Buffer, and every line in it is a Mention", async () => {
+test("a DM is its own Buffer, and only a line in it that names you is a Mention (#707)", async () => {
   const { fake, rows } = await connect();
   fake.say("alice", "goose", "psst");
-  await until(() => rows().some((r) => r.text === "psst"));
-  expect(rows().find((r) => r.text === "psst")).toMatchObject({ buffer: "alice", mention: 1 });
+  fake.say("alice", "goose", "goose: are you there?");
+  await until(() => rows().some((r) => r.text === "goose: are you there?"));
+  expect(rows().find((r) => r.text === "psst")).toMatchObject({ buffer: "alice", mention: 0 });
+  expect(rows().find((r) => r.text === "goose: are you there?")).toMatchObject({ buffer: "alice", mention: 1 });
 });
 
 test("your IDENTIFY to NickServ enters the Log with its password hidden, and search can't find it", async () => {
@@ -622,7 +624,7 @@ test("a notice to you goes in the DM with its sender; one from the server stays 
   fake.say("alice", "#honk", "after");
   await until(() => rows().some((r) => r.text === "after"));
   expect(rows().filter((r) => r.kind === "notice")).toMatchObject([
-    { buffer: "NickServ", nick: "NickServ", text: "You are now identified", mention: 1 },
+    { buffer: "NickServ", nick: "NickServ", text: "You are now identified", mention: 0 },
   ]);
 });
 
@@ -846,8 +848,9 @@ test("a DM sent while honk was closed enters the Log once after the next start, 
   const dm = () => m!.getSnapshot().servers[0]!.buffers["dave"];
   await until(() => dm()?.messages.some((x) => x.text === "you there?") === true, HISTORY_WAIT_MS);
 
+  // It names nobody, so it is no Mention in the Log (#707), but a DM line is still for you.
   expect(rows().filter((r) => r.text === "you there?").map((r) => [r.buffer, r.mention])).toEqual([
-    ["dave", 1],
+    ["dave", 0],
   ]);
   expect(dm()!.hasMention).toBe(true);
 });

@@ -233,6 +233,11 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     example: "/search borrow checker",
   },
   {
+    name: "mentions",
+    summary: "List your unread mentions on every server, and the ones you read this week",
+    key: "mentions",
+  },
+  {
     name: "settings",
     // No "more": it would follow the key, and "Ctrl+X ,. Each" reads badly.
     summary: "Change honk's settings, saved to the config file at once",
@@ -449,6 +454,9 @@ export const previewCommand = (line: string): string | undefined => commandWords
 
 /** True for a /settings command. */
 export const isSettingsCommand = (line: string): boolean => commandWords("settings", line) !== undefined;
+
+/** True for a /mentions command. */
+export const isMentionsCommand = (line: string): boolean => commandWords("mentions", line) !== undefined;
 
 /** True for a /reload command, which the Client runs: see reloadSettings in clientSettings.ts. */
 export const isReloadCommand = (line: string): boolean => commandWords("reload", line) !== undefined;

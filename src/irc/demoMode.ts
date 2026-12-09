@@ -32,6 +32,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
+import { isLineForYou } from "./chat.ts";
 import { DEFAULT_CASEMAPPING } from "./protocol/casemapping.ts";
 import { DEFAULT_CHANTYPES } from "./protocol/isupport.ts";
 import { describeErrorReply, whoisLines } from "./replies.ts";
@@ -92,13 +93,13 @@ export function demoServers(now: number): ServerState[] {
           timestamp: now - line.mins * 60_000,
           modeChange: line.modeChange,
           event: line.event,
-          isMention:
-            line.from !== undefined && (kind === "dm" || mentionsNick(line.text, DEMO_NICK, DEFAULT_CASEMAPPING)),
+          isMention: line.from !== undefined && mentionsNick(line.text, DEMO_NICK, DEFAULT_CASEMAPPING),
+          toYou: line.from !== undefined && kind === "dm",
         });
         buf.messages.push(msg);
         if (line.unread) {
           buf.unread += 1;
-          buf.hasMention ||= Boolean(msg.isMention);
+          buf.hasMention ||= isLineForYou(msg);
           buf.firstUnreadId ??= msg.id;
         }
       }
@@ -382,7 +383,8 @@ export class Demo {
       event.buffer,
       makeMessage(event.kind ?? "message", event.text, {
         from: event.from,
-        isMention: isDm || mentionsNick(event.text, server.nick, casemappingOf(server)),
+        isMention: mentionsNick(event.text, server.nick, casemappingOf(server)),
+        toYou: isDm,
       }),
     );
   }

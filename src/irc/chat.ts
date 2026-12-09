@@ -54,7 +54,7 @@ export interface ChatHost {
   /** True if `nick` is a bot (#378): its Lines get the mark. See UserLists.markBot. */
   isBot(serverId: string, nick: string): boolean;
   /** True if a line from someone else is a Mention: see isMentionIn. */
-  isMentionIn(serverId: string, target: string, text: string): boolean;
+  isMentionIn(serverId: string, text: string): boolean;
 }
 
 export class Chat {
@@ -77,7 +77,7 @@ export class Chat {
     const server = this.host.server(serverId);
     if (!isChannelName(target, chantypesOf(server))) this.host.renameBuffer(serverId, target, target);
     this.host.spoke(serverId, from);
-    return this.host.isMentionIn(serverId, target, text);
+    return this.host.isMentionIn(serverId, text);
   }
 
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
@@ -105,8 +105,11 @@ export class Chat {
     const logTarget = noticeLogTarget(server, to, from, self);
     const inDm = showsInSenderDm(server, logTarget, from);
     const target = inDm ? from : isChannelName(to, chantypes) ? to : STATUS_BUFFER;
-    // In the DM, a notice counts as a line someone wrote there, as a message does.
-    const isMention = inDm && this.otherWrote(serverId, from, from, text);
+    // In the DM, a notice counts as a line someone wrote there, as a message does. In a
+    // channel, one that names you is a Mention, as a message is (#707).
+    const isMention = inDm
+      ? this.otherWrote(serverId, from, from, text)
+      : !self && isChannelName(to, chantypes) && this.host.isMentionIn(serverId, text);
     this.host.show(
       serverId,
       target,
@@ -115,6 +118,7 @@ export class Chat {
         tags,
         isHistory: false,
         isMention,
+        toYou: inDm,
         ...this.botFlag(serverId, from, tags, self),
       }),
     );
@@ -142,6 +146,7 @@ export class Chat {
     const chantypes = server.chantypes;
     const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
     const isMention = !isSelf && this.otherWrote(serverId, from, target, text);
+    const toYou = !isSelf && !isChannelName(target, chantypes);
 
     // The echo of a line you sent here takes over the line already shown, so it
     // shows once, with the server's text and msgid. Only the first part of a split
@@ -155,6 +160,7 @@ export class Chat {
         from,
         tags,
         isMention,
+        toYou,
         isSelf,
         isHistory: false,
         ...this.botFlag(serverId, from, tags, isSelf),
@@ -180,25 +186,27 @@ export function isShown(type: "privmsg" | "notice", ctcp: Ctcp | undefined): boo
 }
 
 /**
- * True if a line with `text` in `target` is a Mention: it is in a DM, or it names your
- * nick or one of your `highlights` as a whole word (#362). Your own lines never are; the
- * callers check that.
- *
- *   highlights ["deploy failed"]: "#ops", "Deploy failed on web1" -> true
- *   highlights ["honk"]:          "#ops", "honking geese"         -> false
+ * True if `message` is a Line for you: a Mention, or a line someone sent to you (a DM).
+ * It notifies, and marks its Buffer's badge. IrcManager.isForYou asks the same of an
+ * unread line from History, which has no flags yet: it reads the text and the Buffer.
  */
-export function isMentionIn(
-  server: ServerState | undefined,
-  target: string,
-  text: string,
-  highlights: readonly string[],
-): boolean {
+export function isLineForYou(message: ChatMessage): boolean {
+  return message.isMention === true || message.toYou === true;
+}
+
+/**
+ * True if a line with `text` is a Mention: it names your nick or one of your
+ * `highlights` as a whole word (#362), in a channel or in a DM. A DM line that does not
+ * is no Mention, though it is a Line for you (ChatMessage.toYou). Your own lines never
+ * are; the callers check that.
+ *
+ *   highlights ["deploy failed"]: "Deploy failed on web1" -> true
+ *   highlights ["honk"]:          "honking geese"         -> false
+ *   in a DM:                      "are you around?"       -> false
+ */
+export function isMentionIn(server: ServerState | undefined, text: string, highlights: readonly string[]): boolean {
   const nick = server?.nick;
-  return (
-    !isChannelName(target, chantypesOf(server)) ||
-    (nick !== undefined && mentionsNick(text, nick, casemappingOf(server))) ||
-    mentionsHighlight(text, highlights)
-  );
+  return (nick !== undefined && mentionsNick(text, nick, casemappingOf(server))) || mentionsHighlight(text, highlights);
 }
 
 /**

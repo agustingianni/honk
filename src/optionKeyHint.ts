@@ -26,6 +26,7 @@ export const OPTION_CHARS: Readonly<Record<string, string>> = {
   "˙": "h",
   "¬": "l",
   "∑": "w",
+  "µ": "m",
   "¡": "1",
   "™": "2",
   "¢": "4",

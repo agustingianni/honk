@@ -16,8 +16,10 @@ interface ContextViewProps {
   paneWidth: number;
   /** False while the omnibox is open over it: then it takes no keys. */
   focused: boolean;
-  /** Esc: back to the search results. */
+  /** Esc: back to the list the Line came from. */
   onBack: () => void;
+  /** That list, for the hint "Esc: back to the results". */
+  backTo?: "results" | "mentions";
   /** The most cells the nick column takes, from the "nickColumnMax" config key. */
   nickColumnMax: number;
   /**
@@ -39,6 +41,7 @@ export function ContextView({
   paneWidth,
   focused,
   onBack,
+  backTo = "results",
   nickColumnMax,
   server,
   scrollFrames,
@@ -84,7 +87,7 @@ export function ContextView({
           <span fg={theme.fgMuted}> on {context.network}, from the log</span>
         </text>
         <text fg={theme.fgMuted} flexShrink={0} marginLeft={2}>
-          Esc: back to the results
+          Esc: back to the {backTo}
         </text>
       </box>
       <scrollbox

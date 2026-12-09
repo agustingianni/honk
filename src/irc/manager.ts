@@ -61,7 +61,20 @@ import { userModesOf } from "./userModes.ts";
 import type { PresenceChange } from "./monitor.ts";
 import { NickWatch } from "./nickWatch.ts";
 import { Reopen } from "./reopen.ts";
-import { Chat, isMentionIn } from "./chat.ts";
+import { Chat, isLineForYou, isMentionIn } from "./chat.ts";
+import {
+  channelRow,
+  dmRow,
+  isMentionLine,
+  logRow,
+  MENTION_DAYS,
+  MENTION_ROWS,
+  type MentionList,
+  type MentionRow,
+  newestFirst,
+  NO_LOG_NOTE,
+  unreadMentionIds,
+} from "./mentions.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { numericTable, type NumericHandler } from "./numericTable.ts";
 import { Whois } from "./whois.ts";
@@ -639,7 +652,7 @@ export class IrcManager {
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.statusmsgOf(serverId),
     isBot: (serverId, nick) => this.handles.get(serverId)?.conn?.users.isBot(nick) === true,
-    isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
+    isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
   });
 
   /**
@@ -823,7 +836,7 @@ export class IrcManager {
           // Every line of the peer is for you, as in a DM: it notifies. An ignore does not
           // hide it: /ignore is about lines through the server, and you accepted this
           // connection yourself. An offer from someone you ignore never gets this far.
-          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
+          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, toYou: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
         sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
         sendCtcpReply: (serverId, nick, text) => this.ctcpNotice(serverId, nick, `\x01${text}\x01`),
@@ -1052,8 +1065,8 @@ export class IrcManager {
   }
 
   /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
-  private isMentionIn(serverId: string, target: string, text: string): boolean {
-    return isMentionIn(this.handles.get(serverId)?.state, target, text, this.highlightsOf(serverId));
+  private isMentionIn(serverId: string, text: string): boolean {
+    return isMentionIn(this.handles.get(serverId)?.state, text, this.highlightsOf(serverId));
   }
 
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
@@ -3011,6 +3024,67 @@ export class IrcManager {
   }
 
   /**
+   * The Mentions list (#707): the unread Mentions of every Server and the DMs with
+   * unread lines, then the Mentions you read in the last MENTION_DAYS, up to
+   * MENTION_ROWS rows. Unread ones come from the open Buffers, read ones from the Log,
+   * or from memory without a Log. Lines of people you ignore are left out. See mentions.ts.
+   */
+  mentions(now = Date.now()): MentionList {
+    const since = now - MENTION_DAYS * 86_400_000;
+    const unread: MentionRow[] = [];
+    const read: MentionRow[] = [];
+    /**
+     * A row's id, the same for a Line in memory and its copy in the Log: by msgid, or by
+     * Buffer, time and nick for a Line without one. So a Mention you read keeps its row,
+     * and Esc back to the list finds it selected.
+     */
+    const rowId = (serverId: string, buffer: string, time: number, nick: string, msgid?: string | null) =>
+      msgid
+        ? `msgid-${serverId}-${msgid}`
+        : `line-${serverId}-${this.key(serverId, buffer)}-${time}-${this.key(serverId, nick)}`;
+    /** The unread Lines, so their copies in the Log are not listed again as read. */
+    const listed = new Set<string>();
+    for (const { state: server } of this.handles.values()) {
+      for (const buf of Object.values(server.buffers)) {
+        if (buf.kind === "dm") {
+          const row = dmRow(server.id, buf);
+          if (row) unread.push(row);
+          continue;
+        }
+        if (buf.kind !== "channel") continue;
+        const fresh = unreadMentionIds(buf);
+        for (const m of buf.messages) {
+          if (!isMentionLine(m)) continue;
+          const unreadLine = fresh.has(m.id);
+          if (!unreadLine && (this.log || m.timestamp < since)) continue;
+          const id = rowId(server.id, buf.name, m.timestamp, m.from ?? "", m.msgid);
+          (unreadLine ? unread : read).push(channelRow(id, server.id, buf, m, unreadLine));
+          if (unreadLine) listed.add(id);
+          if (unreadLine && m.logId !== undefined) listed.add(`log-${m.logId}`);
+        }
+      }
+    }
+    // Lines left out (ignored, or listed as unread) must not take the room of others:
+    // read more until enough are kept, or the Log has no more.
+    const room = MENTION_ROWS - unread.length;
+    for (let limit = MENTION_ROWS + listed.size; this.log && room > 0; limit *= 4) {
+      const lines = this.log.mentions(since, limit);
+      const kept = lines
+        .map((line) => ({ line, id: rowId(line.serverId, line.buffer, line.time, line.nick, line.msgid) }))
+        .filter(
+          ({ line, id }) =>
+            !listed.has(id) && !listed.has(`log-${line.id}`) && !this.ignores(line.serverId, line.nick, ignoreTypeOf(line.kind)),
+        );
+      if (kept.length >= room || lines.length < limit) {
+        read.push(...kept.map(({ line, id }) => logRow(id, line)));
+        break;
+      }
+    }
+    const rows = [...unread.sort(newestFirst), ...read.sort(newestFirst)].slice(0, MENTION_ROWS);
+    return this.log ? { rows } : { rows, note: NO_LOG_NOTE };
+  }
+
+  /**
    * A search hit in its real Buffer (#119): switches to the open Buffer that holds the
    * Log's Line `line`, loading older pages from the Log until the Buffer has it, and
    * returns that Buffer's key and the id of the Line on screen. Undefined for a Buffer
@@ -3471,7 +3545,7 @@ export class IrcManager {
       same: (serverId, a, b) => this.same(serverId, a, b),
       chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.handles.get(serverId)?.state.nick,
-      isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
+      isMentionIn: (serverId, text) => this.isMentionIn(serverId, text),
       shownLine: (serverId, bufferName, messageId) =>
         this.handles
           .get(serverId)
@@ -3545,8 +3619,9 @@ export class IrcManager {
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
       ctrl.missed.isMissed(bufferName, message) && !isMarkedRead(marker, message);
+    // In a DM it is a Line for you; elsewhere it names you, maybe by your nick from before.
     if (missed && this.isForYou(serverId, buf.kind, message)) {
-      message = { ...message, isMention: true };
+      message = { ...message, ...(isPersonal(buf.kind) ? { toYou: true } : { isMention: true }) };
     }
 
     const { messages, messageLimit: limit } = placeLine(buf, message, beforeLineId);
@@ -3581,7 +3656,7 @@ export class IrcManager {
       buf.hasMention ||
       mentionEvent ||
       (unreadLine &&
-        (Boolean(message.isMention) ||
+        (isLineForYou(message) ||
           (afterMarker && this.isForYou(serverId, buf.kind, message))));
 
     putBuffer(server, bufferName, {
@@ -3595,7 +3670,7 @@ export class IrcManager {
     this.emit();
     if (isActive) this.readMarkerTracker.onNewLine();
 
-    if (!message.isMention) return true;
+    if (!isLineForYou(message)) return true;
     const event: MentionEvent = {
       serverId,
       bufferName,
@@ -3640,7 +3715,7 @@ export class IrcManager {
   }
 
   /**
-   * True if an unread line is for you: a mention, any DM line, or a line that names
+   * True if an unread line is for you: a Mention, any DM line, or a line that names
    * you or one of your highlight words. Your nick is the one now, or the one you had
    * when the connection dropped ("goose" while you are back as "goose_"). A missed
    * History line that is for you is a Mention; see missed.ts.

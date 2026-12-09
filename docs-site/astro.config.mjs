@@ -31,6 +31,7 @@ export default defineConfig({
             "using/commands",
             "using/pins",
             "using/channel-list",
+            "using/mentions",
             "using/mouse",
             "using/log",
             "using/image-previews",

@@ -30,8 +30,13 @@ const LEAD = 14;
  * matched characters in it. When the first match would fall past `width`, the text
  * starts a little before it, after an ellipsis.
  */
+/** Who wrote a Line, before its text: "* alice " for a /me, "alice: " otherwise. */
+export function whoPrefix(kind: string, nick: string): string {
+  return kind === "action" ? `* ${nick} ` : `${nick}: `;
+}
+
 export function hitRow(hit: SearchHit, now: Date, width: number): { label: string; highlights: number[] } {
-  const who = hit.kind === "action" ? `* ${hit.nick} ` : `${hit.nick}: `;
+  const who = whoPrefix(hit.kind, hit.nick);
   const prefix = `${hitTime(hit.time, now)}  ${hit.buffer}  ${who}`;
   let parts = hit.text;
   const firstHit = parts.findIndex((p) => p.hit);

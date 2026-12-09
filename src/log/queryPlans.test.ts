@@ -115,6 +115,7 @@ test("every query the Log runs on message uses an index", () => {
     l.keepsSince();
     l.context(page[0]!.id);
     l.linesAfter(page[0]!.id, 10);
+    l.mentions(T - 7 * DAY, 200);
     l.pruneBatch(T);
   });
 
@@ -132,5 +133,9 @@ test("every query the Log runs on message uses an index", () => {
   const eventReplay = onMessage.find((s) => s.includes("nick = ?2") && s.includes("'join'"));
   expect(eventReplay).toBeDefined();
   expect(planOf(db, eventReplay!).join("\n")).toContain("nick=?");
+  // The Mentions list reads only the Lines that are Mentions (#707).
+  const mentions = onMessage.find((s) => s.includes("m.mention = 1"));
+  expect(mentions).toBeDefined();
+  expect(planOf(db, mentions!).join("\n")).toContain("message_mention_ts");
   db.close();
 });
