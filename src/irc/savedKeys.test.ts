@@ -85,3 +85,12 @@ test("state.json is readable only by you", () => {
   saveState(path, emptyState());
   if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
 });
+
+test("a key from a link on the command line is not saved until you press Enter to join its channel", async () => {
+  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: true };
+  m.addServer(config, [], {}, "remembered");
+  m.waitToJoin(ID, ["#locked"], { "#locked": "sekrit" });
+  await until(() => joined("#honk"));
+  expect(m.rememberedServers()[0]).toMatchObject({ channels: ["#honk"] });
+  expect(m.rememberedServers()[0]?.keys).toBeUndefined();
+});
