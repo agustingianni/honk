@@ -379,7 +379,7 @@ export function App({
     [manager, reload, quit, openSearch, openMentions, openChannels, openPreview, openSettings],
   );
   // A server picked on the welcome screen opens its channel list once it logs in, unless
-  // the omnibox is open by then.
+  // it joins a channel or the omnibox is open by then.
   const omniboxOpenRef = useRef(omniboxOpen);
   omniboxOpenRef.current = omniboxOpen;
   const runFromWelcome = useCallback(
