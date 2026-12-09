@@ -117,6 +117,7 @@ export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; also
   { key: "ctrl+w", scope: "app", why: "deletes a word in the input" },
   { key: "ctrl+u", scope: "app", why: "deletes to the start of the input" },
   { key: "ctrl+k", scope: "app", why: "deletes to the end of the input" },
+  { key: "ctrl+y", scope: "app", why: "pastes the text deleted last in the input" },
   { key: "alt+b", scope: "app", why: "moves back a word in the input" },
   { key: "alt+f", scope: "app", why: "moves forward a word in the input" },
   { key: "alt+d", scope: "app", why: "deletes a word forward in the input" },
