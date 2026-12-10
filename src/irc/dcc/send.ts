@@ -98,7 +98,7 @@ export function offerName(path: string): string {
 
 /** How a file goes out: active from `address` (listening on `bind`), or passive, and why. */
 export type SendRoute =
-  | { readonly passive: false; readonly address: string; readonly bind: string | undefined }
+  | { readonly passive: false; readonly address: string; readonly bind: string }
   | { readonly passive: true; readonly address: string; readonly why: string }
   | { readonly error: string };
 
@@ -147,7 +147,7 @@ export function sendRoute(settings: Pick<DccSettings, "publicAddress" | "passive
  * Listens on the first free port from `ports` on `host`, and gives the server and its
  * port. Throws with the reason when none is free.
  */
-export async function listenOnPort(host: string | undefined, [first, last]: readonly [number, number]): Promise<{ server: Server; port: number }> {
+export async function listenOnPort(host: string, [first, last]: readonly [number, number]): Promise<{ server: Server; port: number }> {
   for (let port = first; port <= last; port++) {
     const server = createServer({ pauseOnConnect: true });
     const error = await new Promise<NodeJS.ErrnoException | undefined>((resolve) => {
@@ -157,7 +157,7 @@ export async function listenOnPort(host: string | undefined, [first, last]: read
     // Port 0 (tests only: the config allows 1024 and up) is a free port the system picks.
     if (!error) return { server, port: (server.address() as AddressInfo).port };
     server.close();
-    if (error.code !== "EADDRINUSE") throw new Error(`can't listen on ${host ?? "any address"} port ${port}: ${error.code ?? error.message}`);
+    if (error.code !== "EADDRINUSE") throw new Error(`can't listen on ${host} port ${port}: ${error.code ?? error.message}`);
   }
   throw new Error(`no port from ${first} to ${last} is free ("ports" in "dcc")`);
 }

@@ -597,6 +597,20 @@ describe("the altNicks setting (#364)", () => {
   });
 });
 
+describe("the bridges setting (#769)", () => {
+  test("a server keeps its Bridge bots", () => {
+    expect(load('{ "servers": [ { "host": "h", "bridges": [" d "] } ] }').servers[0]!.bridges).toEqual(["d"]);
+  });
+
+  test("a mask, an empty nick, a nick with a space, or no list is an error", () => {
+    for (const bridges of ['["d!*@bridge.example.org"]', '["d*"]', '[""]', '["d d"]', '"d"']) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "bridges": ${bridges} } ] }`))).toContain(
+        '"bridges" must be a list of nicks, such as ["d"]',
+      );
+    }
+  });
+});
+
 describe("the proxy setting (#377)", () => {
   test("the top level and each server keep their proxy URL", () => {
     const config = load(

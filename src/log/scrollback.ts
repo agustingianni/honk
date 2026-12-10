@@ -18,54 +18,58 @@ export const SCROLLBACK_LINES = 200;
 
 /**
  * Lines of Buffer `buffer` from the Log as ChatMessages, worded as the chat pane words
- * them live. A Redacted line reads "[message deleted by alice]".
+ * them live. A Redacted line reads "[message deleted by alice]". `relay` turns a Bridge
+ * bot's line into a Relayed line (#769); the Core gives it (IrcManager.relayStored).
  */
-export function storedMessages(buffer: string, lines: readonly StoredLine[]): ChatMessage[] {
-  return lines.map((row) => {
-    const line = (kind: MessageKind, text: string, from?: string, event?: ChatMessage["event"]): ChatMessage => ({
-      id: `log-${row.id}`,
-      logId: row.id,
-      msgid: row.msgid,
-      ...messageTime(row),
-      kind,
-      from,
-      text,
-      isSelf: row.self,
-      isMention: row.mention,
-      ...(event && { event }),
-    });
-    if (row.redactedBy !== undefined) {
-      // It keeps its msgid, so a Replay of the deleted text is dropped (ADR 0003).
-      return redactedMessage(line("message", "", row.nick), row.redactedBy);
-    }
-    switch (row.kind) {
-      case "message":
-      case "action":
-      case "notice":
-        return line(row.kind, row.text, row.nick);
-      case "join":
-        return row.self
-          ? line("join", selfJoinText(buffer))
-          : line("join", joinText(row.nick, buffer), undefined, { nick: row.nick, move: "join" });
-      case "part":
-        return line("part", partText(row.nick, buffer, row.text), undefined, { nick: row.nick, move: "part" });
-      case "quit":
-        return line("part", quitText(row.nick, row.text), undefined, { nick: row.nick, move: "quit" });
-      case "nick":
-        return line("system", nickText(row.nick, row.subject ?? ""));
-      case "rename": {
-        const [from = "", to = buffer] = (row.subject ?? "").split(" ");
-        return line("system", renameText(row.nick, from, to, row.text));
-      }
-      case "mode":
-        return Object.assign(line("system", modeText(row.nick, row.text)), {
-          modeChange: { by: row.nick, args: row.text.split(" ") },
-        });
-      case "kick":
-        // A kick of you is logged as a Mention.
-        return line("error", row.mention ? selfKickText(row.nick, buffer, row.text) : kickText(row.subject ?? "", row.nick, row.text));
-      default:
-        return line("system", topicText(row.nick, row.text));
-    }
+export function storedMessages(buffer: string, lines: readonly StoredLine[], relay?: (m: ChatMessage) => ChatMessage): ChatMessage[] {
+  return lines.map((row) => (relay ? relay(storedMessage(buffer, row)) : storedMessage(buffer, row)));
+}
+
+/** One Line of Buffer `buffer` from the Log. See storedMessages. */
+function storedMessage(buffer: string, row: StoredLine): ChatMessage {
+  const line = (kind: MessageKind, text: string, from?: string, event?: ChatMessage["event"]): ChatMessage => ({
+    id: `log-${row.id}`,
+    logId: row.id,
+    msgid: row.msgid,
+    ...messageTime(row),
+    kind,
+    from,
+    text,
+    isSelf: row.self,
+    isMention: row.mention,
+    ...(event && { event }),
   });
+  if (row.redactedBy !== undefined) {
+    // It keeps its msgid, so a Replay of the deleted text is dropped (ADR 0003).
+    return redactedMessage(line("message", "", row.nick), row.redactedBy);
+  }
+  switch (row.kind) {
+    case "message":
+    case "action":
+    case "notice":
+      return line(row.kind, row.text, row.nick);
+    case "join":
+      return row.self
+        ? line("join", selfJoinText(buffer))
+        : line("join", joinText(row.nick, buffer), undefined, { nick: row.nick, move: "join" });
+    case "part":
+      return line("part", partText(row.nick, buffer, row.text), undefined, { nick: row.nick, move: "part" });
+    case "quit":
+      return line("part", quitText(row.nick, row.text), undefined, { nick: row.nick, move: "quit" });
+    case "nick":
+      return line("system", nickText(row.nick, row.subject ?? ""));
+    case "rename": {
+      const [from = "", to = buffer] = (row.subject ?? "").split(" ");
+      return line("system", renameText(row.nick, from, to, row.text));
+    }
+    case "mode":
+      return Object.assign(line("system", modeText(row.nick, row.text)), {
+        modeChange: { by: row.nick, args: row.text.split(" ") },
+      });
+    case "kick":
+      // A kick of you is logged as a Mention.
+      return line("error", row.mention ? selfKickText(row.nick, buffer, row.text) : kickText(row.subject ?? "", row.nick, row.text));
+    default:
+      return line("system", topicText(row.nick, row.text));
+  }
 }

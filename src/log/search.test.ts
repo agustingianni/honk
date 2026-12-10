@@ -281,6 +281,46 @@ describe("Log.search", () => {
   });
 });
 
+describe("Log.search with Bridge bots", () => {
+  /** The hits for `text` with Bridge bots `bridges`, as "nick@relay: text". */
+  function hits(log: Log, text: string, bots: string[]): string[] {
+    const result = log.search({ ...query(text), bridges: bots });
+    if ("error" in result) throw new Error(result.error);
+    return result.hits.map((h) => `${h.nick}${h.relay ? `@${h.relay}` : ""}: ${h.text.map((p) => p.text).join("")}`);
+  }
+
+  test("from: finds the Relayed lines of that name, and shows them under it", () => {
+    const log = open();
+    log.add("libera", rust, line("<alice> morning", { nick: "d", time: T - 2 * MINUTE }));
+    log.add("libera", rust, line("<\x0304Alice\x0f> moin", { nick: "D", time: T - MINUTE }));
+    log.add("libera", rust, line("<bob> hi", { nick: "d", time: T }));
+    log.add("libera", rust, line("own line", { nick: "alice", time: T + MINUTE }));
+    expect(hits(log, "from:alice", ["d"])).toEqual(["alice: own line", "Alice@D: moin", "alice@d: morning"]);
+  });
+
+  test("a word search shows a Relayed line under its name, with the matches in its text", () => {
+    const log = open();
+    log.add("libera", rust, line("<bob> borrow checker", { nick: "d" }));
+    const result = log.search({ ...query("checker"), bridges: ["d"] });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.hits[0]).toMatchObject({ nick: "bob", relay: "d", text: [{ text: "borrow ", hit: false }, { text: "checker", hit: true }] });
+  });
+
+  test("without bridges, or from a nick that is no Bridge bot, a line stays as it was written", () => {
+    const log = open();
+    log.add("libera", rust, line("<alice> quoted", { nick: "carol" }));
+    expect(hits(log, "from:alice", [])).toEqual([]);
+    expect(hits(log, "quoted", ["d"])).toEqual(["carol: <alice> quoted"]);
+  });
+
+  test("a DM from the bot is no Relayed line", () => {
+    const log = open();
+    log.add("libera", rust, line("<root> in the channel", { nick: "d" }));
+    log.add("libera", { name: "d", kind: "dm" }, line("<root> in a DM", { nick: "d" }));
+    expect(hits(log, "from:root", ["d"])).toEqual(["root@d: in the channel"]);
+  });
+});
+
 describe("Log.context", () => {
   test("the Lines around a hit, in order, from its Buffer only", () => {
     const log = open();

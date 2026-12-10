@@ -73,6 +73,8 @@ interface OmniboxProps {
    * in its `buffer` (its *status when left out).
    */
   onRunCommandOn: (serverId: string, command: string, buffer?: string) => void;
+  /** Sets the "bridges" of a server, for the nick menu's "Treat as a bridge" (#769). */
+  onSetBridges?: (serverId: string, list: string[]) => void;
   onToggleSidebar: () => void;
   onToggleNicklist: () => void;
   /** Whether the sidebar shows only the Pinned and unread Buffers (Alt+H). */
@@ -418,6 +420,7 @@ export function Omnibox({
   onOpenDm,
   onRunCommand,
   onRunCommandOn,
+  onSetBridges,
   onToggleSidebar,
   onToggleNicklist,
   hideRead,
@@ -655,6 +658,7 @@ export function Omnibox({
   const menuCtx = useMemo<MenuContext>(() => ({
     onOpenDm,
     onRunCommandOn,
+    onSetBridges,
     onSearch: searchOn ? openSearch : undefined,
     // The main mode, where "/dcc send alice " shows its usage and runs on Enter.
     onFill: (text, on) => {
@@ -673,7 +677,7 @@ export function Omnibox({
     },
     active,
     // openSearch and openChannels call only state setters and onRequestChannels.
-  }), [onOpenDm, onRunCommandOn, searchOn, dcc, pins, onSetPinned, active, onRequestChannels]);
+  }), [onOpenDm, onRunCommandOn, onSetBridges, searchOn, dcc, pins, onSetPinned, active, onRequestChannels]);
   /** In "menu" mode: the actions for what was right-clicked, filtered by what is typed. */
   // The rows are built when the menu opens or a server changes, not on each key typed.
   const menuRows = useMemo(

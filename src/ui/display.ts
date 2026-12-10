@@ -225,6 +225,14 @@ export function botMark(m: { bot?: boolean }): string {
   return m.bot ? glyphs.bot : "";
 }
 
+/**
+ * What follows the name of a Relayed line, dimmed in the nick column: "@" and its
+ * Bridge bot `bot`, such as "@d" in "alice@d" (#769). "" with no bot.
+ */
+export function relaySuffix(bot: string | undefined): string {
+  return bot ? `@${bot}` : "";
+}
+
 /** The cells a nick gets in `width` cells after `mark` (see botMark), at least 1. */
 export function nickRoomAfter(mark: string, width: number): number {
   return Math.max(1, width - cellWidth(mark));

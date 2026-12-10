@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.4.0](https://github.com/agustingianni/honk/compare/v0.3.0...v0.4.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* open the omnibox with Ctrl+O; the image preview has no key, use /preview ([#702](https://github.com/agustingianni/honk/issues/702))
+* remove honk open-link; paste irc:// links with /connect ([#699](https://github.com/agustingianni/honk/issues/699))
+
+### Features
+
+* /reconnect works as /connect ([#743](https://github.com/agustingianni/honk/issues/743)) ([5b71d01](https://github.com/agustingianni/honk/commit/5b71d010ca3c9fda93a36d5cb26d36cf19c2b469))
+* /trust alone trusts the certificate honk just rejected ([#747](https://github.com/agustingianni/honk/issues/747)) ([d78e1e1](https://github.com/agustingianni/honk/commit/d78e1e1dfc45a1e7789ebaa879ae595a76554a82))
+* check for a new honk from the omnibox or with /update ([#611](https://github.com/agustingianni/honk/issues/611)) ([e214586](https://github.com/agustingianni/honk/commit/e2145860e1a34dd580e127536aa632e1b531d2e5))
+* Ctrl+C clears the message you are typing, and quits only on a second press ([#610](https://github.com/agustingianni/honk/issues/610)) ([dfe0d9c](https://github.com/agustingianni/honk/commit/dfe0d9c9b67237f70230c7137dc1451b5cc4c4dd))
+* Ctrl+Y brings back a paste you cancelled with Esc ([#746](https://github.com/agustingianni/honk/issues/746)) ([307fdb1](https://github.com/agustingianni/honk/commit/307fdb1ecda8554e5c2c00048bacb93fb7b6f250))
+* Down puts away the message you are typing, and Up brings it back ([#607](https://github.com/agustingianni/honk/issues/607)) ([ed844be](https://github.com/agustingianni/honk/commit/ed844be6c14970dd5b18ec0a3f6bd729e0f76105))
+* lines that name your nick count as mentions while honk waits to take it back ([#749](https://github.com/agustingianni/honk/issues/749)) ([0cecbe0](https://github.com/agustingianni/honk/commit/0cecbe09a31f98ed9a03d2a48daa1fdf04706648))
+* list bots in their own section of the user list ([#634](https://github.com/agustingianni/honk/issues/634)) ([b3b6a52](https://github.com/agustingianni/honk/commit/b3b6a52931e29e965cd5d7def33ba6554370dda0))
+* list your unread mentions with Alt+M ([06210a3](https://github.com/agustingianni/honk/commit/06210a3456f006a43fccdcaeec89dac6352b1174))
+* open the omnibox with Ctrl+O; the image preview has no key, use /preview ([#702](https://github.com/agustingianni/honk/issues/702)) ([1aa77eb](https://github.com/agustingianni/honk/commit/1aa77eb2a68a2997c0f207fe6ea634a5a0fbe6e9))
+* open the release notes of a new honk from the omnibox ([#613](https://github.com/agustingianni/honk/issues/613)) ([f9f64c6](https://github.com/agustingianni/honk/commit/f9f64c6162ea87633ba4574e6318ae0ae5bc220a))
+* paste deleted input text back with Ctrl+Y ([#711](https://github.com/agustingianni/honk/issues/711)) ([18c60eb](https://github.com/agustingianni/honk/commit/18c60eba99e8f16d41011f5daf7a507dae93845c))
+* remove honk open-link; paste irc:// links with /connect ([#699](https://github.com/agustingianni/honk/issues/699)) ([475e160](https://github.com/agustingianni/honk/commit/475e16081605f031f1a6f3757208b1bedb5164ba))
+* repeat Ctrl+X Up and Ctrl+X Down with Up or Down alone ([#693](https://github.com/agustingianni/honk/issues/693)) ([644cff5](https://github.com/agustingianni/honk/commit/644cff5166ba658985fa23c9168a49f14d8cca9d))
+* show the real names of people behind bridge bots ([#771](https://github.com/agustingianni/honk/issues/771)) ([74538cf](https://github.com/agustingianni/honk/commit/74538cf5a074e60d6b664e3ac9511c8f819f81e6))
+* show the search key and the leader key in the status bar ([#608](https://github.com/agustingianni/honk/issues/608)) ([aa9c988](https://github.com/agustingianni/honk/commit/aa9c98832f7898ba87f0d456f7de889024076fb4))
+* type emoji with :shortcode: and Tab ([#694](https://github.com/agustingianni/honk/issues/694)) ([515b297](https://github.com/agustingianni/honk/commit/515b297858c595fb67f549c4f0b040225952cc07))
+
+
+### Bug Fixes
+
+* /msg to an offline nick says it once ([#748](https://github.com/agustingianni/honk/issues/748)) ([79d7cf5](https://github.com/agustingianni/honk/commit/79d7cf5dc09e629320efbb55122c4f344b06ae87))
+* /reload opens a server again when you put its entry back ([#709](https://github.com/agustingianni/honk/issues/709)) ([a190ced](https://github.com/agustingianni/honk/commit/a190cedaa57c8581fd79f0057088080a6b72a7fb))
+* a /register, /motd or /away typed right after connecting gets its answer ([#617](https://github.com/agustingianni/honk/issues/617)) ([47fa79b](https://github.com/agustingianni/honk/commit/47fa79b9f0106f99f9b96b3a8b5b4eac8b2a2aa0))
+* a channel notice that names you now notifies you, as a message does ([06210a3](https://github.com/agustingianni/honk/commit/06210a3456f006a43fccdcaeec89dac6352b1174))
+* a link no longer merges into the config server that has its remembered id ([#703](https://github.com/agustingianni/honk/issues/703)) ([93358c4](https://github.com/agustingianni/honk/commit/93358c4190584f421e6b4c2d1256f9924476e418))
+* a SCRAM login no longer freezes honk for every server ([#686](https://github.com/agustingianni/honk/issues/686)) ([61d30eb](https://github.com/agustingianni/honk/commit/61d30ebd290bce6ddb0abc5f643a6d268aae2d12))
+* a second honk started at the same time no longer says it upgrades a new log ([#618](https://github.com/agustingianni/honk/issues/618)) ([f3d9894](https://github.com/agustingianni/honk/commit/f3d9894a741aade74ecbb14b530465faaf9ab0dd))
+* a stray SASL error from the server no longer stops honk from reconnecting ([#681](https://github.com/agustingianni/honk/issues/681)) ([49d45ff](https://github.com/agustingianni/honk/commit/49d45ff63967438efca583541a2087f7cafad35c))
+* closing a server forgets its /ctcp queries and stops its channel list ([#695](https://github.com/agustingianni/honk/issues/695)) ([839b2a7](https://github.com/agustingianni/honk/commit/839b2a7e41f8bda2b0b64b0ac365c27db0511ab0))
+* each buffer keeps the message you are typing in it ([#614](https://github.com/agustingianni/honk/issues/614)) ([199f6a2](https://github.com/agustingianni/honk/commit/199f6a2aef410aaf5483406725e5f152bcde0875))
+* Enter right after Down in the omnibox runs the row you moved to ([#604](https://github.com/agustingianni/honk/issues/604)) ([9d400d1](https://github.com/agustingianni/honk/commit/9d400d13c864da62beccd8d74bd9b29a3db2cd00))
+* give a config error for a wrong server entry, not a stack trace ([#683](https://github.com/agustingianni/honk/issues/683)) ([eccfc05](https://github.com/agustingianni/honk/commit/eccfc05cf892112b3d893b8528779431f55c6a8c))
+* honk drops a server that stops reading, instead of using more and more memory ([#690](https://github.com/agustingianni/honk/issues/690)) ([e9819e3](https://github.com/agustingianni/honk/commit/e9819e37dd0c35f809b9ebc161aefaff02007f92))
+* honk refuses a config where two servers get the same id ([#687](https://github.com/agustingianni/honk/issues/687)) ([5ff2c34](https://github.com/agustingianni/honk/commit/5ff2c34734773de77cda6820e0715f3349affca9))
+* mark a bot as soon as it joins, not only once it speaks ([#682](https://github.com/agustingianni/honk/issues/682)) ([051f741](https://github.com/agustingianni/honk/commit/051f74120caac71b04f740089838f0dbb7cbd47b))
+* show a notice to you in its DM when that DM is open ([#603](https://github.com/agustingianni/honk/issues/603)) ([bd7a57f](https://github.com/agustingianni/honk/commit/bd7a57fdfd43c0c9c4770b94b4e513ea2247ed4b))
+* the bot gear no longer covers the first letter of the nick ([#600](https://github.com/agustingianni/honk/issues/600)) ([f857254](https://github.com/agustingianni/honk/commit/f857254241b2a2370e3f855b0410c3589f2cf0cf))
+* the Mentions list keeps a missed mention of your old nick after you read it ([#742](https://github.com/agustingianni/honk/issues/742)) ([d5c3bfc](https://github.com/agustingianni/honk/commit/d5c3bfcda8bcac6a202b0e0f064457aa66ea0408))
+* the offline marker now starts when the link went quiet, not when honk noticed ([#650](https://github.com/agustingianni/honk/issues/650)) ([1710d43](https://github.com/agustingianni/honk/commit/1710d43f9751cddd9df4432c5475d8ff37eefaf0))
+* the welcome screen no longer opens the channel list when you named a channel ([#745](https://github.com/agustingianni/honk/issues/745)) ([2b14f24](https://github.com/agustingianni/honk/commit/2b14f24ea0bcd08d2610627f56bbb702a74543dc))
+* unread lines and mentions survive a restart on servers without a bouncer ([#710](https://github.com/agustingianni/honk/issues/710)) ([59e61e2](https://github.com/agustingianni/honk/commit/59e61e2ac50794ef2dbb94dbb42579de66ad655f))
+
+
+### Performance Improvements
+
+* a honk that waits for another honk to save an STS policy no longer keeps a CPU core busy ([#637](https://github.com/agustingianni/honk/issues/637)) ([7b49bc4](https://github.com/agustingianni/honk/commit/7b49bc4eb5c118812b6db55f1e51a1f4194f0209))
+
 ## [0.3.0](https://github.com/agustingianni/honk/compare/v0.2.0...v0.3.0) (2026-12-04)
 
 

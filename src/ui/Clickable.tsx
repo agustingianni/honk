@@ -424,7 +424,7 @@ export interface NameActions {
   /** Opens a DM with `nick`. */
   openNick: (nick: string) => void;
   /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
-  nickMenu?: (nick: string) => void;
+  nickMenu?: (nick: string, relay?: string) => void;
   /** Joins `channel`, or switches to it when honk is in it already. */
   openChannel: (channel: string) => void;
   /** A right-click on a channel name: the omnibox with its actions, or Join it (#497). */
