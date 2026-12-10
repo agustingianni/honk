@@ -1025,7 +1025,7 @@ export class IrcManager {
       relay: (target, message) => this.relay(serverId, target, message),
     });
     const joins = new Joins({ fold });
-    // A remembered server joins its channels with the keys saved in state.json.
+    // The channels join with their keys: from the config file, or from state.json for a remembered server.
     for (const [channel, key] of Object.entries(server.config.channelKeys ?? {})) joins.useKey(channel, key);
     const asked = new AskedReplies({ fold });
     const handle: ServerHandle = new ServerHandle(server, createControl(whois, missed, missedDms, motd, away, history, joins, asked));
@@ -3524,6 +3524,19 @@ export class IrcManager {
   }
 
   /**
+   * /reload changed the keys in the file: a new or changed key joins its channel from now
+   * on, also after a reconnect, and a removed one no longer does. A channel honk is in
+   * keeps the key the Session knows.
+   */
+  private fileKeysChanged(serverId: string, before: ServerConfig["channelKeys"], after: ServerConfig["channelKeys"]): void {
+    const joins = this.handle(serverId).control.joins;
+    const fold = this.foldFor(serverId);
+    const kept = new Set(Object.keys(after ?? {}).map(fold));
+    for (const name of Object.keys(before ?? {})) if (!kept.has(fold(name))) joins.forgetKey(name);
+    this.useKeys(serverId, after);
+  }
+
+  /**
    * Joins these channels with these keys, by name, until honk is in them (#319).
    * `keepKnown`: not a channel honk has a key for already (see keyFor).
    */
@@ -4246,6 +4259,7 @@ export class IrcManager {
       password: config.password,
       authMethod: config.authMethod,
       channels,
+      channelKeys: this.channelKeys(this.handle(serverId), channels),
       tlsFingerprint: config.tlsFingerprint,
       tlsServerName: config.tlsServerName,
       ignore: config.ignore,
@@ -4347,6 +4361,7 @@ export class IrcManager {
       this.ownedByFile(entry.id);
       const trying = this.isTrying(entry.id);
       const reconnect = trying && (needsReconnect(server.config, config) || this.proxyMoved(entry.id, config));
+      this.fileKeysChanged(entry.id, server.config.channelKeys, config.channelKeys);
       setConfig(server, config);
       const conn = h.conn;
       if (conn && config.regainNick === false) conn.nickWatch.stopRegain();

@@ -26,7 +26,8 @@ import { parseIgnoreList } from "./irc/ignore.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
 import { appDisplay, readSettings, SETTING_KEYS, settingOf, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "./settings.ts";
-import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
+import { checkCommand, ConfigError, isNameList, isRecord, oneOf, readHighlights, readProxy } from "./configValues.ts";
+import { fitsJoin } from "./irc/protocol/splitter.ts";
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -521,9 +522,64 @@ function checkServerEntry(path: string, s: unknown, idx: number): void {
   if (given("port") && !(typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535)) {
     throw mustBe("port", "a whole number from 1 to 65535");
   }
-  if (given("channels") && !isNameList(entry.channels)) throw mustBe("channels", 'a list of channels, such as ["#honk"]');
   // Null too: readConfig passes "logExclude" on as it is.
   if (entry.logExclude !== undefined && !isNameList(entry.logExclude)) throw mustBe("logExclude", 'a list of names, such as ["#secret"]');
+}
+
+/**
+ * The "channels" of a server: a map from each channel to its settings, in the order honk
+ * joins them. A channel with a key (a channel password, +k) gives it as "key":
+ *
+ *   {"#honk": {}, "#locked": {"key": "sekrit"}}
+ *     -> channels ["#honk", "#locked"], channelKeys {"#locked": "sekrit"}
+ *
+ * The list of honk 0.3, ["#honk"], is an error that shows the map to write.
+ * An error never shows a key.
+ */
+export function readChannels(
+  path: string,
+  host: string,
+  value: unknown,
+): { channels: string[]; channelKeys?: Record<string, string> } {
+  if (value === undefined || value === null) return { channels: [] };
+  const where = `"channels" of ${host}`;
+  if (Array.isArray(value)) {
+    const names = value.filter((c) => typeof c === "string").map((c) => `${JSON.stringify(c)}: {}`);
+    const map = names.length > 0 ? `{ ${names.join(", ")} }` : "{}";
+    throw new ConfigError(`${path}: ${where} is a list. Write it as a map of channels: "channels": ${map}`);
+  }
+  if (!isRecord(value)) {
+    throw new ConfigError(`${path}: ${where} must be a map of channels, such as {"#honk": {}, "#locked": {"key": "sekrit"}}`);
+  }
+  // A name or a key a JOIN can carry: not empty, no space, comma or line break.
+  const word = (s: string) => s !== "" && fitsJoin({ name: s });
+  const channels: string[] = [];
+  const channelKeys: Record<string, string> = {};
+  // By lowercase: the server's casemapping is not known yet, and every one folds A-Z.
+  const seen = new Map<string, string>();
+  for (const [name, settings] of Object.entries(value)) {
+    if (!word(name)) {
+      throw new ConfigError(`${path}: ${where} has ${JSON.stringify(name)}, which can't be a channel: no spaces, commas or line breaks`);
+    }
+    const twin = seen.get(name.toLowerCase());
+    if (twin !== undefined) {
+      throw new ConfigError(`${path}: ${where} has ${JSON.stringify(twin)} and ${JSON.stringify(name)}, one channel to the server: keep one`);
+    }
+    seen.set(name.toLowerCase(), name);
+    if (!isRecord(settings)) {
+      throw new ConfigError(`${path}: ${JSON.stringify(name)} in ${where} must be {} or {"key": "..."}`);
+    }
+    for (const setting of Object.keys(settings)) {
+      if (setting !== "key") throw new ConfigError(`${path}: ${JSON.stringify(name)} in ${where} has ${JSON.stringify(setting)}: a channel takes only "key"`);
+    }
+    const key = settings.key;
+    if (key !== undefined && (typeof key !== "string" || !word(key))) {
+      throw new ConfigError(`${path}: the "key" of ${JSON.stringify(name)} in ${where} must be text with no spaces, commas or line breaks`);
+    }
+    channels.push(name);
+    if (key !== undefined) channelKeys[name] = key;
+  }
+  return Object.keys(channelKeys).length > 0 ? { channels, channelKeys } : { channels };
 }
 
 function readConfigFile(path: string): AppConfig | null {
@@ -616,7 +672,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         // Only these keys: a spread would read every key, and the schema test counts reads.
         authMethod: authMethodOf({ authMethod, password: s.password, passwordCommand: s.passwordCommand }),
         allowPlaintextPassword: s.allowPlaintextPassword === true,
-        channels: s.channels ?? [],
+        ...readChannels(path, s.host, (s as { channels?: unknown }).channels),
         autoConnect: s.autoConnect ?? true,
         logExclude: s.logExclude,
         highlights: readHighlights(path, s.highlights),

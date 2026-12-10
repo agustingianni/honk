@@ -33,8 +33,8 @@ export interface ServerConfig {
   allowPlaintextPassword?: boolean;
   channels?: string[];
   /**
-   * The keys of `channels`, by name, for a server honk remembers in state.json. Never read
-   * from the config file. honk joins each channel with its key.
+   * The keys of `channels`, by name: from the "key" of a channel in the config file, or
+   * from state.json for a server honk remembers. honk joins each channel with its key.
    */
   channelKeys?: Record<string, string>;
   autoConnect?: boolean;

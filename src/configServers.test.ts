@@ -31,7 +31,7 @@ test("the entry leaves out what the defaults already say", () => {
   expect(savedServer({ ...s, port: 7000, tls: false })).toEqual({ id: "a", host: "a.example", port: 7000, tls: false, nick: "goose" });
   expect(savedServer({ ...s, port: 6667, tls: true })).toEqual({ id: "a", host: "a.example", port: 6667, tls: true, nick: "goose" });
   expect(savedServer({ ...s, port: 6697, tls: false })).toEqual({ id: "a", host: "a.example", port: 6697, tls: false, nick: "goose" });
-  expect(savedServer({ ...s, port: 6697, tls: true, channels: ["#a"] }).channels).toEqual(["#a"]);
+  expect(savedServer({ ...s, port: 6697, tls: true, channels: ["#a"] }).channels).toEqual({ "#a": {} });
   // The Network's name, so the sidebar shows it before the server says it again.
   expect(savedServer({ ...s, name: "Anet", port: 6697, tls: true })).toEqual({ id: "a", name: "Anet", host: "a.example", nick: "goose" });
 });
@@ -61,8 +61,8 @@ test("the entry keeps the login: username, and a password with its authMethod (#
 });
 
 test("the entry is one line of JSON with spaces", () => {
-  expect(entryText({ ...otw, channels: ["#wargames", "#b"] })).toBe(
-    '{ "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames", "#b"] }',
+  expect(entryText({ ...otw, channels: { "#wargames": {}, "#b": { key: "k" } } })).toBe(
+    '{ "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose", "channels": { "#wargames": {}, "#b": { "key": "k" } } }',
   );
 });
 
@@ -75,7 +75,7 @@ test("the entry goes after the last server, indented like it, and the rest of th
   const before = `{
     "theme": "nord",
     "servers": [
-        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": ["#a]b"] }
+        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": { "#a]b": {} } }
     ],
     "mouse": false
 }
@@ -83,7 +83,7 @@ test("the entry goes after the last server, indented like it, and the rest of th
   expect(addServerToConfigText(before, otw)).toBe(`{
     "theme": "nord",
     "servers": [
-        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": ["#a]b"] },
+        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": { "#a]b": {} } },
         ${entryText(otw)}
     ],
     "mouse": false
@@ -327,7 +327,7 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   const text = `{
   "theme": "nord",
   "servers": [
-    { "id": "otw", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "password": "old", "channels": ["#wargames"] }
+    { "id": "otw", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "password": "old", "channels": { "#wargames": {} } }
   ]
 }
 `;
@@ -339,7 +339,7 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   expect(readFileSync(path, "utf-8")).toBe(text);
   expect(saveServerToConfig(path, entry, { login: true }).result).toBe("updated");
   // Only the login changed: the nick, the channels and the layout stay as written.
-  expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('["#wargames"]', '["#wargames"], "username": "goose"'));
+  expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('{ "#wargames": {} }', '{ "#wargames": {} }, "username": "goose"'));
   expect(modeOf(path)).toBe("600");
 
   chmodSync(path, 0o644);

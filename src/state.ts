@@ -35,6 +35,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type AddedServer, newServerId, sameHost, serversFor } from "./config.ts";
+import { isRecord } from "./configValues.ts";
 import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -137,10 +138,8 @@ export function loadState(path: string): HonkState {
   };
 }
 
-/** A JSON object: not null, not an array. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+/** Kept here too: configServers.ts and channelListStore.ts read it from state.ts. */
+export { isRecord };
 
 /** The actions with a number, renumbered. Anything else is none. */
 function recentActionsOf(value: unknown): Record<string, number> {

@@ -131,11 +131,24 @@
                 "description": "Send the password without TLS to a host that is not this machine."
               },
               "channels": {
-                "type": "array",
-                "items": {
-                  "type": "string"
+                "type": "object",
+                "description": "The channels to join, in order, each with its settings: {\"#honk\": {}, \"#locked\": {\"key\": \"sekrit\"}}.",
+                "propertyNames": {
+                  "minLength": 1,
+                  "pattern": "^[^ ,\\r\\n\\u0000]+$"
                 },
-                "description": "The channels to join, such as [\"#rust\", \"#honk\"]."
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "The channel's key (its password, mode +k), if it has one.",
+                      "minLength": 1,
+                      "pattern": "^[^ ,\\r\\n\\u0000]+$"
+                    }
+                  },
+                  "additionalProperties": false
+                }
               },
               "autoConnect": {
                 "type": "boolean",

@@ -60,6 +60,17 @@ has a `/` in it, as in soju's `goose/libera`. Otherwise, `via` names it:
 { "id": "libera", "host": "bouncer.lan", "nick": "goose", "via": "znc" }
 ```
 
+`channels` maps each channel to its settings, in the order honk joins them. A
+channel with a key (a channel password, mode +k) gives it as `key`:
+
+```json
+{ "id": "libera", "host": "irc.libera.chat", "nick": "goose",
+  "channels": { "#honk": {}, "#locked": { "key": "sekrit" } } }
+```
+
+A config with a key in it should be readable only by you: `chmod 600` it.
+`/save` does that for you when it writes a key.
+
 honk joins the `channels` at every start. A channel you close with `/close`
 or Alt+W stays closed until honk quits, also across reconnects, and honk never
 edits the config. To leave a channel for good, remove it from `channels`.
@@ -97,7 +108,7 @@ entries can't share an id: two accounts on one network, both named
 ```json
 { "id": "otw", "name": "OverTheWire", "host": "bouncer.lan", "port": 6667, "tls": false,
   "nick": "goose", "username": "goose/overthewire", "password": "hunter2", "authMethod": "sasl",
-  "channels": ["#social"] }
+  "channels": { "#social": {} } }
 ```
 
 ```

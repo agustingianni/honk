@@ -172,6 +172,11 @@ export class Joins {
     this.keys.set(this.host.fold(channel), { name: channel, key });
   }
 
+  /** Joins `channel` with no key from now on: its key left the config file. */
+  forgetKey(channel: string): void {
+    this.keys.delete(this.host.fold(channel));
+  }
+
   /** The key honk joins `channel` with, if it has one. */
   key(channel: string): string | undefined {
     return this.keys.get(this.host.fold(channel))?.key;

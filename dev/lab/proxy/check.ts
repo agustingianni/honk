@@ -321,8 +321,8 @@ function cases(): Case[] {
     { name: "soju: a wrong password stops honk", ca: true, config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, password: "wrong", port: 6697 })] }, want: /Login failed/ },
     { name: "soju: a password without TLS waits, also for a private address", config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6667, tls: false })] }, want: /Not logging in to soju:6667/ },
     { name: "soju: a password without TLS goes with allowPlaintextPassword", config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6667, tls: false, allowPlaintextPassword: true })] }, want: /Connected to soju:\d+ .*as goose\./ },
-    { name: "traffic: 2000 lines in, a paste of 60 out", config: { proxy: `socks5h://${DANTE}`, servers: [plainErgo({ channels: ["#flood"] })] }, want: { tls: false }, extra: traffic, timeoutMs: 20_000 },
-    { name: "dcc: an offer through a proxy names no address", config: { proxy: `socks5h://${DANTE}`, dcc: { enabled: true }, servers: [plainErgo({ channels: ["#dcc"] })] }, want: { tls: false }, extra: dccOffer },
+    { name: "traffic: 2000 lines in, a paste of 60 out", config: { proxy: `socks5h://${DANTE}`, servers: [plainErgo({ channels: { "#flood": {} } })] }, want: { tls: false }, extra: traffic, timeoutMs: 20_000 },
+    { name: "dcc: an offer through a proxy names no address", config: { proxy: `socks5h://${DANTE}`, dcc: { enabled: true }, servers: [plainErgo({ channels: { "#dcc": {} } })] }, want: { tls: false }, extra: dccOffer },
     {
       name: "microsocks stops and starts in the middle of a session",
       hostOnly: true,

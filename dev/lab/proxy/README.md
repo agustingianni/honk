@@ -154,7 +154,7 @@ ONION=$(docker compose exec -T tor cat /var/lib/tor/irc/hostname)
 mkdir -p /tmp/honk-tor/data /tmp/honk-tor/state
 cat > /tmp/honk-tor/config.json <<JSON
 { "proxy": "socks5h://127.0.0.1:17290",
-  "servers": [ { "id": "onion", "host": "$ONION", "port": 6667, "tls": false, "nick": "goose", "channels": ["#honk"] } ] }
+  "servers": [ { "id": "onion", "host": "$ONION", "port": 6667, "tls": false, "nick": "goose", "channels": { "#honk": {} } } ] }
 JSON
 XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../../../src/index.tsx --config /tmp/honk-tor/config.json
 ```

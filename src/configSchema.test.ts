@@ -92,9 +92,17 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
           if (s) out.push(...problems(s, v, `${at}/${key}`));
         }
         break;
+      case "propertyNames":
+        for (const key of Object.keys(value as object)) out.push(...problems(rule as Schema, key, `${at}/${key}`));
+        break;
       case "additionalProperties": {
         const known = (schema.properties ?? {}) as Record<string, Schema>;
-        for (const key of Object.keys(value as object)) if (!(key in known)) out.push(`${at}/${key}: unknown key`);
+        for (const [key, v] of Object.entries(value as object)) {
+          if (key in known) continue;
+          // false: no other key. A schema: each other key's value follows it (a map, such as "channels").
+          if (rule === false) out.push(`${at}/${key}: unknown key`);
+          else out.push(...problems(rule as Schema, v, `${at}/${key}`));
+        }
         break;
       }
       default:
@@ -238,7 +246,7 @@ describe("configSchema", () => {
           serverPasswordCommand: ["pass", "show", "soju"],
           authMethod: "scram",
           allowPlaintextPassword: false,
-          channels: ["#honk"],
+          channels: { "#honk": {}, "#locked": { key: "sekrit" } },
           autoConnect: false,
           logExclude: ["#secret"],
           highlights: ["deploy"],
@@ -386,4 +394,10 @@ describe("configSchema", () => {
     expect(enums.length).toBeGreaterThan(5);
     expect(enums.filter((values) => values.includes(null))).toEqual([]);
   });
+});
+
+test("the schema refuses a channel name honk refuses", () => {
+  const schema = configSchema();
+  expect(problems(schema, { servers: [{ host: "h", channels: { "#a,#b": {} } }] }).length).toBeGreaterThan(0);
+  expect(problems(schema, { servers: [{ host: "h", channels: { "#ok": { key: "k" } } }] })).toEqual([]);
 });
