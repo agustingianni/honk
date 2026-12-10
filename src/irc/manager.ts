@@ -49,7 +49,7 @@ import { andList, type MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
-import { joinOnEnterText, kickedText } from "./commands.ts";
+import { joinOnEnterText, notJoinedText } from "./commands.ts";
 import {
   backOnlineText,
   configRenameHint,
@@ -271,6 +271,13 @@ function isRecent(t: { time: number; timeFromServer: boolean }, now: number): bo
  * says it in words instead.
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
+
+/**
+ * The refusals of a JOIN honk sent by itself that open the channel dimmed (see
+ * openRefused): you must act, so a reconnect does not try it again. A full channel or a
+ * login that is still to come may let you in on the next try.
+ */
+const OPENS_REFUSED = new Set(["err_badchannelkey", "err_inviteonlychan", "err_bannedfromchan"]);
 /** For the NickServ method on a server that offers SASL (see hintSasl). */
 const SASL_HINT =
   'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
@@ -602,6 +609,10 @@ export class IrcManager {
       this.active = { serverId, buffer: STATUS_KEY };
     },
     showFirstChannel: (serverId) => this.showFirstChannel(serverId),
+    showRefused: (serverId, channel) => {
+      // The *status shows while honk waits: the refused channel takes its place.
+      if (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER) this.setActive(serverId, channel);
+    },
   });
   /** The focus moved in this run (setActive), so `active` is not just the first *status. */
   private activeChosen = false;
@@ -2057,10 +2068,13 @@ export class IrcManager {
       want.push(joinKey ? { name, key: joinKey } : { name });
     }
     if (want.length === 0) return;
+    const refused = new Set<string>();
     for (const r of session.join(want).refused) {
+      refused.add(r.name);
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
       this.reopen.joinFailed(serverId, r.name);
     }
+    h.control.joins.sentAuto(want.flatMap((c) => (refused.has(c.name) ? [] : [c.name])));
   }
 
   /**
@@ -2382,7 +2396,7 @@ export class IrcManager {
     const server = h.state;
     this.endInvite(server, channel);
     if (buf?.kicked || buf?.joinOnEnter) {
-      putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, joinOnEnter: false });
+      putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, needsKey: false, joinOnEnter: false });
     }
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
@@ -2915,10 +2929,17 @@ export class IrcManager {
     if (joining) {
       const joins = h.control.joins;
       requested = joins.takeAsked(joining);
+      const needsKey = name === "err_badchannelkey";
+      const auto = joins.takeAuto(joining);
       // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
       if (joins.isCycling(joining)) {
         h.conn?.users.forget(joining);
-        this.onKicked(h, joining, joins.key(joining));
+        this.onKicked(h, joining, joins.key(joining), needsKey);
+      } else if (auto && OPENS_REFUSED.has(name)) {
+        // Before Reopen gives up on it: a refused channel that was on screen shows, dimmed.
+        this.openRefused(h, joining, needsKey);
+      } else {
+        this.refusedAgain(h, joining, needsKey);
       }
       this.reopen.joinFailed(serverId, joining);
     }
@@ -3359,14 +3380,47 @@ export class IrcManager {
     this.emit();
   }
 
-  /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
-  private onKicked(h: ServerHandle, channel: string, joinKeyword: string | undefined): void {
+  /**
+   * The server refused a channel honk joined by itself at connect (one of the config, or
+   * one saved in state.json) for a reason you must fix: a key, an invite, a ban (see
+   * OPENS_REFUSED). Its buffer opens, dimmed, as after a kick, so the error shows in it
+   * and you can close it, which stops honk joining it:
+   *
+   *   honk -> JOIN #locked                        (saved, but not its key)
+   *   :srv 475 goose #locked :Cannot join channel (+k)
+   *   #locked (dimmed): "Can't join #locked: it needs a key. Type /join #locked <key>."
+   *
+   * A reconnect does not try it again; a /join does.
+   */
+  private openRefused(h: ServerHandle, channel: string, needsKey: boolean): void {
+    if (this.ensureBuffer(h, channel, "channel", true)) {
+      this.onKicked(h, channel, h.control.joins.key(channel), needsKey);
+    }
+  }
+
+  /**
+   * A /join of a dimmed `channel` was refused again: it asks for a key only when the
+   * server wants one, so a 475 and then a ban (474) stops asking for the key.
+   */
+  private refusedAgain(h: ServerHandle, channel: string, needsKey: boolean): void {
+    const key = this.bufferKey(h.state.id, channel);
+    const buf = h.state.buffers[key];
+    if (!buf?.kicked || !!buf.needsKey === needsKey) return;
+    putBuffer(h.state, key, { ...buf, needsKey });
+    this.emit();
+  }
+
+  /**
+   * You were kicked from `channel`, or a JOIN honk sent was refused (`needsKey` for a
+   * 475). A channel you closed stays closed; an open one is marked.
+   */
+  private onKicked(h: ServerHandle, channel: string, joinKeyword: string | undefined, needsKey = false): void {
     h.control.joins.kicked(channel, joinKeyword);
     const server = h.state;
     const key = this.bufferKey(server.id, channel);
     const buf = server.buffers[key];
     if (!buf) return;
-    putBuffer(server, key, { ...buf, kicked: true });
+    putBuffer(server, key, { ...buf, kicked: true, needsKey });
     this.emit();
   }
 
@@ -4945,9 +4999,7 @@ export class IrcManager {
     const server = this.handles.get(serverId)?.state;
     const buf = findBuffer(server, target);
     if (!server || !buf) return undefined;
-    if (buf.kicked) return kickedText(buf.name);
-    if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
-    return undefined;
+    return notJoinedText(buf, server.name);
   }
 
   /**

@@ -423,10 +423,19 @@ export interface BufferState {
    */
   scrollbackFull?: boolean;
   /**
-   * A channel you were kicked from: it stays open, dimmed, until any JOIN of yours
-   * (a /join) brings it back. Text typed in it is not sent. See Membership.kick.
+   * A channel you are not in: you were kicked from it, or the server refused, for a key,
+   * an invite or a ban, a JOIN that honk sent by itself (not a /join of yours) for a
+   * channel of the config or of state.json. It stays open,
+   * dimmed, until any JOIN of yours (a /join) brings it back, and a reconnect does not
+   * join it. Text typed in it is not sent. See Membership.kick and IrcManager.openRefused.
    */
   kicked?: boolean;
+  /**
+   * A dimmed (`kicked`) channel that the server refused for a key (475): its input and
+   * menu ask for the key, as a /join without one fails again. Any JOIN of yours, a kick,
+   * or a refusal for another reason ends it. It means nothing without `kicked`.
+   */
+  needsKey?: boolean;
   /**
    * A channel of a link on the command line, which a web page may have chosen: honk
    * has not joined it, and joins it when you press Enter in it. Until then it is not

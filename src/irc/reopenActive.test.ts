@@ -18,6 +18,9 @@ const named = (serverId: string, buffer: string): NamedBuffer => ({ serverId, bu
 const active = () => m.getSnapshot().active;
 /** Waits for the snapshot, which the manager updates in a microtask. */
 const settle = () => Bun.sleep(0);
+/** True when `channel` on `id` is open, dimmed: honk is not in it (refused, or kicked). */
+const dimmed = (id: string, channel: string) =>
+  findBuffer(m.getSnapshot().servers.find((s) => s.id === id), channel)?.kicked === true;
 const joined = (id: string, channel: string) =>
   Boolean(findBuffer(m.getSnapshot().servers.find((s) => s.id === id), channel));
 
@@ -99,13 +102,13 @@ test("before the focus first moves, nothing is saved: the *status honk starts on
   expect(m.activeToSave()).toEqual(named("alpha", "#go"));
 });
 
-test("a saved channel that cannot be joined: honk stops waiting and shows the first channel", async () => {
+test("a saved channel the server refuses (a ban): it shows dimmed, with the reason in it", async () => {
   beta.ban("#rust");
   await start(named("beta", "#rust"));
   await m.connectServer("beta");
-  await until(() => active()?.buffer === "#go");
-  expect(active()).toEqual(at("beta", "#go"));
-  expect(m.activeToSave()).toEqual(named("beta", "#go"));
+  await until(() => dimmed("beta", "#rust"));
+  expect(active()).toEqual(at("beta", "#rust"));
+  expect(m.activeToSave()).toEqual(named("beta", "#rust"));
 });
 
 test("a saved channel past the server's CHANLIMIT: honk stops waiting and shows the first channel", async () => {
@@ -118,7 +121,7 @@ test("a saved channel past the server's CHANLIMIT: honk stops waiting and shows 
   expect(m.activeToSave()).toEqual(named("beta", "#go"));
 });
 
-test("a saved channel that cannot be joined, with no other channel: the *status on screen is saved", async () => {
+test("a saved channel the server refuses, with no other channel: it shows dimmed", async () => {
   beta.ban("#rust");
   m = new IrcManager();
   m.restoreActive(named("beta", "#rust"));
@@ -126,8 +129,8 @@ test("a saved channel that cannot be joined, with no other channel: the *status 
   await settle();
   expect(m.activeToSave()).toEqual(named("beta", "#rust"));
   await m.connectServer("beta");
-  await until(() => m.activeToSave()?.buffer !== "#rust");
-  expect(m.activeToSave()).toEqual(named("beta", STATUS_BUFFER));
+  await until(() => dimmed("beta", "#rust"));
+  expect(m.activeToSave()).toEqual(named("beta", "#rust"));
 });
 
 test("a saved channel the server forwards opens as the channel it forwards to", async () => {

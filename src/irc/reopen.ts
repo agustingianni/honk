@@ -32,6 +32,8 @@ export interface ReopenHost {
   showStatusWhileWaiting(serverId: string): void;
   /** The channel to reopen could not be joined: see showFirstChannel in manager.ts. */
   showFirstChannel(serverId: string): void;
+  /** The channel to reopen was refused, and opened dimmed with the reason (see openRefused in manager.ts): it shows. */
+  showRefused(serverId: string, channel: string): void;
 }
 
 export class Reopen {
@@ -80,11 +82,15 @@ export class Reopen {
     if (this.isReopen(serverId, from)) this.target = { serverId, buffer: to };
   }
 
-  /** `channel` could not be joined: if honk waits for it, it stops waiting. */
+  /**
+   * `channel` could not be joined: if honk waits for it, it stops waiting. It shows
+   * anyway if it opened dimmed, with the reason in it; else the first channel shows.
+   */
   joinFailed(serverId: string, channel: string): void {
     if (!this.isReopen(serverId, channel)) return;
     this.target = null;
-    this.host.showFirstChannel(serverId);
+    if (this.host.hasBuffer(serverId, channel)) this.host.showRefused(serverId, channel);
+    else this.host.showFirstChannel(serverId);
   }
 
   /** The focus moved: the buffer you chose shows, not the one honk waited for. */

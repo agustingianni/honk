@@ -13,7 +13,7 @@ import {
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/protocol/casemapping.ts";
 import { channelNames, hasBuffer } from "../irc/buffers.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
-import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
+import { holdsPassword, notJoinedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
@@ -1101,11 +1101,7 @@ export function ChatPane({
   const typingFits = (width: number) => typingLabel !== "" && width + 1 + cellWidth(typingLabel) <= inputRoom;
   const typingShown = typingFits(cellWidth(inputValue));
   // The empty input's hint. In a narrow pane, who is typing takes its place.
-  const placeholder = buffer?.kicked
-    ? kickedText(buffer.name, "...")
-    : buffer?.joinOnEnter
-      ? joinOnEnterText(buffer.name, undefined, "...")
-      : "Message or /help...";
+  const placeholder = (buffer && notJoinedText(buffer, undefined, "...")) ?? "Message or /help...";
   const placeholderShown = inputValue !== "" || !typingShown || typingFits(cellWidth(placeholder));
 
   const handleInput = (val: string) => {
