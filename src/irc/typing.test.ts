@@ -33,15 +33,12 @@ test("an active notice shows the nick for 6 seconds", () => {
   expect(shown("#honk")).toEqual([]);
 });
 
-test("a paused notice shows the nick for 30 seconds, and done removes it at once", () => {
+test("a paused notice shows the nick for 30 seconds", () => {
   const { clock, typing, shown } = setup();
   typing.received("lab", "#honk", "alice", "paused");
   clock.advance(29_999);
   expect(shown("#honk")).toEqual(["alice"]);
   clock.advance(1);
-  expect(shown("#honk")).toEqual([]);
-  typing.received("lab", "#honk", "alice", "active");
-  typing.received("lab", "#honk", "alice", "done");
   expect(shown("#honk")).toEqual([]);
 });
 

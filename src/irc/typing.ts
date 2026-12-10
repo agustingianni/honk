@@ -77,10 +77,8 @@ export class Typing {
   /** A `+typing` notice from `nick` in Buffer `buffer` (its key). */
   received(serverId: string, buffer: string, nick: string, state: TypingState): void {
     if (state === "done") return this.stopped(serverId, buffer, nick);
-    const server = this.host.server(serverId);
-    if (!findBuffer(server, buffer)) return;
     const { shown } = this.of(serverId);
-    const folded = nameKey(nick, casemappingOf(server));
+    const folded = this.fold(serverId, nick);
     const key = `${buffer}\0${folded}`;
     this.clock.clearTimeout(shown.get(key)?.timer);
     const timer = this.clock.setTimeout(() => this.end(serverId, key), state === "active" ? ACTIVE_FOR_MS : PAUSED_FOR_MS);
@@ -90,7 +88,7 @@ export class Typing {
 
   /** `nick` stopped typing in Buffer `buffer`: a done notice, or a message from them. */
   stopped(serverId: string, buffer: string, nick: string): void {
-    if (this.someoneTypes(serverId)) this.end(serverId, `${buffer}\0${this.fold(serverId, nick)}`);
+    this.end(serverId, `${buffer}\0${this.fold(serverId, nick)}`);
   }
 
   /** `nick` left the server (QUIT), or took a new nick: it types nowhere now. */
