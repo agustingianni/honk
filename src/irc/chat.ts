@@ -64,6 +64,8 @@ export interface ChatHost {
    * (#769); else `message` itself. See bridges.ts.
    */
   relay(serverId: string, source: string | undefined, target: string, message: ChatMessage): ChatMessage;
+  /** True if the server has Bridge bots, so a line may be relayed. */
+  hasBridges(serverId: string): boolean;
 }
 
 export class Chat {
@@ -174,7 +176,8 @@ export class Chat {
       isHistory: false,
       ...this.botFlag(serverId, from, tags, isSelf),
     });
-    const message = isSelf ? raw : relayedWithPrefix(raw, text, (m) => this.host.relay(serverId, source, target, m));
+    const relays = !isSelf && this.host.hasBridges(serverId);
+    const message = relays ? relayedWithPrefix(raw, text, (m) => this.host.relay(serverId, source, target, m)) : raw;
     const isMention = !isSelf && this.otherWrote(serverId, from, target, message.relay ? message.text : text);
     this.host.show(serverId, target, { ...message, isMention });
     this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });

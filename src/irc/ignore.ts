@@ -70,7 +70,7 @@ function ignoreEntryText(entry: IgnoreEntry): string {
  *   "*@1.2.3.4"       -> ["*", "*", "1.2.3.4"]
  *   "bob!~bob"        -> ["bob", "~bob", "*"]
  */
-function maskParts(mask: string): [string, string, string] {
+export function maskParts(mask: string): [string, string, string] {
   const at = mask.indexOf("@");
   const left = at === -1 ? mask : mask.slice(0, at);
   const host = at === -1 ? "*" : mask.slice(at + 1);

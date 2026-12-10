@@ -6,7 +6,7 @@ import {
   entryText,
   existingServer,
   loginKeys,
-  saveIgnoreToConfig,
+  saveListToConfig,
   savedServer,
   saveServerToConfig,
   setIgnoreInConfigText,
@@ -192,7 +192,7 @@ test("a saved password makes the file 0600, also through a symlink; without one 
   expect(lstatSync(link).isSymbolicLink()).toBe(true);
   expect(readdirSync(join(dir, "dotfiles"))).toEqual(["honk.json"]);
   // A later /ignore rewrites the file and keeps it 0600.
-  expect(saveIgnoreToConfig(link, otw.id, ["spambot"])).toBe(true);
+  expect(saveListToConfig(link, otw.id, { ignore: ["spambot"] })).toBe(true);
   expect(modeOf(real)).toBe("600");
   expect(JSON.parse(readFileSync(real, "utf-8")).servers[1]).toMatchObject({ password: "hunter2", ignore: ["spambot"] });
 });
@@ -237,13 +237,15 @@ test("setIgnoreInConfigText replaces a list that is there, finds the server by i
   expect(() => setIgnoreInConfigText("{ nope", "a.net", [])).toThrow("not valid JSON");
 });
 
-test("saveIgnoreToConfig writes the file, and says false for a server it does not have", () => {
+test("saveListToConfig writes the file, and says false for a server it does not have", () => {
   const path = join(tempDir("ignore-config"), "config.json");
-  expect(saveIgnoreToConfig(path, "lab", ["bob"])).toBe(false);
+  expect(saveListToConfig(path, "lab", { ignore: ["bob"] })).toBe(false);
   writeFileSync(path, '{ "servers": [ { "id": "lab", "host": "h" } ] }\n');
-  expect(saveIgnoreToConfig(path, "lab", ["bob"])).toBe(true);
+  expect(saveListToConfig(path, "lab", { ignore: ["bob"] })).toBe(true);
   expect(readFileSync(path, "utf-8")).toBe('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["bob"] } ] }\n');
-  expect(saveIgnoreToConfig(path, "other", ["bob"])).toBe(false);
+  expect(saveListToConfig(path, "lab", { bridges: ["d"] })).toBe(true);
+  expect(readFileSync(path, "utf-8")).toBe('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["bob"], "bridges": ["d"] } ] }\n');
+  expect(saveListToConfig(path, "other", { ignore: ["bob"] })).toBe(false);
 });
 
 const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";

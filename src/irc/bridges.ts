@@ -12,7 +12,8 @@
  */
 
 import type { ChatMessage } from "../types.ts";
-import { compileIgnoreList, type IgnoreMatcher, isIgnored } from "./ignore.ts";
+import { stripIrcFormatting } from "../notify.ts";
+import { type IgnoreMatcher, isIgnored, maskParts } from "./ignore.ts";
 import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
 
 /** A mIRC formatting code: bold, color, reset and so on. */
@@ -26,8 +27,12 @@ const CODE = String.raw`(?:[\x02\x0f\x11\x16\x1d\x1e\x1f]|\x03(?:\d{1,2}(?:,\d{1
  */
 const RELAYED = new RegExp(`^${CODE}(?:\\[[^\\]]*[A-Za-z][^\\]]*\\]${CODE} ${CODE})?<([^>]+)>${CODE} ([\\s\\S]*)$`);
 
-/** Characters a bridge puts in a name so that the IRC user with that nick is not pinged. */
-const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
+/**
+ * The zero-width characters a bridge puts in a name so that the IRC user with that nick
+ * is not pinged. The Log's search leaves them out too (see search.ts).
+ */
+export const INVISIBLE_CODES = [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff] as const;
+const INVISIBLE = new RegExp(`[${INVISIBLE_CODES.map((c) => String.fromCharCode(c)).join("")}]`, "g");
 
 /**
  * The real name and the text of a bridged line, or undefined when the text is in no
@@ -41,20 +46,25 @@ const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
 export function parseRelayed(text: string): { name: string; text: string } | undefined {
   const match = RELAYED.exec(text);
   if (!match) return undefined;
-  const name = match[1]!.replace(new RegExp(CODE, "g"), "").replace(INVISIBLE, "").trim();
+  const name = stripIrcFormatting(match[1]!).replace(INVISIBLE, "").trim();
   return name ? { name, text: match[2]! } : undefined;
 }
 
 /**
- * The "bridges" of a Server, folded with its casemapping and compiled: the nick, user
- * and host of each entry. An entry is a nick or a nick!user@host mask, as in "ignore".
+ * The nick an entry of "bridges" names, as the Log can match it: "d" and "d!*@*" name
+ * "d". Undefined for a mask with a wildcard in its nick, or one that limits the user or
+ * host, which matches no Log row (see isBridgeBot).
+ *
+ *   "d" -> "d"     "d!*@bridge.example.org" -> undefined     "relay*" -> undefined
  */
-export function compileBridges(list: readonly string[], mapping: Casemapping): IgnoreMatcher[] {
-  return compileIgnoreList(list, mapping);
+export function bridgeEntryNick(entry: string): string | undefined {
+  const [nick, user, host] = maskParts(entry);
+  return /[*?]/.test(nick) || user !== "*" || host !== "*" ? undefined : nick;
 }
 
 /**
- * True if `source` is a Bridge bot. A live line has "nick!user@host", and each part of
+ * True if `source` is a Bridge bot, by the "bridges" compiled with compileIgnoreList
+ * (an entry is a nick or a nick!user@host mask, as in "ignore"). A live line has "nick!user@host", and each part of
  * a mask must match. A line from the Log has only its nick: a mask that limits the user
  * or host never matches it, as in "ignore", so a fake bot's line in the Log stays its own:
  *

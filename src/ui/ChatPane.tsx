@@ -647,7 +647,7 @@ function NickLabel({
  * after it, dimmed: "alice@d" (#769).
  */
 function RelayedNick({ nick, relay, width, underline = false }: { nick: string; relay?: string; width: number; underline?: boolean }) {
-  const shown = truncate(relay ? `${nick}${relaySuffix({ relay: { bot: relay } })}` : nick, width);
+  const shown = truncate(nick + relaySuffix(relay), width);
   const name = shown.slice(0, nick.length);
   const suffix = shown.slice(nick.length);
   return (

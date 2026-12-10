@@ -7,7 +7,7 @@
 import { keyName } from "../keys.ts";
 import { theme } from "../theme.ts";
 import { bufferKey, canPin, channelMember, findBuffer, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
-import { hasMask } from "../irc/ignore.ts";
+import { hasMask, maskParts } from "../irc/ignore.ts";
 import { STATUS_BUFFER, sameNick, viaServer } from "../irc/names.ts";
 import { isPinned } from "../irc/pins.ts";
 import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
@@ -343,42 +343,6 @@ export interface NickMenu {
 }
 
 /**
- * The actions for the name of a Relayed line (#769), which is not on IRC: Search its
- * messages (when the Log is on), Ignore or Unignore it, and Whois its Bridge bot. A
- * name with a space gets only the Whois.
- *
- *   alice, relayed by d -> Search alice's messages, Ignore alice, Whois d
- */
-function relayedNickActions(
-  { nick, buffer, relay }: NickMenu & { relay: string },
-  row: (verb: string) => OmniboxItem,
-  server: ServerState,
-  ctx: NickContext,
-): OmniboxItem[] {
-  const rows: OmniboxItem[] = [];
-  // "from:" and /ignore take one word: a name with a space gets only the Whois.
-  const oneWord = !/\s/.test(nick);
-  const { onSearch } = ctx;
-  if (onSearch && oneWord) {
-    rows.push({
-      id: "nick-search",
-      label: `Search ${nick}'s messages`,
-      detail: "the log",
-      keepOpen: true,
-      onSelect: () => onSearch(`from:${nick} on:${server.id}`),
-    });
-  }
-  if (server.config.host && oneWord) rows.push(row(hasMask(server.config.ignore ?? [], nick, server.casemapping) ? "Unignore" : "Ignore"));
-  rows.push({
-    id: "nick-whois",
-    label: `Whois ${relay}`,
-    detail: server.name,
-    onSelect: () => ctx.onRunCommandOn(server.id, `/whois ${relay}`, buffer),
-  });
-  return rows;
-}
-
-/**
  * The actions for a right-clicked nick (#27), in this order: Message (open the DM),
  * Whois, Search their messages (when the Log is on), Send a File (when DCC is on),
  * Ignore or Unignore. In a channel where you are an operator, also Op or Deop, Halfop or
@@ -389,33 +353,42 @@ function relayedNickActions(
  *   alice (voiced) in #rust, where you have "@" -> Message alice, Whois alice,
  *     Search alice's messages, Ignore alice, Op alice, Devoice alice, Kick alice,
  *     Ban alice, Kickban alice
+ *
+ * The name of a Relayed line (#769) is not on IRC: it gets only Search and Ignore, and
+ * Whois of its Bridge bot. "from:" and /ignore take one word, so a name with a space
+ * gets only the Whois.
+ *
+ *   alice, relayed by d -> Search alice's messages, Ignore alice, Whois d
  */
 export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContext): OmniboxItem[] {
-  const { nick, buffer } = menu;
+  const { nick, buffer, relay } = menu;
   /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
-  const row = (verb: string, detail = server.name): OmniboxItem => ({
+  const row = (verb: string, detail = server.name, who = nick): OmniboxItem => ({
     id: `nick-${verb.toLowerCase()}`,
-    label: `${verb} ${nick}`,
+    label: `${verb} ${who}`,
     detail,
-    onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
+    onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${who}`, buffer),
   });
+  const { onSearch } = ctx;
+  const search: OmniboxItem[] = onSearch
+    ? [{
+        id: "nick-search",
+        label: `Search ${nick}'s messages`,
+        detail: "the log",
+        keepOpen: true,
+        onSelect: () => onSearch(`from:${nick} on:${server.id}`),
+      }]
+    : [];
+  // The ignore list is kept in the config of a real server; the demo has none.
+  const ignore = server.config.host ? [row(hasMask(server.config.ignore ?? [], nick, server.casemapping) ? "Unignore" : "Ignore")] : [];
+  if (relay) return [...(/\s/.test(nick) ? [] : [...search, ...ignore]), row("Whois", server.name, relay)];
   const whois = row("Whois");
-  if (menu.relay) return relayedNickActions({ ...menu, relay: menu.relay }, row, server, ctx);
   if (sameNick(nick, server.nick, server.casemapping)) return [whois];
   const rows: OmniboxItem[] = [
     { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => ctx.onOpenDm(server.id, nick) },
     whois,
+    ...search,
   ];
-  const { onSearch } = ctx;
-  if (onSearch) {
-    rows.push({
-      id: "nick-search",
-      label: `Search ${nick}'s messages`,
-      detail: "the log",
-      keepOpen: true,
-      onSelect: () => onSearch(`from:${nick} on:${server.id}`),
-    });
-  }
   if (ctx.dcc) {
     rows.push({
       id: "nick-dcc-send",
@@ -425,15 +398,13 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
       onSelect: () => ctx.onFill(`/dcc send ${nick} `, { serverId: server.id, buffer }),
     });
   }
-  // The ignore list is kept in the config of a real server; the demo has none.
+  rows.push(...ignore);
   if (server.config.host) {
-    const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
-    rows.push(row(ignored ? "Unignore" : "Ignore"));
     const { onSetBridges } = ctx;
     if (onSetBridges) {
       const list = server.config.bridges ?? [];
       // An entry is a nick or a mask: "d" or "d!*@bridge.example.org".
-      const others = list.filter((entry) => !sameNick(entry.split(/[!@]/)[0]!, nick, server.casemapping));
+      const others = list.filter((entry) => !sameNick(maskParts(entry)[0], nick, server.casemapping));
       const bridge = others.length < list.length;
       rows.push({
         id: "nick-bridge",

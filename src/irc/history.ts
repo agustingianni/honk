@@ -344,6 +344,8 @@ export interface HistoryHost {
   ignored(source: string | undefined, type: IgnoreType | undefined): boolean;
   /** `message`, from `source` in `target`, as a Relayed line when a Bridge bot sent it (#769); else `message`. */
   relay(source: string | undefined, target: string, message: ChatMessage): ChatMessage;
+  /** True if the server has Bridge bots, so a line may be relayed. */
+  hasBridges(): boolean;
 }
 
 /**
@@ -518,7 +520,8 @@ export class History {
         ...(tags.bot && !isSelf && !event && { bot: true }),
       });
       const sent = ctcp ? ctcp.text : rawText;
-      const shown = isSelf || event ? raw : relayedWithPrefix(raw, sent, (m) => this.host.relay(msg.source, target, m));
+      const relays = !isSelf && !event && this.host.hasBridges();
+      const shown = relays ? relayedWithPrefix(raw, sent, (m) => this.host.relay(msg.source, target, m)) : raw;
       // A line of someone you ignore goes to the Log only (#361), as does a Relayed
       // line whose real name you ignore.
       const type = ignoreTypeOf(cmd.toLowerCase(), ctcp);

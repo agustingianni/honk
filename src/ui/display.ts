@@ -226,11 +226,11 @@ export function botMark(m: { bot?: boolean }): string {
 }
 
 /**
- * What follows the name of a Relayed line in the nick column, dimmed: "@" and its
- * Bridge bot, such as "@d" in "alice@d" (#769). "" for any other Line.
+ * What follows the name of a Relayed line, dimmed in the nick column: "@" and its
+ * Bridge bot `bot`, such as "@d" in "alice@d" (#769). "" with no bot.
  */
-export function relaySuffix(m: { relay?: { bot: string } }): string {
-  return m.relay ? `@${m.relay.bot}` : "";
+export function relaySuffix(bot: string | undefined): string {
+  return bot ? `@${bot}` : "";
 }
 
 /** The cells a nick gets in `width` cells after `mark` (see botMark), at least 1. */

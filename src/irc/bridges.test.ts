@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
-import { compileBridges, isBridgeBot, parseRelayed, rawLine, relayedLine } from "./bridges.ts";
+import { bridgeEntryNick, isBridgeBot, parseRelayed, rawLine, relayedLine } from "./bridges.ts";
+import { compileIgnoreList } from "./ignore.ts";
 
 describe("parseRelayed", () => {
   test("reads the discord-irc format", () => {
@@ -39,7 +40,7 @@ describe("parseRelayed", () => {
 });
 
 describe("isBridgeBot", () => {
-  const isBot = (list: string[], source: string) => isBridgeBot(compileBridges(list, "rfc1459"), source, "rfc1459");
+  const isBot = (list: string[], source: string) => isBridgeBot(compileIgnoreList(list, "rfc1459"), source, "rfc1459");
 
   test("a nick in the list is a bridge bot, in any case", () => {
     expect(isBot(["d"], "D!relay@bridge.example.org")).toBe(true);
@@ -84,4 +85,11 @@ describe("relayedLine and rawLine", () => {
     const relayed = relayedLine(line("[discord] <alice> morning", { bot: true }))!;
     expect(rawLine(relayed)).toEqual(line("[discord] <alice> morning", { bot: true }));
   });
+});
+
+test("bridgeEntryNick names the nick an entry matches in the Log", () => {
+  expect(bridgeEntryNick("d")).toBe("d");
+  expect(bridgeEntryNick("d!*@*")).toBe("d");
+  expect(bridgeEntryNick("d!*@bridge.example.org")).toBeUndefined();
+  expect(bridgeEntryNick("relay*")).toBeUndefined();
 });

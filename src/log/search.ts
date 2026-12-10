@@ -23,9 +23,9 @@
 
 import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/protocol/casemapping.ts";
-import { parseRelayed } from "../irc/bridges.ts";
+import { INVISIBLE_CODES, parseRelayed } from "../irc/bridges.ts";
 import { stripIrcFormatting } from "../notify.ts";
-import type { ModeSyntax } from "../types.ts";
+import type { ChatMessage, ModeSyntax } from "../types.ts";
 import { IS_CHAT, plainOf } from "./schema.ts";
 import { linesBeside, modeSyntaxOf, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
@@ -159,8 +159,11 @@ export interface LogContext {
   /** The Network's 005 PREFIX and CHANMODES, if the Log has them, to read its mode lines. */
   modeSyntax?: ModeSyntax;
   lines: StoredLine[];
-  /** The nicks of the Bridge bots of its Server, filled in by the app (#769). See storedMessages. */
-  bridges?: readonly string[];
+  /**
+   * Turns a Bridge bot's Line into a Relayed line (#769), for storedMessages. The app
+   * adds it from the Core (IrcManager.relayStored); the Log has no config.
+   */
+  relay?: (m: ChatMessage) => ChatMessage;
   /** The index of the hit in `lines`. */
   match: number;
 }
@@ -244,11 +247,20 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
     const name = query.from.replace(/[\\%_]/g, (c) => `\\${c}`);
     const visible = INVISIBLE_CODES.reduce((sql, code) => `replace(${sql}, char(${code}), '')`, plainOf("m"));
     const byBot = bots.map(() => "(n.config_id = ? AND m.nick = ? COLLATE NOCASE)").join(" OR ");
+    // The test on the row itself first, so the joins run only for a bot's lines. The
+    // LIKEs are a first filter: relayedHit reads the format.
     where.push(
-      `(m.nick = ? COLLATE NOCASE OR (m.kind = 'message' AND b.kind = 'channel' AND (${byBot})` +
+      `(m.nick = ? COLLATE NOCASE OR (m.kind = 'message' AND m.nick COLLATE NOCASE IN (${bots.map(() => "?").join(", ")})` +
+        ` AND b.kind = 'channel' AND (${byBot})` +
         ` AND (${visible} LIKE ? ESCAPE '\\' OR ${visible} LIKE ? ESCAPE '\\')))`,
     );
-    params.push(query.from, ...bots.flatMap((b) => [b.serverId, b.nick]), `<${name}> %`, `[%] <${name}> %`);
+    params.push(
+      query.from,
+      ...bots.map((b) => b.nick),
+      ...bots.flatMap((b) => [b.serverId, b.nick]),
+      `<${name}> %`,
+      `[%] <${name}> %`,
+    );
   } else if (query.from !== undefined) {
     where.push("m.nick = ? COLLATE NOCASE");
     params.push(query.from);
@@ -303,9 +315,6 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
     more: rows.length > limit,
   };
 }
-
-/** The zero-width characters a bridge puts in a name, as parseRelayed removes them. */
-const INVISIBLE_CODES = [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];
 
 /**
  * `hit` under the real name when it is a Relayed line: a message in a channel, from one

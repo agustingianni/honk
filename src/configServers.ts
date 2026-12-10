@@ -424,26 +424,18 @@ export function setIgnoreInConfigText(text: string, serverId: string, list: read
 }
 
 /**
- * Writes the "bridges" list of server `serverId` in the config file (#769), as
- * saveIgnoreToConfig writes "ignore". False when the file has no entry for that server.
+ * Writes a list key of server `serverId` in the config file: its "ignore" (#361) or its
+ * "bridges" (#769). It reads the file now, as saveServerToConfig does. False when the
+ * file has no entry for that server.
  */
-export function saveBridgesToConfig(configPath: string, serverId: string, list: readonly string[]): boolean {
+export function saveListToConfig(
+  configPath: string,
+  serverId: string,
+  key: { ignore: readonly string[] } | { bridges: readonly string[] },
+): boolean {
   const path = configFileTarget(configPath);
   if (!existsSync(path)) return false;
-  const text = setKeysInConfigText(readFileSync(path, "utf-8"), (s) => configEntryId(s) === serverId, { bridges: [...list] });
-  if (text === undefined) return false;
-  writeFileAtomic(path, text);
-  return true;
-}
-
-/**
- * Writes the "ignore" list of server `serverId` in the config file (#361). It reads the
- * file now, as saveServerToConfig does. False when the file has no entry for that server.
- */
-export function saveIgnoreToConfig(configPath: string, serverId: string, list: readonly string[]): boolean {
-  const path = configFileTarget(configPath);
-  if (!existsSync(path)) return false;
-  const text = setIgnoreInConfigText(readFileSync(path, "utf-8"), serverId, list);
+  const text = setKeysInConfigText(readFileSync(path, "utf-8"), (s) => configEntryId(s) === serverId, key);
   if (text === undefined) return false;
   writeFileAtomic(path, text);
   return true;

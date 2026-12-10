@@ -30,6 +30,7 @@ import {
   viaServer,
   mentionsNick,
   isChannelName,
+  statusTarget,
   isDccName,
   isUserSender,
   routeLine,
@@ -173,9 +174,9 @@ import {
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
 import { oneAtATime, runPasswordCommand } from "../passwordCommand.ts";
-import { saveBridgesToConfig, saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
+import { saveListToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
-import { compileBridges, isBridgeBot, namesBridge, parseRelayed, rawLine, relayedLine } from "./bridges.ts";
+import { bridgeEntryNick, isBridgeBot, namesBridge, parseRelayed, rawLine, relayedLine } from "./bridges.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -666,15 +667,15 @@ export class IrcManager {
     isBot: (serverId, nick) => this.handles.get(serverId)?.conn?.users.isBot(nick) === true,
     namesYou: (serverId, buffer, text) => this.namesYou(serverId, buffer, text),
     relay: (serverId, source, target, message) => this.relay(serverId, source, target, message),
+    hasBridges: (serverId) => this.hasBridges(serverId),
   });
 
   /**
-   * Each "ignore" list, compiled for the casemapping it was compiled with. setIgnoreList
-   * always puts in a new list, so a changed list is never found here. See ignoreList.
+   * Each "ignore" and "bridges" list, compiled for the casemapping it was compiled with.
+   * setIgnoreList and setBridgeList always put in a new list, so a changed list is never
+   * found here. See masksOf.
    */
-  private readonly ignoreMatchers = new WeakMap<readonly string[], { mapping: Casemapping; matchers: IgnoreMatcher[] }>();
-  /** Each "bridges" list, compiled as ignoreMatchers. See bridgeList. */
-  private readonly bridgeMatchers = new WeakMap<readonly string[], { mapping: Casemapping; matchers: IgnoreMatcher[] }>();
+  private readonly compiledMasks = new WeakMap<readonly string[], { mapping: Casemapping; matchers: IgnoreMatcher[] }>();
   /**
    * True while Chat or Membership handles a line of someone you ignore (#361): they
    * still write it to the Log, but showUnlessIgnored keeps it off the screen, so it is
@@ -1015,6 +1016,7 @@ export class IrcManager {
       latestCame: (target, reply) => this.noteOfflineFill(serverId, target, reply),
       ignored: (source, type) => this.ignores(serverId, source, type),
       relay: (source, target, message) => this.relay(serverId, source, target, message),
+      hasBridges: () => this.hasBridges(serverId),
     });
     const joins = new Joins({ fold });
     const asked = new AskedReplies({ fold });
@@ -1039,30 +1041,27 @@ export class IrcManager {
     return own ? [...this.inEffect.highlights, ...own] : this.inEffect.highlights;
   }
 
-  /**
-   * The ignore list of a server, compiled once for each list and casemapping: CASEMAPPING
-   * can come after the list was first used. See ignore.ts.
-   */
+  /** The ignore list of a server, compiled (see masksOf). See ignore.ts. */
   private ignoreList(serverId: string): IgnoreMatcher[] {
-    const list = this.handles.get(serverId)?.state.config.ignore;
-    if (!list?.length) return [];
-    const mapping = this.casemapping(serverId);
-    const cached = this.ignoreMatchers.get(list);
-    if (cached?.mapping === mapping) return cached.matchers;
-    const matchers = compileIgnoreList(list, mapping);
-    this.ignoreMatchers.set(list, { mapping, matchers });
-    return matchers;
+    return this.masksOf(serverId, this.handles.get(serverId)?.state.config.ignore);
   }
 
-  /** The "bridges" of a server, compiled once for each list and casemapping, as ignoreList. */
+  /** The "bridges" of a server, compiled (see masksOf). See bridges.ts. */
   private bridgeList(serverId: string): IgnoreMatcher[] {
-    const list = this.handles.get(serverId)?.state.config.bridges;
+    return this.masksOf(serverId, this.handles.get(serverId)?.state.config.bridges);
+  }
+
+  /**
+   * A list of masks of a server ("ignore" or "bridges"), compiled once for each list and
+   * casemapping: CASEMAPPING can come after the list was first used.
+   */
+  private masksOf(serverId: string, list: readonly string[] | undefined): IgnoreMatcher[] {
     if (!list?.length) return [];
     const mapping = this.casemapping(serverId);
-    const cached = this.bridgeMatchers.get(list);
+    const cached = this.compiledMasks.get(list);
     if (cached?.mapping === mapping) return cached.matchers;
-    const matchers = compileBridges(list, mapping);
-    this.bridgeMatchers.set(list, { mapping, matchers });
+    const matchers = compileIgnoreList(list, mapping);
+    this.compiledMasks.set(list, { mapping, matchers });
     return matchers;
   }
 
@@ -1073,12 +1072,19 @@ export class IrcManager {
    */
   private fromBridge(serverId: string, source: string | undefined, target: string): boolean {
     const matchers = this.bridgeList(serverId);
-    if (matchers.length === 0 || source === undefined) return false;
-    // "@#rust", a line to the channel's ops only (STATUSMSG), is in #rust.
-    const statusmsg = this.statusmsgOf(serverId);
-    let start = 0;
-    while (start < target.length - 1 && statusmsg.includes(target[start]!)) start++;
-    return isChannelName(target.slice(start), this.chantypes(serverId)) && isBridgeBot(matchers, source, this.casemapping(serverId));
+    return matchers.length > 0 && source !== undefined && this.inChannel(serverId, target) &&
+      isBridgeBot(matchers, source, this.casemapping(serverId));
+  }
+
+  /** True if `target` is a channel, or "@#rust", a line to a channel's ops only (STATUSMSG). */
+  private inChannel(serverId: string, target: string): boolean {
+    const chantypes = this.chantypes(serverId);
+    return isChannelName(target, chantypes) || statusTarget(target, this.statusmsgOf(serverId), chantypes) !== undefined;
+  }
+
+  /** True if Chat and History should offer a line of server `serverId` to relay: it has Bridge bots. */
+  private hasBridges(serverId: string): boolean {
+    return this.bridgeList(serverId).length > 0;
   }
 
   /** `message`, from `source` in `target`, as a Relayed line when it is one; else `message`. */
@@ -1089,12 +1095,18 @@ export class IrcManager {
   /**
    * True if a line of `type` from `source` in `target` is from someone you ignore: the
    * sender, or the real name of a Relayed line ("<alice> hi" with "alice" ignored). Only
-   * a nick, or a mask that allows any user and host, matches a real name.
+   * a nick, or a mask that allows any user and host, matches a real name. `message` is
+   * a plain message, the only kind a Bridge bot relays; undefined for any other line.
    */
-  private ignoresLine(serverId: string, source: string | undefined, type: IgnoreType | undefined, target: string, text: string): boolean {
+  private ignoresLine(
+    serverId: string,
+    source: string | undefined,
+    type: IgnoreType | undefined,
+    message?: { target: string; text: string },
+  ): boolean {
     if (this.ignores(serverId, source, type)) return true;
-    if (type !== "msgs" || !this.fromBridge(serverId, source, target)) return false;
-    const name = parseRelayed(text)?.name;
+    if (message === undefined || !this.fromBridge(serverId, source, message.target)) return false;
+    const name = parseRelayed(message.text)?.name;
     return name !== undefined && this.ignores(serverId, name, type);
   }
 
@@ -1118,8 +1130,7 @@ export class IrcManager {
 
   /** True if a Log row of Buffer `buffer` is from someone you ignore, as ignoresLine for a live line. */
   private ignoresRow(serverId: string, buffer: string, row: Pick<StoredLine, "kind" | "nick" | "text">): boolean {
-    const type = ignoreTypeOf(row.kind);
-    return row.kind === "message" ? this.ignoresLine(serverId, row.nick, type, buffer, row.text) : this.ignores(serverId, row.nick, type);
+    return this.ignoresLine(serverId, row.nick, ignoreTypeOf(row.kind), row.kind === "message" ? { target: buffer, text: row.text } : undefined);
   }
 
   /** Runs `handle` with hidingLine set to `hidden`: see hidingLine. */
@@ -2191,10 +2202,7 @@ export class IrcManager {
     const tags = lineTags(line, msg.tags.get("msgid"), bot);
     // A line of someone you ignore goes to the Log, not to the screen (#361).
     const ctcp = v.type === "privmsg" || v.type === "notice" ? v.ctcp : undefined;
-    const hidden =
-      v.type === "privmsg" && !ctcp
-        ? this.ignoresLine(serverId, msg.source, "msgs", v.target, v.text)
-        : this.ignores(serverId, msg.source, ignoreTypeOf(v.type, ctcp));
+    const hidden = this.ignoresLine(serverId, msg.source, ignoreTypeOf(v.type, ctcp), plainMessage(v));
     this.hiding(hidden, () => this.onView(h, conn, ev, v, tags, fresh));
   }
 
@@ -2875,10 +2883,7 @@ export class IrcManager {
     if (v?.type !== "privmsg" && v?.type !== "notice") return;
     if (bot && v.from && isRecent(tags, Date.now())) h.conn?.users.markBot(v.from);
     const source = message.lines[0]?.msg.source;
-    const hidden =
-      v.type === "privmsg" && !v.ctcp
-        ? this.ignoresLine(serverId, source, "msgs", v.target, v.text)
-        : this.ignores(serverId, source, ignoreTypeOf(v.type, v.ctcp));
+    const hidden = this.ignoresLine(serverId, source, ignoreTypeOf(v.type, v.ctcp), plainMessage(v));
     this.hiding(hidden, () => {
       if (v.type === "privmsg") this.chat.privmsg(serverId, v, tags, source);
       else this.chat.notice(serverId, v, tags);
@@ -3044,11 +3049,21 @@ export class IrcManager {
 
   /** Rows of Buffer `name` from the Log as Lines (storedMessages), a Bridge bot's as Relayed lines (#769). */
   private storedLines(serverId: string, name: string, rows: readonly StoredLine[]): ChatMessage[] {
-    return storedMessages(name, rows).map((m) => {
-      const relayed = m.from === undefined ? m : this.relay(serverId, m.from, name, m);
+    return storedMessages(name, rows, this.relayStored(serverId, name));
+  }
+
+  /**
+   * How a Line of Buffer `buffer` from the Log becomes a Relayed line when a Bridge bot
+   * sent it (#769), for storedMessages, or undefined when no Line of it can be one. Also
+   * for the Context view of a search hit.
+   */
+  relayStored(serverId: string, buffer: string): ((m: ChatMessage) => ChatMessage) | undefined {
+    if (!this.hasBridges(serverId) || !this.inChannel(serverId, buffer)) return undefined;
+    return (m) => {
+      const relayed = m.from === undefined ? m : this.relay(serverId, m.from, buffer, m);
       // The Log's Mention was read from the raw text: "<goose> hi" names you there.
-      return relayed === m ? m : { ...relayed, isMention: this.namesYou(serverId, name, relayed.text) };
-    });
+      return relayed === m ? m : { ...relayed, isMention: this.namesYou(serverId, buffer, relayed.text) };
+    };
   }
 
   /**
@@ -4417,11 +4432,19 @@ export class IrcManager {
     // In place: a new config object would make the next connect build a new Session
     // (see connectServer), and the Session does not read this list.
     server.config.ignore = list;
-    if (this.demo.has(serverId)) return [{ text: "Until honk quits: the demo's servers are not saved.", kind: "system" }];
+    return this.saveList(server, { ignore: list });
+  }
+
+  /**
+   * Saves a list key of `server`, "ignore" or "bridges", in its entry in the config file,
+   * when the file has one. Returns the lines to show (see setIgnoreList).
+   */
+  private saveList(server: ServerState, key: { ignore: string[] } | { bridges: string[] }): { text: string; kind: MessageKind }[] {
+    if (this.demo.has(server.id)) return [{ text: "Until honk quits: the demo's servers are not saved.", kind: "system" }];
     const path = this.configPath;
     if (!path) return [{ text: "Until honk quits: honk has no config file to save it in.", kind: "system" }];
     try {
-      if (saveIgnoreToConfig(path, serverId, list)) return [{ text: `Saved in ${path}.`, kind: "system" }];
+      if (saveListToConfig(path, server.id, key)) return [{ text: `Saved in ${path}.`, kind: "system" }];
     } catch (err) {
       return [{ text: `Could not save it in ${path}: ${(err as Error).message}. It holds until honk quits.`, kind: "error" }];
     }
@@ -4430,17 +4453,16 @@ export class IrcManager {
   }
 
   /**
-   * The nicks of the Bridge bots of server `serverId`, or of every server: the nick part
-   * of each "bridges" entry, for the Log's search (#769). An entry whose nick has a
-   * wildcard ("relay*") names no one nick and is left out.
+   * The Bridge bots of server `serverId`, or of every server, by the nick each "bridges"
+   * entry names in the Log (bridgeEntryNick), for the Log's search (#769).
    */
   bridgeNicks(serverId?: string): BridgeNick[] {
     const servers = serverId === undefined ? [...this.handles.values()] : [this.handles.get(serverId)].filter((h) => h !== undefined);
     return servers.flatMap((h) =>
-      (h.state.config.bridges ?? [])
-        // A mask that limits the user or host matches no Log row (see isBridgeBot).
-        .filter((entry) => /^[^!@*?]+(!\*)?(@\*)?$/.test(entry))
-        .map((entry) => ({ serverId: h.state.id, nick: entry.split(/[!@]/)[0]! })),
+      (h.state.config.bridges ?? []).flatMap((entry) => {
+        const nick = bridgeEntryNick(entry);
+        return nick === undefined ? [] : [{ serverId: h.state.id, nick }];
+      }),
     );
   }
 
@@ -4458,6 +4480,7 @@ export class IrcManager {
     const matchers = this.bridgeList(serverId);
     const mapping = this.casemapping(serverId);
     for (const [key, buf] of Object.entries(server.buffers)) {
+      if (buf.kind !== "channel") continue;
       let changed = false;
       const messages = buf.messages.map((m) => {
         // A Relayed line stays while its bot is in the list: a live one passed its mask.
@@ -4472,16 +4495,7 @@ export class IrcManager {
       if (changed) putBuffer(server, key, { ...buf, messages });
     }
     this.emit();
-    if (this.demo.has(serverId)) return [{ text: "Until honk quits: the demo's servers are not saved.", kind: "system" }];
-    const path = this.configPath;
-    if (!path) return [{ text: "Until honk quits: honk has no config file to save it in.", kind: "system" }];
-    try {
-      if (saveBridgesToConfig(path, serverId, list)) return [{ text: `Saved in ${path}.`, kind: "system" }];
-    } catch (err) {
-      return [{ text: `Could not save it in ${path}: ${(err as Error).message}. It holds until honk quits.`, kind: "error" }];
-    }
-    const text = `Until honk quits: ${server.name} is not in ${path}.\nTo add it there, with this list, type:` + command("/save");
-    return [{ text, kind: "system" }];
+    return this.saveList(server, { bridges: list });
   }
 
   /**
@@ -4997,4 +5011,9 @@ export class IrcManager {
     return this.commands.run(line.slice(1), { serverId, buffer: this.bufferKey(serverId, buffer) });
   }
 
+}
+
+/** A plain PRIVMSG, which a Bridge bot may relay (#769); undefined for any other line, such as a notice or a CTCP. */
+function plainMessage(v: Known): { target: string; text: string } | undefined {
+  return v.type === "privmsg" && !v.ctcp ? v : undefined;
 }

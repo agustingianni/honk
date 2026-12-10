@@ -5,6 +5,7 @@
 import type { Log } from "../log/log.ts";
 import type { SearchHit } from "../log/search.ts";
 import { sameDay, shortDayTime } from "./dayDivider.ts";
+import { relaySuffix } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { formatTime } from "./timeFormat.ts";
 
@@ -36,7 +37,7 @@ export function whoPrefix(kind: string, nick: string): string {
 }
 
 export function hitRow(hit: SearchHit, now: Date, width: number): { label: string; highlights: number[] } {
-  const who = whoPrefix(hit.kind, hit.relay ? `${hit.nick}@${hit.relay}` : hit.nick);
+  const who = whoPrefix(hit.kind, hit.nick + relaySuffix(hit.relay));
   const prefix = `${hitTime(hit.time, now)}  ${hit.buffer}  ${who}`;
   let parts = hit.text;
   const firstHit = parts.findIndex((p) => p.hit);

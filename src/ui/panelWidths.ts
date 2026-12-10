@@ -16,7 +16,7 @@ export function nickColumnWidth(messages: readonly ChatMessage[], max: number): 
   let longest = 0;
   for (const m of messages) {
     if (m.kind === "message" && m.from) {
-      longest = Math.max(longest, cellWidth(botMark(m)) + cellWidth(m.from) + cellWidth(relaySuffix(m)));
+      longest = Math.max(longest, cellWidth(botMark(m)) + cellWidth(m.from) + cellWidth(relaySuffix(m.relay?.bot)));
     }
     else if (m.kind === "notice") longest = Math.max(longest, cellWidth(botMark(m)) + cellWidth(noticeLabel(m.from)));
   }
