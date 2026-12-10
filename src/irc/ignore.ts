@@ -36,9 +36,6 @@ export interface IgnoreEntry {
   types: IgnoreType[];
 }
 
-/** "msgs, notices, ctcp, joins, invites", for a message about a wrong type. */
-const IGNORE_TYPES_TEXT = IGNORE_TYPES.join(", ");
-
 /**
  * Reads one entry, as the config and /ignore write it: the mask, then its types. A
  * string says what is wrong.
@@ -52,15 +49,10 @@ export function parseIgnoreEntry(text: string): IgnoreEntry | string {
   const types: IgnoreType[] = [];
   for (const word of words) {
     const type = IGNORE_TYPES.find((t) => t === word.toLowerCase());
-    if (!type) return `Unknown type "${word}". The types are: ${IGNORE_TYPES_TEXT}.`;
+    if (!type) return `Unknown type "${word}". The types are: ${IGNORE_TYPES.join(", ")}.`;
     if (!types.includes(type)) types.push(type);
   }
   return { mask, types };
-}
-
-/** The entry as the config keeps it: ignoreEntryText({ mask: "bob", types: ["ctcp"] }) -> "bob ctcp". */
-function ignoreEntryText(entry: IgnoreEntry): string {
-  return [entry.mask, ...entry.types].join(" ");
 }
 
 /**
@@ -124,11 +116,11 @@ export function compileIgnoreList(list: readonly string[], mapping: Casemapping)
  */
 export function isIgnored(
   matchers: readonly IgnoreMatcher[],
-  source: string | undefined,
+  source: string,
   type: IgnoreType | undefined,
   mapping: Casemapping,
 ): boolean {
-  if (matchers.length === 0 || !source || !type) return false;
+  if (!type) return false;
   const { name, user, host } = parseSource(source);
   if (!isUserSender(name)) return false;
   const values = [name, user, host].map((v) => (v === undefined ? undefined : nameKey(v, mapping)));
@@ -197,13 +189,13 @@ function maskOf(text: string): string {
 }
 
 /**
- * The list with `entry` at its end, in place of an entry with the same mask, so a new
- * /ignore of a mask changes its types:
+ * The list with `entry` at its end, as the config keeps it, in place of an entry with
+ * the same mask, so a new /ignore of a mask changes its types:
  *
- *   withEntry(["bob ctcp"], { mask: "Bob", types: [] }) -> ["Bob"]
+ *   withEntry(["bob ctcp"], { mask: "Bob", types: ["joins"] }) -> ["Bob joins"]
  */
 export function withEntry(list: readonly string[], entry: IgnoreEntry, mapping: Casemapping): string[] {
-  return [...withoutMask(list, entry.mask, mapping), ignoreEntryText(entry)];
+  return [...withoutMask(list, entry.mask, mapping), [entry.mask, ...entry.types].join(" ")];
 }
 
 /** True if the list has an entry for `mask`, which /unignore can remove: hasMask(["bob ctcp"], "BOB") -> true. */
