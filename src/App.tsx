@@ -396,6 +396,13 @@ export function App({
     },
     [manager, reload, quit],
   );
+  /** The nick menu's "Treat as a bridge" (#769): the change shows at once, then where it was saved. */
+  const setBridges = useCallback(
+    (serverId: string, list: string[]) => {
+      for (const line of manager.setBridgeList(serverId, list)) manager.addNoticeHere(line.text, line.kind);
+    },
+    [manager],
+  );
   const setPinned = useCallback(
     (serverId: string, buf: string, pinned: boolean) =>
       void (pinned ? manager.pin(serverId, buf) : manager.unpin(serverId, buf)),
@@ -665,9 +672,9 @@ export function App({
    * the memoized user list rows do not render again.
    */
   const nickMenu = useCallback(
-    (nick: string) => {
+    (nick: string, relay?: string) => {
       const on = manager.getSnapshot().active;
-      if (on) openOmnibox({ menu: { kind: "nick", ...on, nick } });
+      if (on) openOmnibox({ menu: { kind: "nick", ...on, nick, ...(relay && { relay }) } });
     },
     [manager, openOmnibox],
   );
@@ -876,6 +883,7 @@ export function App({
             onOpenDm={openDm}
             onRunCommand={submit}
             onRunCommandOn={runCommandOn}
+            onSetBridges={setBridges}
             onToggleSidebar={toggleSidebar}
             onToggleNicklist={toggleNicklist}
             hideRead={hideRead}

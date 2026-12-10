@@ -58,6 +58,11 @@ export interface ChatHost {
    * Highlight word, or the nick honk waits to take back after a drop (IrcManager.namesYou).
    */
   namesYou(serverId: string, buffer: string, text: string): boolean;
+  /**
+   * `message`, from `source` in `target`, as a Relayed line when a Bridge bot sent it
+   * (#769); else `message` itself. See bridges.ts.
+   */
+  relay(serverId: string, source: string | undefined, target: string, message: ChatMessage): ChatMessage;
 }
 
 export class Chat {
@@ -83,11 +88,14 @@ export class Chat {
     return this.host.namesYou(serverId, target, text);
   }
 
-  /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
-  privmsg(serverId: string, v: ChatView, tags: LineTags): void {
+  /**
+   * A PRIVMSG from `source` ("nick!user@host"). /me is CTCP ACTION; other CTCP queries
+   * are not shown.
+   */
+  privmsg(serverId: string, v: ChatView, tags: LineTags, source?: string): void {
     if (!isShown("privmsg", v.ctcp)) return;
     const kind = v.ctcp ? "action" : "message";
-    this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags);
+    this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags, source);
   }
 
   /**
@@ -132,7 +140,8 @@ export class Chat {
   /**
    * A chat line. With echo-message the server sends our own lines back (typed here, or
    * sent from another client on the same bouncer account); the echo of a line this
-   * client already showed takes over that line. See echo.ts.
+   * client already showed takes over that line. See echo.ts. A line from a Bridge bot
+   * shows as a Relayed line, and is a Mention only when its relayed text names you.
    */
   private line(
     serverId: string,
@@ -141,6 +150,7 @@ export class Chat {
     rawTarget: string,
     text: string,
     tags: LineTags,
+    source = nick,
   ): void {
     const server = this.host.server(serverId);
     if (!server) return;
@@ -148,7 +158,6 @@ export class Chat {
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
     const chantypes = server.chantypes;
     const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
-    const isMention = !isSelf && this.otherWrote(serverId, from, target, text);
     const toYou = !isSelf && !isChannelName(target, chantypes);
 
     // The echo of a line you sent here takes over the line already shown, so it
@@ -156,19 +165,17 @@ export class Chat {
     // line does; the other parts are new lines, as everyone else sees them.
     if (isSelf && this.host.takeEcho(serverId, target, { kind, text }, tags)) return;
 
-    this.host.show(
-      serverId,
-      target,
-      makeMessage(kind, shown, {
-        from,
-        tags,
-        isMention,
-        toYou,
-        isSelf,
-        isHistory: false,
-        ...this.botFlag(serverId, from, tags, isSelf),
-      }),
-    );
+    const raw = makeMessage(kind, shown, {
+      from,
+      tags,
+      toYou,
+      isSelf,
+      isHistory: false,
+      ...this.botFlag(serverId, from, tags, isSelf),
+    });
+    const message = isSelf ? raw : this.host.relay(serverId, source, target, raw);
+    const isMention = !isSelf && this.otherWrote(serverId, from, target, message.relay ? message.text : text);
+    this.host.show(serverId, target, { ...message, isMention });
     this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });
   }
 }

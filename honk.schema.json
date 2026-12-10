@@ -177,6 +177,20 @@
                 ],
                 "description": "Whose lines honk hides on this server: a nick or a nick!user@host mask, then the types, such as [\"spambot\", \"*!*@1.2.3.4 ctcp\"]."
               },
+              "bridges": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bridge bots on this server: a nick or a nick!user@host mask, such as [\"d\", \"relay!*@bridge.example.org\"]. A line \"<alice> hi\" from one shows as from alice."
+              },
               "onConnect": {
                 "anyOf": [
                   {

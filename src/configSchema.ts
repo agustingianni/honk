@@ -52,6 +52,7 @@ function serverSchema(): Schema {
       logExclude: words('Buffer names this server never writes to the log, such as ["#secret"].'),
       highlights: orNull(words('Words that make a channel line a mention on this server, like your nick does. They add to the top-level "highlights".', nonBlank)),
       ignore: orNull(words('Whose lines honk hides on this server: a nick or a nick!user@host mask, then the types, such as ["spambot", "*!*@1.2.3.4 ctcp"].')),
+      bridges: orNull(words('Bridge bots on this server: a nick or a nick!user@host mask, such as ["d", "relay!*@bridge.example.org"]. A line "<alice> hi" from one shows as from alice.')),
       onConnect: orNull(words('Slash commands run after each login, before the channels are joined, such as ["/mode goose +x", "/delay 2"].', {
         type: "string",
         pattern: "^/",

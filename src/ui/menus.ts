@@ -66,6 +66,8 @@ interface NickContext {
   onFill: (text: string, on: NamedBuffer) => void;
   /** "dcc": { "enabled": true }: offer to send a file. */
   dcc: boolean;
+  /** Sets the "bridges" of a server (#769), for "Treat as a bridge". Undefined: no such row. */
+  onSetBridges?: (serverId: string, list: string[]) => void;
 }
 
 /** What every menu's rows do. */
@@ -336,6 +338,44 @@ export interface NickMenu {
   /** The Buffer the click was in: a channel's actions (Op, Kick...) run there. */
   buffer: string;
   nick: string;
+  /** For the name of a Relayed line, its Bridge bot (#769): `nick` is not on IRC. */
+  relay?: string;
+}
+
+/**
+ * The actions for the name of a Relayed line (#769), which is not on IRC: Search its
+ * messages (when the Log is on), Ignore or Unignore it, and Whois its Bridge bot. A
+ * name with a space gets only the Whois.
+ *
+ *   alice, relayed by d -> Search alice's messages, Ignore alice, Whois d
+ */
+function relayedNickActions(
+  { nick, buffer, relay }: NickMenu & { relay: string },
+  row: (verb: string) => OmniboxItem,
+  server: ServerState,
+  ctx: NickContext,
+): OmniboxItem[] {
+  const rows: OmniboxItem[] = [];
+  // "from:" and /ignore take one word: a name with a space gets only the Whois.
+  const oneWord = !/\s/.test(nick);
+  const { onSearch } = ctx;
+  if (onSearch && oneWord) {
+    rows.push({
+      id: "nick-search",
+      label: `Search ${nick}'s messages`,
+      detail: "the log",
+      keepOpen: true,
+      onSelect: () => onSearch(`from:${nick} on:${server.id}`),
+    });
+  }
+  if (server.config.host && oneWord) rows.push(row(hasMask(server.config.ignore ?? [], nick, server.casemapping) ? "Unignore" : "Ignore"));
+  rows.push({
+    id: "nick-whois",
+    label: `Whois ${relay}`,
+    detail: server.name,
+    onSelect: () => ctx.onRunCommandOn(server.id, `/whois ${relay}`, buffer),
+  });
+  return rows;
 }
 
 /**
@@ -360,6 +400,7 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
     onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
   });
   const whois = row("Whois");
+  if (menu.relay) return relayedNickActions({ ...menu, relay: menu.relay }, row, server, ctx);
   if (sameNick(nick, server.nick, server.casemapping)) return [whois];
   const rows: OmniboxItem[] = [
     { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => ctx.onOpenDm(server.id, nick) },
@@ -388,6 +429,19 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
   if (server.config.host) {
     const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
     rows.push(row(ignored ? "Unignore" : "Ignore"));
+    const { onSetBridges } = ctx;
+    if (onSetBridges) {
+      const list = server.config.bridges ?? [];
+      // An entry is a nick or a mask: "d" or "d!*@bridge.example.org".
+      const others = list.filter((entry) => !sameNick(entry.split(/[!@]/)[0]!, nick, server.casemapping));
+      const bridge = others.length < list.length;
+      rows.push({
+        id: "nick-bridge",
+        label: bridge ? `Stop treating ${nick} as a bridge` : `Treat ${nick} as a bridge`,
+        detail: server.name,
+        onSelect: () => onSetBridges(server.id, bridge ? others : [...list, nick]),
+      });
+    }
   }
   const power = powerOver(server, buffer, nick);
   if (!power) return rows;

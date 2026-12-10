@@ -36,7 +36,7 @@ export function whoPrefix(kind: string, nick: string): string {
 }
 
 export function hitRow(hit: SearchHit, now: Date, width: number): { label: string; highlights: number[] } {
-  const who = whoPrefix(hit.kind, hit.nick);
+  const who = whoPrefix(hit.kind, hit.relay ? `${hit.nick}@${hit.relay}` : hit.nick);
   const prefix = `${hitTime(hit.time, now)}  ${hit.buffer}  ${who}`;
   let parts = hit.text;
   const firstHit = parts.findIndex((p) => p.hit);

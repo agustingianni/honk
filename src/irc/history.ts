@@ -341,6 +341,8 @@ export interface HistoryHost {
   latestCame(target: string, reply: LatestReply): void;
   /** True if you ignore the sender `source` of a line of this type (see ignore.ts). The Log still keeps it. */
   ignored(source: string | undefined, type: IgnoreType | undefined): boolean;
+  /** `message`, from `source` in `target`, as a Relayed line when a Bridge bot sent it (#769); else `message`. */
+  relay(source: string | undefined, target: string, message: ChatMessage): ChatMessage;
 }
 
 /**
@@ -507,15 +509,18 @@ export class History {
       //   :HistServ PRIVMSG #rust :dave joined the channel -> an Event "dave joined the channel"
       const event = cmd === "PRIVMSG" && isHistoryService(from);
 
-      const shown = makeMessage(event ? "join" : msgKind, text, {
+      const raw = makeMessage(event ? "join" : msgKind, text, {
         from: event ? undefined : from,
         tags,
         isSelf,
         isHistory: true,
         ...(tags.bot && !isSelf && !event && { bot: true }),
       });
-      // A line of someone you ignore goes to the Log only (#361).
-      const hidden = this.host.ignored(msg.source, ignoreTypeOf(cmd.toLowerCase(), ctcp));
+      const shown = isSelf || event ? raw : this.host.relay(msg.source, target, raw);
+      // A line of someone you ignore goes to the Log only (#361), as does a Relayed
+      // line whose real name you ignore.
+      const type = ignoreTypeOf(cmd.toLowerCase(), ctcp);
+      const hidden = this.host.ignored(msg.source, type) || (shown.relay !== undefined && this.host.ignored(shown.from, type));
       const isNew = !logOnly && !hidden && this.host.show(target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
       if (!request) {

@@ -44,6 +44,7 @@ test("hitRow: time, buffer, nick and text, with the matched words highlighted", 
 
 test("hitRow: an action reads as one", () => {
   expect(hitRow(hit({ kind: "action" }), now, 80).label).toBe("09:05  #rust  * alice the borrow checker");
+  expect(hitRow(hit({ relay: "d" }), now, 80).label).toBe("09:05  #rust  alice@d: the borrow checker");
 });
 
 test("hitRow: a match past the row's end moves into view", () => {

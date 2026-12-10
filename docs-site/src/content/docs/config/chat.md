@@ -1,6 +1,6 @@
 ---
 title: Chat
-description: Highlight words, join and part lines, away users, bots, the ignore list, and pasting.
+description: Highlight words, join and part lines, away users, bots, bridge bots, the ignore list, and pasting.
 ---
 
 ## Highlight words
@@ -88,6 +88,45 @@ leave them out of the unread count, set `countBotUnread` to false:
 
 A bot line that is a mention, such as one that names your nick, still marks
 the buffer and notifies you.
+
+## Bridge bots
+
+Some channels have a bridge bot that copies messages from Discord, Matrix or
+Telegram into the channel. Every bridged message comes from the bot's nick,
+with the real name in the text. List the bot in the server's `bridges`, and
+honk shows each of its lines under the real name, with the bot dimmed after
+it:
+
+```text
+before:  14:02        d │ <alice> morning
+after:   14:02  alice@d │ morning
+```
+
+```json
+{ "servers": [{ "id": "work", "host": "irc.example.org", "nick": "goose",
+                "bridges": ["d"] }] }
+```
+
+To add or remove a bot without editing the file, right-click its nick and pick
+"Treat d as a bridge" or "Stop treating d as a bridge". The lines already on
+screen change at once.
+
+honk reads the two formats that bridges use by default: `<alice> text`
+(discord-irc) and `[discord] <alice> text` (matterbridge). It leaves out the
+colors and zero-width spaces that bridges put in a name. Other lines from the
+bot, such as `alice joined the Discord`, notices, actions, and DMs from the
+bot stay as the bot sent them.
+
+A relayed name is not on IRC, so a click on it opens no DM. Its right-click
+menu offers to search its messages, to ignore it, and a `/whois` of the bot.
+An `ignore` entry with only a nick, such as `"alice"`, also hides the relayed
+lines of that name; an entry with a user or host never does. `from:alice`
+in the log search finds them too.
+
+When the bot is away, anyone can take its nick and post `<yourfriend> hi`. A
+mask such as `"d!*@bridge.example.org"` keeps a fake bot's live lines as they
+are. The log keeps only the nick, so lines that load from the log match by
+the nick alone.
 
 ## Ignore list
 

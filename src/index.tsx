@@ -11,7 +11,7 @@ import { type ClientSettings, type SettingsAccess, settingsAccess, startClientSe
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
-import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
+import { DEFAULT_LOG_SETTINGS, defaultLogPath, type Log, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { startBell } from "./bell.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
@@ -366,7 +366,7 @@ async function start(): Promise<AppState> {
     saveRecentActions,
     sidebarHideRead: state.sidebarHideRead,
     saveSidebarHideRead,
-    logSearch: opened.log ?? { off: opened.off },
+    logSearch: opened.log ? bridgedSearch(opened.log, manager) : { off: opened.off },
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
@@ -407,4 +407,18 @@ function renderApp(app: AppState): void {
     />,
   );
   app.renderer.requestRender();
+}
+
+/**
+ * The Log's search and Context view, with the nicks of the Bridge bots from the config
+ * (#769), so a Relayed line is found and shown under its real name.
+ */
+function bridgedSearch(log: Log, manager: IrcManager): LogSearch {
+  return {
+    search: (query, limit) => log.search({ ...query, bridges: manager.bridgeNicks() }, limit),
+    context: (id, around) => {
+      const view = log.context(id, around);
+      return view && { ...view, bridges: manager.bridgeNicks(view.serverId) };
+    },
+  };
 }

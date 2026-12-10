@@ -225,6 +225,20 @@ function readIgnore(path: string, value: unknown): string[] | undefined {
 }
 
 /**
+ * A server's "bridges" list (#769): Bridge bots, a nick or a nick!user@host mask each,
+ * such as ["d", "relay!*@bridge.example.org"]. An entry with a space is an error: it
+ * has no types, as an "ignore" entry has.
+ */
+function readBridges(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const example = '["d", "relay!*@bridge.example.org"]';
+  if (!isNameList(value) || value.some((v) => /\s/.test(v.trim()) || v.trim() === "")) {
+    throw new ConfigError(`${path}: "bridges" must be a list of nicks or masks, such as ${example}`);
+  }
+  return value.map((v) => v.trim());
+}
+
+/**
  * The "logs" object, with defaults for the keys it leaves out:
  *
  *   "logs": { "enabled": true, "retentionDays": 0, "eventRetentionDays": 30, "exclude": ["nickserv"] }
@@ -608,6 +622,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         logExclude: s.logExclude,
         highlights: readHighlights(path, s.highlights),
         ignore: readIgnore(path, s.ignore),
+        bridges: readBridges(path, s.bridges),
         proxy: readProxy(path, s.proxy, s.host),
         images: readServerImages(path, s.images, s.host),
         onConnect: readOnConnect(path, s.onConnect),

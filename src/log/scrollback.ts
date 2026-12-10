@@ -12,16 +12,25 @@ import { joinText, kickText, modeText, nickText, partText, quitText, redactedMes
 import { messageTime } from "../clock.ts";
 import type { ChatMessage, MessageKind } from "../types.ts";
 import type { StoredLine } from "./storedLine.ts";
+import { relayedLine } from "../irc/bridges.ts";
 
 /** How many Lines a Buffer loads when it opens, and with each older page. */
 export const SCROLLBACK_LINES = 200;
 
 /**
  * Lines of Buffer `buffer` from the Log as ChatMessages, worded as the chat pane words
- * them live. A Redacted line reads "[message deleted by alice]".
+ * them live. A Redacted line reads "[message deleted by alice]". A message from one of
+ * `bridges`, the nicks of the Bridge bots of a channel, is a Relayed line (#769).
  */
-export function storedMessages(buffer: string, lines: readonly StoredLine[]): ChatMessage[] {
-  return lines.map((row) => {
+export function storedMessages(buffer: string, lines: readonly StoredLine[], bridges: readonly string[] = []): ChatMessage[] {
+  const relay = (m: ChatMessage) =>
+    (m.from !== undefined && bridges.some((b) => b.toLowerCase() === m.from!.toLowerCase()) && relayedLine(m)) || m;
+  return lines.map((row) => relay(storedMessage(buffer, row)));
+}
+
+/** One Line of Buffer `buffer` from the Log. See storedMessages. */
+function storedMessage(buffer: string, row: StoredLine): ChatMessage {
+  {
     const line = (kind: MessageKind, text: string, from?: string, event?: ChatMessage["event"]): ChatMessage => ({
       id: `log-${row.id}`,
       logId: row.id,
@@ -67,5 +76,5 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       default:
         return line("system", topicText(row.nick, row.text));
     }
-  });
+  }
 }

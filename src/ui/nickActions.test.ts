@@ -13,17 +13,18 @@ const OWNERS = "(qaohv)~&@%+";
 function actionsFor(
   server: ServerState,
   nick = "alice",
-  { dcc = false, log = true, buffer = "#rust" } = {},
+  { dcc = false, log = true, buffer = "#rust", relay = undefined as string | undefined, bridges = false } = {},
 ): { label: string; runs: string }[] {
   let ran = "";
   const ctx = {
+    ...(bridges && { onSetBridges: (serverId: string, list: string[]) => void (ran = `bridges ${serverId} ${JSON.stringify(list)}`) }),
     onOpenDm: (serverId: string, who: string) => void (ran = `dm ${serverId} ${who}`),
     onRunCommandOn: (serverId: string, command: string, buf?: string) => void (ran = `${serverId} ${buf} ${command}`),
     onSearch: log ? (text: string) => void (ran = `search ${text}`) : undefined,
     onFill: (text: string) => void (ran = `fill ${text}`),
     dcc,
   };
-  return nickActions({ serverId: server.id, buffer, nick }, server, ctx).map((row) => {
+  return nickActions({ serverId: server.id, buffer, nick, ...(relay && { relay }) }, server, ctx).map((row) => {
     row.onSelect();
     return { label: row.label, runs: ran };
   });
@@ -129,4 +130,30 @@ test("no channel actions on someone who outranks you: /kickban would send the ba
 
 test("voice alone gives no channel actions", () => {
   expect(labels(lab("+"))).toEqual(["Message alice", "Whois alice", "Search alice's messages", "Ignore alice"]);
+});
+
+test("a Relayed name offers only Search, Ignore, and Whois of its Bridge bot", () => {
+  expect(actionsFor(lab(), "carol.21", { relay: "d", bridges: true })).toEqual([
+    { label: "Search carol.21's messages", runs: "search from:carol.21 on:lab" },
+    { label: "Ignore carol.21", runs: "lab #rust /ignore carol.21" },
+    { label: "Whois d", runs: "lab #rust /whois d" },
+  ]);
+});
+
+test("a Relayed name with a space offers only Whois of its Bridge bot: search and /ignore take one word", () => {
+  expect(actionsFor(lab(), "Dave Kim", { relay: "d" }).map((a) => a.label)).toEqual(["Whois d"]);
+});
+
+test("Treat as a bridge adds the nick to the server's bridges; on a Bridge bot it takes it out", () => {
+  const server = lab();
+  server.config.bridges = ["relay"];
+  expect(actionsFor(server, "alice", { bridges: true }).at(-1)).toEqual({
+    label: "Treat alice as a bridge",
+    runs: 'bridges lab ["relay","alice"]',
+  });
+  server.config.bridges = ["relay", "ALICE!*@bridge.example.org"];
+  expect(actionsFor(server, "alice", { bridges: true }).at(-1)).toEqual({
+    label: "Stop treating alice as a bridge",
+    runs: 'bridges lab ["relay"]',
+  });
 });

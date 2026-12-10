@@ -48,7 +48,7 @@ Each server takes `id`, `host`, `nick`, and optionally `name`, `altNicks`, `port
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsServerName`
+`logExclude`, `highlights`, `ignore`, `bridges` (see [Bridge bots](/honk/docs/config/chat/#bridge-bots)), `onConnect`, `regainNick`, `tlsFingerprint`, `tlsServerName`
 (see [Over SSH](/honk/docs/guides/over-ssh/)), `tlsCert`, `tlsKey`, `proxy` (see [Proxy and Tor](/honk/docs/guides/proxy-and-tor/)) and
 `images` (see [Image previews](/honk/docs/using/image-previews/)), and `via`.
 
@@ -80,7 +80,8 @@ renaming the server would start a new log for it.
 ## Change the file while honk runs
 
 honk changes your config file only when you type `/save`, `/ignore` or
-`/unignore`, pick a theme, or change a setting in `/settings`. It reads the
+`/unignore`, pick "Treat as a bridge" in a nick's menu, pick a theme, or change
+a setting in `/settings`. It reads the
 file again at that moment, so your own edits are kept. It keeps your
 spacing and the order of your keys, and writes nothing if the file is not
 valid JSON.

@@ -28,7 +28,7 @@ import "./ChatInput.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type Draft, Drafts } from "./drafts.ts";
 import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
-import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate, usersCount } from "./display.ts";
+import { borderProps, botMark, relaySuffix, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate, usersCount } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { type FeedWindow, feedWindow, growAbove, growBelow, windowRows } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
@@ -69,7 +69,7 @@ interface ChatPaneProps {
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
   /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
-  onNickMenu?: (nick: string) => void;
+  onNickMenu?: (nick: string, relay?: string) => void;
   /** A right-click on a channel name in a message: its actions, or Join it (#497). */
   onChannelMenu?: (channel: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
@@ -458,14 +458,15 @@ export const MessageRow = memo(function MessageRow({
   let textFg = theme.fgPrimary;
   let body: ReactNode = null;
   let bg: string | undefined;
-  // The sender of a message, when a click on the nick opens a DM with them.
+  // The sender of a message, when a click on the nick opens a DM with them, or the
+  // name of a Relayed line, which has only the right-click menu (#769).
   let clickableNick: string | undefined;
 
   switch (msg.kind) {
     case "message":
-      label = <strong>{truncate(sender, nickRoom)}</strong>;
+      label = <RelayedNick nick={sender} relay={msg.relay?.bot} width={nickRoom} />;
       labelFg = senderColor;
-      if (!msg.isSelf && isUserSender(sender)) clickableNick = sender;
+      if (!msg.isSelf && (msg.relay || isUserSender(sender))) clickableNick = sender;
       bg = mention ? theme.bgMention : theme.bgBase;
       textFg = unconfirmed ? theme.fgMuted : mention ? theme.fgBright : theme.fgPrimary;
       break;
@@ -539,6 +540,7 @@ export const MessageRow = memo(function MessageRow({
               {clickableNick && names ? (
                 <NickLabel
                   nick={clickableNick}
+                  relay={msg.relay?.bot}
                   width={nickRoom}
                   mark={mark}
                   color={labelFg}
@@ -600,6 +602,7 @@ export const MessageRow = memo(function MessageRow({
  */
 function NickLabel({
   nick,
+  relay,
   width,
   mark,
   color,
@@ -607,34 +610,51 @@ function NickLabel({
   onMenu,
 }: {
   nick: string;
+  /** For the name of a Relayed line, its Bridge bot: a click opens no DM, only the menu. */
+  relay?: string;
   /** The cells the nick gets: a longer nick is cut. */
   width: number;
   /** The bot mark before the nick, or "". See botMark. */
   mark: string;
   color: string;
   onSelect: (nick: string) => void;
-  onMenu?: (nick: string) => void;
+  onMenu?: (nick: string, relay?: string) => void;
 }) {
   const renderer = useRenderer();
-  const shown = truncate(nick, width);
   return (
     <Clickable
       onMouseDown={(event) => {
-        if (isMenuPress(event)) onMenu?.(nick);
+        if (isMenuPress(event)) onMenu?.(nick, relay);
       }}
       onMouseUp={(event) => {
-        if (isPlainClick(renderer, event)) onSelect(nick);
+        if (!relay && isPlainClick(renderer, event)) onSelect(nick);
       }}
     >
       {(hovered) => (
         <text>
           {mark && <span fg={theme.fgDim}>{mark}</span>}
           <span fg={color}>
-            <strong>{hovered ? <u>{shown}</u> : shown}</strong>
+            <RelayedNick nick={nick} relay={relay} width={width} underline={hovered && !relay} />
           </span>{" "}
         </text>
       )}
     </Clickable>
+  );
+}
+
+/**
+ * A nick in bold, cut to `width` cells. The name of a Relayed line has its Bridge bot
+ * after it, dimmed: "alice@d" (#769).
+ */
+function RelayedNick({ nick, relay, width, underline = false }: { nick: string; relay?: string; width: number; underline?: boolean }) {
+  const shown = truncate(relay ? `${nick}${relaySuffix({ relay: { bot: relay } })}` : nick, width);
+  const name = shown.slice(0, nick.length);
+  const suffix = shown.slice(nick.length);
+  return (
+    <>
+      <strong>{underline ? <u>{name}</u> : name}</strong>
+      {suffix && <span fg={theme.fgDim}>{suffix}</span>}
+    </>
   );
 }
 
