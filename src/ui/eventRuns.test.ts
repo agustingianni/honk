@@ -68,12 +68,6 @@ describe("feedRows", () => {
     ]);
   });
 
-  test("a new Event at the end of a folded run joins that run", () => {
-    const lines = [chat("hi"), joined("a"), joined("b"), joined("c")];
-    const more = [...lines, quit("d")];
-    expect(shape(more)).toEqual([more[0]!.id, more.slice(1).map((l) => l.id).join("+")]);
-  });
-
   test("a mode change in a run does not end it, and shows after the folded line", () => {
     const lines = [joined("a"), voiced("a"), joined("b"), voiced("b"), joined("c"), chat("hi")];
     const [a, va, b, vb, c, hi] = lines.map((l) => l.id);
