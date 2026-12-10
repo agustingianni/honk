@@ -94,7 +94,7 @@ export function savedServer(s: {
   };
 }
 
-/** One line of JSON with spaces, as people write it: { "id": "x", "channels": ["#a", "#b"] }. */
+/** One line of JSON with spaces, as people write it: { "id": "x", "channels": { "#a": {} } }. */
 export function entryText(entry: SavedServer): string {
   return `{ ${Object.entries(entry).map(([k, v]) => memberText(k, v)).join(", ")} }`;
 }

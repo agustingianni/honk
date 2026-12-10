@@ -7,7 +7,7 @@
       "port": 16667,
       "tls": false,
       "nick": "goose",
-      "channels": ["#honk", "#rust"]
+      "channels": { "#honk": {}, "#rust": {} }
     },
     {
       "id": "beta",
@@ -16,7 +16,7 @@
       "port": 16677,
       "tls": true,
       "nick": "goose",
-      "channels": ["#honk", "#birds"]
+      "channels": { "#honk": {}, "#birds": {} }
     }
   ]
 }

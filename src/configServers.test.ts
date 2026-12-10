@@ -75,7 +75,7 @@ test("the entry goes after the last server, indented like it, and the rest of th
   const before = `{
     "theme": "nord",
     "servers": [
-        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": ["#a]b"] }
+        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": { "#a]b": {} } }
     ],
     "mouse": false
 }
@@ -83,7 +83,7 @@ test("the entry goes after the last server, indented like it, and the rest of th
   expect(addServerToConfigText(before, otw)).toBe(`{
     "theme": "nord",
     "servers": [
-        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": ["#a]b"] },
+        { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "channels": { "#a]b": {} } },
         ${entryText(otw)}
     ],
     "mouse": false
@@ -327,7 +327,7 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   const text = `{
   "theme": "nord",
   "servers": [
-    { "id": "otw", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "password": "old", "channels": ["#wargames"] }
+    { "id": "otw", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "password": "old", "channels": { "#wargames": {} } }
   ]
 }
 `;
@@ -339,7 +339,7 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   expect(readFileSync(path, "utf-8")).toBe(text);
   expect(saveServerToConfig(path, entry, { login: true }).result).toBe("updated");
   // Only the login changed: the nick, the channels and the layout stay as written.
-  expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('["#wargames"]', '["#wargames"], "username": "goose"'));
+  expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('{ "#wargames": {} }', '{ "#wargames": {} }, "username": "goose"'));
   expect(modeOf(path)).toBe("600");
 
   chmodSync(path, 0o644);
