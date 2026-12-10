@@ -34,9 +34,9 @@ export class Joins {
   private left = new Map<string, string>();
   /**
    * Keys honk joins with, by channel key, for channels it is not in yet: the key of a
-   * channel you were kicked from, for a /join back, or the key in an irc:// link
-   * (#319), with the channel's name, to key it again when the casemapping changes.
-   * Only for this run: a key is never saved. Once in, the Session keeps it.
+   * channel you were kicked from, for a /join back, the key in an irc:// link (#319), a
+   * key saved in state.json, or one a closed connection knew. Each keeps the channel's
+   * name, to key it again when the casemapping changes. Once in, the Session keeps it.
    */
   private keys = new Map<string, { name: string; key: string }>();
   /**

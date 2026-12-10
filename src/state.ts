@@ -38,6 +38,7 @@ import { type AddedServer, newServerId, sameHost, serversFor } from "./config.ts
 import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
+import { fitsJoin } from "./irc/protocol/splitter.ts";
 import type { NamedBuffer, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -77,6 +78,11 @@ export interface RememberedServer {
   nick: string;
   /** The channels you were in, or meant to join, in sidebar order. */
   channels: string[];
+  /**
+   * The key of each of `channels` that has one, such as {"#locked": "sekrit"}: the one you
+   * gave /join, or the one a MODE +k set while you were in it. See docs/adr/0006.
+   */
+  channelKeys?: Record<string, string>;
   /** The Network's name from 005 NETWORK, such as "OverTheWire". */
   name?: string;
   /** Connect at the next start: false after a /disconnect. */
@@ -204,7 +210,7 @@ function serverListOf(value: unknown): RememberedServer[] {
   const result: RememberedServer[] = [];
   for (const s of value) {
     if (!isRecord(s)) continue;
-    const { id, host, port, tls, nick, channels, name, connect, tlsFingerprint } = s;
+    const { id, host, port, tls, nick, channels, channelKeys, name, connect, tlsFingerprint } = s;
     if (typeof id !== "string" || id === "" || typeof host !== "string" || host === "") continue;
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) continue;
     if (typeof tls !== "boolean" || typeof nick !== "string" || nick === "" || typeof connect !== "boolean") continue;
@@ -213,6 +219,7 @@ function serverListOf(value: unknown): RememberedServer[] {
     // A bad pin is dropped, not the server: it then asks for /trust again. So is one
     // without TLS, which nothing would check.
     const pin = tls ? parseFingerprint(tlsFingerprint) : undefined;
+    const savedKeys = keysOf(channelKeys, kept);
     result.push({
       id,
       host,
@@ -220,12 +227,31 @@ function serverListOf(value: unknown): RememberedServer[] {
       tls,
       nick,
       channels: kept,
+      ...(savedKeys ? { channelKeys: savedKeys } : {}),
       ...(typeof name === "string" && name !== "" ? { name } : {}),
       connect,
       ...(pin ? { tlsFingerprint: pin } : {}),
     });
   }
   return result;
+}
+
+/**
+ * The keys of `channels` in `value`. A key of another channel is dropped, and so is one
+ * a JOIN can't carry: empty, or with a space, a comma or a line break.
+ */
+function keysOf(value: unknown, channels: readonly string[]): Record<string, string> | undefined {
+  if (!isRecord(value)) return undefined;
+  const kept = Object.entries(value).filter(
+    (e): e is [string, string] =>
+      channels.includes(e[0]) && typeof e[1] === "string" && e[1] !== "" && fitsJoin({ name: e[0], key: e[1] }),
+  );
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}
+
+/** The saved keys of `r`, as the ServerConfig field honk joins its channels with. */
+function channelKeysOf(r: RememberedServer): Pick<ServerConfig, "channelKeys"> {
+  return r.channelKeys ? { channelKeys: { ...r.channelKeys } } : {};
 }
 
 /** A server to add at startup, and whether it is one honk remembers (see IrcManager.addServer). */
@@ -275,7 +301,7 @@ export function startServers(
       const nick = added?.nickGiven ? config.nick : same.nick;
       const pin = same.tlsFingerprint ? { tlsFingerprint: same.tlsFingerprint } : {};
       const where = plain ? { port: same.port, tls: same.tls } : {};
-      const back = { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...pin };
+      const back = { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...channelKeysOf(same), ...pin };
       if (!added?.link) return { config: back, added: "remembered" };
       return { config: back, added: "remembered", link: { savedNick: added.linkNick ? same.nick : nick, savedConnect: same.connect } };
     }
@@ -293,6 +319,7 @@ export function startServers(
       tls: r.tls,
       nick: r.nick,
       channels: [...r.channels],
+      ...channelKeysOf(r),
       autoConnect: r.connect,
       ...(r.tlsFingerprint ? { tlsFingerprint: r.tlsFingerprint } : {}),
     };
@@ -373,5 +400,6 @@ function renumber(entries: [string, number][]): Record<string, number> {
 export function saveState(path: string, state: HonkState): void {
   const pins = state.pins.map((pin) => [pin.serverId, pin.buffer]);
   const active = state.active ? { server: state.active.serverId, buffer: state.active.buffer } : null;
-  writeFileAtomic(path, `${JSON.stringify({ version: 1, ...state, pins, active }, null, 2)}\n`);
+  // Channel keys are secrets: only you may read the file (not on Windows).
+  writeFileAtomic(path, `${JSON.stringify({ version: 1, ...state, pins, active }, null, 2)}\n`, { secret: true });
 }

@@ -27,12 +27,12 @@ afterEach(async () => {
   await irc.stop();
 });
 
-test("a new server joins the link's channel with its key, and does not remember the key", async () => {
+test("a typed /connect of a link joins its channel with its key, and remembers both, as it remembers the server", async () => {
   m.handleInput(`/connect irc://127.0.0.1:${irc.port}/#secret?key123`);
   await until(() => joined("#secret"));
   expect(joins()).toEqual(["JOIN #secret key123"]);
   expect(m.rememberedServers()[0]?.channels).toEqual(["#secret"]);
-  expect(JSON.stringify(m.rememberedServers())).not.toContain("key123");
+  expect(m.rememberedServers()[0]?.channelKeys).toEqual({ "#secret": "key123" });
 });
 
 test("on a server honk is connected to, the link joins its channel with its key", async () => {

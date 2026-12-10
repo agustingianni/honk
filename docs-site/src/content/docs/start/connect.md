@@ -92,9 +92,12 @@ After `/disconnect`, it comes back disconnected. Typing `/close` in its
 *status forgets it; Alt+W or a middle click closes it for this run only. honk keeps these servers in its state file,
 `~/.local/state/honk/state.json`, not in your config, with one list for each
 config file: `honk --config test.json` does not connect to the servers you use
-every day. honk never saves a password there, so a server you first add with
-`--password` is not kept in state.json: type `/save` to keep it in your config
-file. If you later add the same host and port to your config, the config's
+every day. It saves the channels you are in, with their keys: after
+`/join #locked sekrit`, the next start joins `#locked` with `sekrit`. Only you
+can read the file (not on Windows). `/save` does not copy the keys into your
+config file. honk never saves a login password there, so a server you
+first add with `--password` is not kept in state.json: type `/save` to keep it
+in your config file. If you later add the same host and port to your config, the config's
 entry replaces the remembered one.
 
 A server you open with a link, such as `honk ircs://irc.example.org/#rust`,

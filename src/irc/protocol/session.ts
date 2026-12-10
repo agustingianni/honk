@@ -632,6 +632,11 @@ export class Session implements Disposable {
     return this.channelState.keyOf(channel);
   }
 
+  /** The key honk joins `channel` with, if this Session knows the channel. See Channels.joinKey. */
+  joinKey(channel: string): { key: string | undefined } | undefined {
+    return this.channelState.joinKey(channel);
+  }
+
   /** True when you are in `channel` on this connection and have not sent PART for it. */
   isIn(channel: string): boolean {
     return this.channelState.isIn(channel);
