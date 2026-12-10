@@ -1,6 +1,6 @@
 import { NICK_COL_MIN } from "../settings.ts";
 import type { ChatMessage } from "../types.ts";
-import { botMark, cellWidth, noticeLabel } from "./display.ts";
+import { botMark, relaySuffix, cellWidth, noticeLabel } from "./display.ts";
 import { chatTimeWidth } from "./timeFormat.ts";
 
 export function clamp(value: number, min: number, max: number): number {
@@ -9,13 +9,15 @@ export function clamp(value: number, min: number, max: number): number {
 
 /**
  * The cells of the nick column in the chat: the longest label of a message or a
- * notice ("-NickServ-"), with the bot mark of a bot, between NICK_COL_MIN and `max`.
+ * notice ("-NickServ-"), with the bot mark of a bot and the "@d" of a Relayed line, between NICK_COL_MIN and `max`.
  * Events such as joins don't count: their label is one symbol.
  */
 export function nickColumnWidth(messages: readonly ChatMessage[], max: number): number {
   let longest = 0;
   for (const m of messages) {
-    if (m.kind === "message" && m.from) longest = Math.max(longest, cellWidth(botMark(m)) + cellWidth(m.from));
+    if (m.kind === "message" && m.from) {
+      longest = Math.max(longest, cellWidth(botMark(m)) + cellWidth(m.from) + cellWidth(relaySuffix(m.relay?.bot)));
+    }
     else if (m.kind === "notice") longest = Math.max(longest, cellWidth(botMark(m)) + cellWidth(noticeLabel(m.from)));
   }
   return clamp(longest, NICK_COL_MIN, max);

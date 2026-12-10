@@ -49,7 +49,7 @@ export function ContextView({
   const bar = useBarRows();
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
-  const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
+  const messages = useMemo(() => storedMessages(context.buffer, context.lines, context.relay), [context]);
   const matchId = messages[context.match]?.id;
   const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
 

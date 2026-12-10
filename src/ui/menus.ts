@@ -66,6 +66,8 @@ interface NickContext {
   onFill: (text: string, on: NamedBuffer) => void;
   /** "dcc": { "enabled": true }: offer to send a file. */
   dcc: boolean;
+  /** Sets the "bridges" of a server (#769), for "Treat as a bridge". Undefined: no such row. */
+  onSetBridges?: (serverId: string, list: string[]) => void;
 }
 
 /** What every menu's rows do. */
@@ -336,6 +338,8 @@ export interface NickMenu {
   /** The Buffer the click was in: a channel's actions (Op, Kick...) run there. */
   buffer: string;
   nick: string;
+  /** For the name of a Relayed line, its Bridge bot (#769): `nick` is not on IRC. */
+  relay?: string;
 }
 
 /**
@@ -349,32 +353,42 @@ export interface NickMenu {
  *   alice (voiced) in #rust, where you have "@" -> Message alice, Whois alice,
  *     Search alice's messages, Ignore alice, Op alice, Devoice alice, Kick alice,
  *     Ban alice, Kickban alice
+ *
+ * The name of a Relayed line (#769) is not on IRC: it gets only Search and Ignore, and
+ * Whois of its Bridge bot. "from:" and /ignore take one word, so a name with a space
+ * gets only the Whois.
+ *
+ *   alice, relayed by d -> Search alice's messages, Ignore alice, Whois d
  */
 export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContext): OmniboxItem[] {
-  const { nick, buffer } = menu;
+  const { nick, buffer, relay } = menu;
   /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
-  const row = (verb: string, detail = server.name): OmniboxItem => ({
+  const row = (verb: string, detail = server.name, who = nick): OmniboxItem => ({
     id: `nick-${verb.toLowerCase()}`,
-    label: `${verb} ${nick}`,
+    label: `${verb} ${who}`,
     detail,
-    onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
+    onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${who}`, buffer),
   });
+  const { onSearch } = ctx;
+  const search: OmniboxItem[] = onSearch
+    ? [{
+        id: "nick-search",
+        label: `Search ${nick}'s messages`,
+        detail: "the log",
+        keepOpen: true,
+        onSelect: () => onSearch(`from:${nick} on:${server.id}`),
+      }]
+    : [];
+  // The ignore list is kept in the config of a real server; the demo has none.
+  const ignore = server.config.host ? [row(hasMask(server.config.ignore ?? [], nick, server.casemapping) ? "Unignore" : "Ignore")] : [];
+  if (relay) return [...(/\s/.test(nick) ? [] : [...search, ...ignore]), row("Whois", server.name, relay)];
   const whois = row("Whois");
   if (sameNick(nick, server.nick, server.casemapping)) return [whois];
   const rows: OmniboxItem[] = [
     { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => ctx.onOpenDm(server.id, nick) },
     whois,
+    ...search,
   ];
-  const { onSearch } = ctx;
-  if (onSearch) {
-    rows.push({
-      id: "nick-search",
-      label: `Search ${nick}'s messages`,
-      detail: "the log",
-      keepOpen: true,
-      onSelect: () => onSearch(`from:${nick} on:${server.id}`),
-    });
-  }
   if (ctx.dcc) {
     rows.push({
       id: "nick-dcc-send",
@@ -384,10 +398,20 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
       onSelect: () => ctx.onFill(`/dcc send ${nick} `, { serverId: server.id, buffer }),
     });
   }
-  // The ignore list is kept in the config of a real server; the demo has none.
+  rows.push(...ignore);
   if (server.config.host) {
-    const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
-    rows.push(row(ignored ? "Unignore" : "Ignore"));
+    const { onSetBridges } = ctx;
+    if (onSetBridges) {
+      const list = server.config.bridges ?? [];
+      const others = list.filter((entry) => !sameNick(entry, nick, server.casemapping));
+      const bridge = others.length < list.length;
+      rows.push({
+        id: "nick-bridge",
+        label: bridge ? `Stop treating ${nick} as a bridge` : `Treat ${nick} as a bridge`,
+        detail: server.name,
+        onSelect: () => onSetBridges(server.id, bridge ? others : [...list, nick]),
+      });
+    }
   }
   const power = powerOver(server, buffer, nick);
   if (!power) return rows;

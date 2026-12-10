@@ -58,6 +58,8 @@ export interface ChatHost {
    * Highlight word, or the nick honk waits to take back after a drop (IrcManager.namesYou).
    */
   namesYou(serverId: string, buffer: string, text: string): boolean;
+  /** `message` in `target` as a Relayed line when a Bridge bot sent it (#769); else `message`. See bridges.ts. */
+  relay(serverId: string, target: string, message: ChatMessage): ChatMessage;
 }
 
 export class Chat {
@@ -156,19 +158,16 @@ export class Chat {
     // line does; the other parts are new lines, as everyone else sees them.
     if (isSelf && this.host.takeEcho(serverId, target, { kind, text }, tags)) return;
 
-    this.host.show(
-      serverId,
-      target,
-      makeMessage(kind, shown, {
-        from,
-        tags,
-        isMention,
-        toYou,
-        isSelf,
-        isHistory: false,
-        ...this.botFlag(serverId, from, tags, isSelf),
-      }),
-    );
+    const message = makeMessage(kind, shown, {
+      from,
+      tags,
+      isMention,
+      toYou,
+      isSelf,
+      isHistory: false,
+      ...this.botFlag(serverId, from, tags, isSelf),
+    });
+    this.host.show(serverId, target, isSelf ? message : this.host.relay(serverId, target, message));
     this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });
   }
 }

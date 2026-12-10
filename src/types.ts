@@ -45,6 +45,12 @@ export interface ServerConfig {
    * the types, such as ["spambot", "*!*@1.2.3.4 ctcp"]. See src/irc/ignore.ts.
    */
   ignore?: string[];
+  /**
+   * Bridge bots on this Server (#769), by nick, such as ["d"]. Their "<alice> hi" lines
+   * in a channel show as from alice.
+   * See src/irc/bridges.ts.
+   */
+  bridges?: string[];
   /** Slash commands run after each login, before the channels are joined (#363). */
   onConnect?: string[];
   /**
@@ -355,6 +361,12 @@ export interface ChatMessage {
   dcc?: boolean;
   /** A Chat line of a bot: its nick was a bot when it came (#378). It shows a mark. */
   bot?: boolean;
+  /**
+   * A Relayed line (#769): a Bridge bot posted it for someone on another network, and
+   * `from` is that person's name. `bot` is the Bridge bot's nick and `text` the line as
+   * the bot sent it, as the Log keeps it. See src/irc/bridges.ts.
+   */
+  relay?: { bot: string; text: string };
   /**
    * A system line whose nicks and channel names work as in a message: a click on
    * "#secret" in "alice invited you to #secret" joins it. Not kept in the Log.
