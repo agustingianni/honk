@@ -418,7 +418,7 @@ function bridgedSearch(log: Log, manager: IrcManager): LogSearch {
     search: (query, limit) => log.search({ ...query, bridges: manager.bridgeNicks() }, limit),
     context: (id, around) => {
       const view = log.context(id, around);
-      return view && { ...view, bridges: manager.bridgeNicks(view.serverId) };
+      return view && { ...view, bridges: manager.bridgeNicks(view.serverId).map((b) => b.nick) };
     },
   };
 }

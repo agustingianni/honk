@@ -11,6 +11,7 @@
  *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
+import { relayedWithPrefix } from "./bridges.ts";
 import { bufferKey, makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
@@ -173,7 +174,7 @@ export class Chat {
       isHistory: false,
       ...this.botFlag(serverId, from, tags, isSelf),
     });
-    const message = isSelf ? raw : this.host.relay(serverId, source, target, raw);
+    const message = isSelf ? raw : relayedWithPrefix(raw, text, (m) => this.host.relay(serverId, source, target, m));
     const isMention = !isSelf && this.otherWrote(serverId, from, target, message.relay ? message.text : text);
     this.host.show(serverId, target, { ...message, isMention });
     this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });

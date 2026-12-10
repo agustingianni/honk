@@ -38,6 +38,8 @@ export interface SavedServer {
   tlsServerName?: string;
   /** The ignore list set with /ignore (#361). */
   ignore?: string[];
+  /** The Bridge bots set with the nick menu (#769). */
+  bridges?: string[];
 }
 
 /**
@@ -67,6 +69,7 @@ export function savedServer(s: {
   /** The name for SNI and the certificate check, from the config (#489). */
   tlsServerName?: string;
   ignore?: readonly string[];
+  bridges?: readonly string[];
 }): SavedServer {
   const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
   return {
@@ -84,6 +87,7 @@ export function savedServer(s: {
     // Without TLS the config refuses it (config.ts).
     ...(s.tlsServerName && s.tls ? { tlsServerName: s.tlsServerName } : {}),
     ...(s.ignore?.length ? { ignore: [...s.ignore] } : {}),
+    ...(s.bridges?.length ? { bridges: [...s.bridges] } : {}),
   };
 }
 

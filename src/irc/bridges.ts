@@ -14,7 +14,6 @@
 import type { ChatMessage } from "../types.ts";
 import { compileIgnoreList, type IgnoreMatcher, isIgnored } from "./ignore.ts";
 import { type Casemapping, nameKey } from "./protocol/casemapping.ts";
-import { parseSource } from "./protocol/message.ts";
 
 /** A mIRC formatting code: bold, color, reset and so on. */
 const CODE = String.raw`(?:[\x02\x0f\x11\x16\x1d\x1e\x1f]|\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?)?)*`;
@@ -22,9 +21,10 @@ const CODE = String.raw`(?:[\x02\x0f\x11\x16\x1d\x1e\x1f]|\x03(?:\d{1,2}(?:,\d{1
 /**
  * The two formats bridges use by default: discord-irc's "<name> text", and the
  * "[protocol] <name> text" of matterbridge's sample config. Formatting codes may come
- * around each part: discord-irc colors the name.
+ * around each part: discord-irc colors the name. The protocol has a letter, so the
+ * "[@] " honk puts before a line to a channel's ops is no protocol.
  */
-const RELAYED = new RegExp(`^${CODE}(?:\\[[^\\]]+\\]${CODE} ${CODE})?<([^>]+)>${CODE} ([\\s\\S]*)$`);
+const RELAYED = new RegExp(`^${CODE}(?:\\[[^\\]]*[A-Za-z][^\\]]*\\]${CODE} ${CODE})?<([^>]+)>${CODE} ([\\s\\S]*)$`);
 
 /** Characters a bridge puts in a name so that the IRC user with that nick is not pinged. */
 const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
@@ -55,21 +55,25 @@ export function compileBridges(list: readonly string[], mapping: Casemapping): I
 
 /**
  * True if `source` is a Bridge bot. A live line has "nick!user@host", and each part of
- * a mask must match. A line from the Log has only its nick, so only the nick part of a
- * mask counts:
+ * a mask must match. A line from the Log has only its nick: a mask that limits the user
+ * or host never matches it, as in "ignore", so a fake bot's line in the Log stays its own:
  *
  *   ["d!*@bridge.example.org"], "d!relay@bridge.example.org" -> true
  *   ["d!*@bridge.example.org"], "d!x@evil.example.net"       -> false
- *   ["d!*@bridge.example.org"], "d"                          -> true
+ *   ["d!*@bridge.example.org"], "d"                          -> false
+ *   ["d"], "d"                                               -> true
  */
 export function isBridgeBot(matchers: readonly IgnoreMatcher[], source: string, mapping: Casemapping): boolean {
-  if (matchers.length === 0) return false;
-  const { name, user, host } = parseSource(source);
-  if (user === undefined && host === undefined) {
-    const nick = nameKey(name, mapping);
-    return matchers.some((m) => !m.parts[0] || m.parts[0].test(nick));
-  }
   return isIgnored(matchers, source, "msgs", mapping);
+}
+
+/**
+ * True if an entry of `matchers` names `nick`, by the nick part of its mask: the bot of a
+ * Relayed line on screen is still a Bridge bot after the list changed.
+ */
+export function namesBridge(matchers: readonly IgnoreMatcher[], nick: string, mapping: Casemapping): boolean {
+  const key = nameKey(nick, mapping);
+  return matchers.some((m) => !m.parts[0] || m.parts[0].test(key));
 }
 
 /**
@@ -84,13 +88,28 @@ export function relayedLine(line: ChatMessage): ChatMessage | undefined {
   if (line.kind !== "message" || line.relay || !line.from) return undefined;
   const relayed = parseRelayed(line.text);
   if (!relayed) return undefined;
-  const { bot: _mark, isSelf: _self, ...rest } = line;
-  return { ...rest, from: relayed.name, text: relayed.text, relay: { bot: line.from, text: line.text } };
+  const { bot: mark, isSelf: _self, ...rest } = line;
+  const relay = { bot: line.from, text: line.text, ...(mark && { mark }) };
+  return { ...rest, from: relayed.name, text: relayed.text, relay };
 }
 
-/** A Relayed line as the Bridge bot sent it, as relayedLine took it. */
+/**
+ * `relay` applied to `line`, whose text is `sent` with a prefix honk put before it, such
+ * as the "[@] " of a line to a channel's ops: the bridge's format is read from `sent`, and
+ * the prefix stays before the relayed text.
+ *
+ *   "[@] <bob> hi" sent as "<bob> hi" -> from bob, "[@] hi"
+ */
+export function relayedWithPrefix(line: ChatMessage, sent: string, relay: (line: ChatMessage) => ChatMessage): ChatMessage {
+  const prefix = line.text.endsWith(sent) ? line.text.slice(0, line.text.length - sent.length) : "";
+  const relayed = relay({ ...line, text: sent });
+  if (!relayed.relay) return line;
+  return { ...relayed, text: prefix + relayed.text, relay: { ...relayed.relay, text: line.text } };
+}
+
+/** A Relayed line as the Bridge bot sent it, as relayedLine took it, with its bot mark. */
 export function rawLine(line: ChatMessage): ChatMessage {
   if (!line.relay) return line;
   const { relay, ...rest } = line;
-  return { ...rest, from: relay.bot, text: relay.text };
+  return { ...rest, from: relay.bot, text: relay.text, ...(relay.mark && { bot: true }) };
 }

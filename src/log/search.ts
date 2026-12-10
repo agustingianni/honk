@@ -35,6 +35,12 @@ export interface SearchWord {
   prefix: boolean;
 }
 
+/** A Bridge bot of Server `serverId`, by its nick. */
+export interface BridgeNick {
+  serverId: string;
+  nick: string;
+}
+
 /** A search, as `parseSearch` reads it. */
 export interface SearchQuery {
   words: SearchWord[];
@@ -49,11 +55,11 @@ export interface SearchQuery {
   /** after:2026-09-01: that day or later, in Unix ms. */
   after?: number;
   /**
-   * The nicks of the Bridge bots (#769), from the config, not typed. A message of one in
-   * a known format is a Relayed line: `from:` finds it by its real name, and its hit
-   * shows under that name. See src/irc/bridges.ts.
+   * The Bridge bots (#769) of each Server, from the config, not typed. A message of one
+   * in a channel of its Server, in a known format, is a Relayed line: `from:` finds it by
+   * its real name, and its hit shows under that name. See src/irc/bridges.ts.
    */
-  bridges?: readonly string[];
+  bridges?: readonly BridgeNick[];
 }
 
 const FILTERS = ["from", "in", "on", "before", "after"] as const;
@@ -184,6 +190,8 @@ interface HitRow {
   id: number;
   ts: number;
   kind: string;
+  /** The kind of its Buffer: "channel" or "dm". */
+  bufferKind: string;
   nick: string;
   marked: string;
   buffer: string;
@@ -231,13 +239,16 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
   }
   const bots = query.bridges ?? [];
   if (query.from !== undefined && bots.length > 0) {
-    // Or a Bridge bot's message that starts "<alice> " or "[discord] <alice> ".
+    // Or a Bridge bot's message in a channel of its Server that starts "<alice> " or
+    // "[discord] <alice> ", with no zero-width space in the name (see parseRelayed).
     const name = query.from.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const visible = INVISIBLE_CODES.reduce((sql, code) => `replace(${sql}, char(${code}), '')`, plainOf("m"));
+    const byBot = bots.map(() => "(n.config_id = ? AND m.nick = ? COLLATE NOCASE)").join(" OR ");
     where.push(
-      `(m.nick = ? COLLATE NOCASE OR (m.kind = 'message' AND m.nick COLLATE NOCASE IN (${bots.map(() => "?").join(", ")})` +
-        ` AND (${plainOf("m")} LIKE ? ESCAPE '\\' OR ${plainOf("m")} LIKE ? ESCAPE '\\')))`,
+      `(m.nick = ? COLLATE NOCASE OR (m.kind = 'message' AND b.kind = 'channel' AND (${byBot})` +
+        ` AND (${visible} LIKE ? ESCAPE '\\' OR ${visible} LIKE ? ESCAPE '\\')))`,
     );
-    params.push(query.from, ...bots, `<${name}> %`, `[%] <${name}> %`);
+    params.push(query.from, ...bots.flatMap((b) => [b.serverId, b.nick]), `<${name}> %`, `[%] <${name}> %`);
   } else if (query.from !== undefined) {
     where.push("m.nick = ? COLLATE NOCASE");
     params.push(query.from);
@@ -260,7 +271,7 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
   const select = (more: string[], moreParams: number[], order: string) =>
     db
       .query(
-        `SELECT m.id, m.ts, m.kind, m.nick, ${marked} AS marked,
+        `SELECT m.id, m.ts, m.kind, m.nick, ${marked} AS marked, b.kind AS bufferKind,
                 b.display AS buffer, n.config_id AS server, n.display AS network
          FROM ${from}
          JOIN buffer b ON b.id = m.buffer_id
@@ -286,21 +297,25 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
           nick: r.nick,
           text: textParts(r.marked),
         },
-        bots,
+        r.bufferKind === "channel" ? bots : [],
       ),
     ),
     more: rows.length > limit,
   };
 }
 
+/** The zero-width characters a bridge puts in a name, as parseRelayed removes them. */
+const INVISIBLE_CODES = [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];
+
 /**
- * `hit` under the real name when it is a Relayed line: a message of one of `bots` in a
- * known format. The name part leaves its text:
+ * `hit` under the real name when it is a Relayed line: a message in a channel, from one
+ * of `bots` of its Server, in a known format. The name part leaves its text:
  *
  *   d: "<alice> morning" -> alice, relay d: "morning"
  */
-function relayedHit(hit: SearchHit, bots: readonly string[]): SearchHit {
-  if (hit.kind !== "message" || !bots.some((b) => b.toLowerCase() === hit.nick.toLowerCase())) return hit;
+function relayedHit(hit: SearchHit, bots: readonly BridgeNick[]): SearchHit {
+  const nick = hit.nick.toLowerCase();
+  if (hit.kind !== "message" || !bots.some((b) => b.serverId === hit.serverId && b.nick.toLowerCase() === nick)) return hit;
   const plain = hit.text.map((p) => p.text).join("");
   const relayed = parseRelayed(plain);
   if (!relayed) return hit;

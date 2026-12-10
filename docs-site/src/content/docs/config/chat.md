@@ -124,9 +124,9 @@ lines of that name; an entry with a user or host never does. `from:alice`
 in the log search finds them too.
 
 When the bot is away, anyone can take its nick and post `<yourfriend> hi`. A
-mask such as `"d!*@bridge.example.org"` keeps a fake bot's live lines as they
-are. The log keeps only the nick, so lines that load from the log match by
-the nick alone.
+mask such as `"d!*@bridge.example.org"` keeps a fake bot's lines as they are.
+The log keeps only the nick of a line, so with a mask, lines that load from
+the log, as when a buffer opens, also stay as the bot sent them.
 
 ## Ignore list
 

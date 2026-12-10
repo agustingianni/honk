@@ -175,10 +175,11 @@ import type { LinkOnly, RememberedServer } from "../state.ts";
 import { oneAtATime, runPasswordCommand } from "../passwordCommand.ts";
 import { saveBridgesToConfig, saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
-import { compileBridges, isBridgeBot, parseRelayed, rawLine, relayedLine } from "./bridges.ts";
+import { compileBridges, isBridgeBot, namesBridge, parseRelayed, rawLine, relayedLine } from "./bridges.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
+import type { BridgeNick } from "../log/search.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
 import { onConnectDelay, withNick } from "./onConnectLine.ts";
@@ -1072,8 +1073,12 @@ export class IrcManager {
    */
   private fromBridge(serverId: string, source: string | undefined, target: string): boolean {
     const matchers = this.bridgeList(serverId);
-    return matchers.length > 0 && source !== undefined && isChannelName(target, this.chantypes(serverId)) &&
-      isBridgeBot(matchers, source, this.casemapping(serverId));
+    if (matchers.length === 0 || source === undefined) return false;
+    // "@#rust", a line to the channel's ops only (STATUSMSG), is in #rust.
+    const statusmsg = this.statusmsgOf(serverId);
+    let start = 0;
+    while (start < target.length - 1 && statusmsg.includes(target[start]!)) start++;
+    return isChannelName(target.slice(start), this.chantypes(serverId)) && isBridgeBot(matchers, source, this.casemapping(serverId));
   }
 
   /** `message`, from `source` in `target`, as a Relayed line when it is one; else `message`. */
@@ -1102,6 +1107,13 @@ export class IrcManager {
     if (matchers.length === 0 || !source) return false;
     if (this.same(serverId, parseSource(source).name, this.handles.get(serverId)?.state.nick)) return false;
     return isIgnored(matchers, source, type, this.casemapping(serverId));
+  }
+
+  /** A Mention from the Log under its real name, when a Bridge bot sent it: "d: <alice> hi" -> "alice: hi" (#769). */
+  private relayedRow<T extends Pick<StoredLine, "kind" | "nick" | "text"> & { serverId: string; buffer: string }>(line: T): T {
+    if (line.kind !== "message" || !this.fromBridge(line.serverId, line.nick, line.buffer)) return line;
+    const relayed = parseRelayed(line.text);
+    return relayed ? { ...line, nick: relayed.name, text: relayed.text } : line;
   }
 
   /** True if a Log row of Buffer `buffer` is from someone you ignore, as ignoresLine for a live line. */
@@ -3032,7 +3044,11 @@ export class IrcManager {
 
   /** Rows of Buffer `name` from the Log as Lines (storedMessages), a Bridge bot's as Relayed lines (#769). */
   private storedLines(serverId: string, name: string, rows: readonly StoredLine[]): ChatMessage[] {
-    return storedMessages(name, rows).map((m) => (m.from === undefined ? m : this.relay(serverId, m.from, name, m)));
+    return storedMessages(name, rows).map((m) => {
+      const relayed = m.from === undefined ? m : this.relay(serverId, m.from, name, m);
+      // The Log's Mention was read from the raw text: "<goose> hi" names you there.
+      return relayed === m ? m : { ...relayed, isMention: this.namesYou(serverId, name, relayed.text) };
+    });
   }
 
   /**
@@ -3151,7 +3167,8 @@ export class IrcManager {
           if (!isMentionLine(m)) continue;
           const unreadLine = fresh.has(m.id);
           if (!unreadLine && (this.log || m.timestamp < since)) continue;
-          const id = rowId(server.id, buf.name, m.timestamp, m.from ?? "", m.msgid);
+          // By the sender as the Log keeps it: a Relayed line's Bridge bot.
+          const id = rowId(server.id, buf.name, m.timestamp, m.relay?.bot ?? m.from ?? "", m.msgid);
           (unreadLine ? unread : read).push(channelRow(id, server.id, buf, m, unreadLine));
           if (unreadLine) listed.add(id);
           if (unreadLine && m.logId !== undefined) listed.add(`log-${m.logId}`);
@@ -3170,7 +3187,7 @@ export class IrcManager {
             !listed.has(id) && !listed.has(`log-${line.id}`) && !this.ignoresRow(line.serverId, line.buffer, line),
         );
       if (kept.length >= room || lines.length < limit) {
-        read.push(...kept.map(({ line, id }) => logRow(id, line)));
+        read.push(...kept.map(({ line, id }) => logRow(id, this.relayedRow(line))));
         break;
       }
     }
@@ -4151,6 +4168,7 @@ export class IrcManager {
       tlsFingerprint: config.tlsFingerprint,
       tlsServerName: config.tlsServerName,
       ignore: config.ignore,
+      bridges: config.bridges,
     });
     let outcome: SaveOutcome;
     try {
@@ -4416,10 +4434,14 @@ export class IrcManager {
    * of each "bridges" entry, for the Log's search (#769). An entry whose nick has a
    * wildcard ("relay*") names no one nick and is left out.
    */
-  bridgeNicks(serverId?: string): string[] {
+  bridgeNicks(serverId?: string): BridgeNick[] {
     const servers = serverId === undefined ? [...this.handles.values()] : [this.handles.get(serverId)].filter((h) => h !== undefined);
-    const nicks = servers.flatMap((h) => (h.state.config.bridges ?? []).map((entry) => entry.split(/[!@]/)[0]!));
-    return [...new Set(nicks.filter((n) => n !== "" && !/[*?]/.test(n)))];
+    return servers.flatMap((h) =>
+      (h.state.config.bridges ?? [])
+        // A mask that limits the user or host matches no Log row (see isBridgeBot).
+        .filter((entry) => /^[^!@*?]+(!\*)?(@\*)?$/.test(entry))
+        .map((entry) => ({ serverId: h.state.id, nick: entry.split(/[!@]/)[0]! })),
+    );
   }
 
   /**
@@ -4433,14 +4455,19 @@ export class IrcManager {
     const server = h.state;
     // In place, as setIgnoreList does; a new list is compiled again (bridgeList).
     server.config.bridges = list;
+    const matchers = this.bridgeList(serverId);
+    const mapping = this.casemapping(serverId);
     for (const [key, buf] of Object.entries(server.buffers)) {
       let changed = false;
       const messages = buf.messages.map((m) => {
+        // A Relayed line stays while its bot is in the list: a live one passed its mask.
+        if (m.relay && namesBridge(matchers, m.relay.bot, mapping)) return m;
         const raw = rawLine(m);
         const next = raw.from === undefined ? raw : this.relay(serverId, raw.from, buf.name, raw);
-        const differs = next.from !== m.from || next.text !== m.text;
-        changed ||= differs;
-        return differs ? next : m;
+        if (next.from === m.from && next.text === m.text) return m;
+        changed = true;
+        // A Mention is read from the text, which changed: "<goose> hi" names no one.
+        return next.isSelf ? next : { ...next, isMention: this.namesYou(serverId, buf.name, next.text) };
       });
       if (changed) putBuffer(server, key, { ...buf, messages });
     }

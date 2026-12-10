@@ -17,6 +17,7 @@
  * batch types.
  */
 
+import { relayedWithPrefix } from "./bridges.ts";
 import { makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { type IgnoreType, ignoreTypeOf } from "./ignore.ts";
@@ -516,7 +517,8 @@ export class History {
         isHistory: true,
         ...(tags.bot && !isSelf && !event && { bot: true }),
       });
-      const shown = isSelf || event ? raw : this.host.relay(msg.source, target, raw);
+      const sent = ctcp ? ctcp.text : rawText;
+      const shown = isSelf || event ? raw : relayedWithPrefix(raw, sent, (m) => this.host.relay(msg.source, target, m));
       // A line of someone you ignore goes to the Log only (#361), as does a Relayed
       // line whose real name you ignore.
       const type = ignoreTypeOf(cmd.toLowerCase(), ctcp);

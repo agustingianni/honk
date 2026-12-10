@@ -26,6 +26,10 @@ describe("parseRelayed", () => {
     expect(parseRelayed("<alice> \x02bold\x02 move")).toEqual({ name: "alice", text: "\x02bold\x02 move" });
   });
 
+  test("the [@] before a line to a channel's ops is no protocol", () => {
+    expect(parseRelayed("[@] <bob> hi")).toBeUndefined();
+  });
+
   test("a line in no known format is not relayed", () => {
     expect(parseRelayed("alice: morning")).toBeUndefined();
     expect(parseRelayed("<alice>morning")).toBeUndefined();
@@ -47,9 +51,9 @@ describe("isBridgeBot", () => {
     expect(isBot(["d!*@bridge.example.org"], "d!x@evil.example.net")).toBe(false);
   });
 
-  test("a line from the Log has only a nick: only the nick part of a mask counts", () => {
-    expect(isBot(["d!*@bridge.example.org"], "d")).toBe(true);
-    expect(isBot(["d!*@bridge.example.org"], "e")).toBe(false);
+  test("a line from the Log has only a nick: a mask with a user or host does not match it", () => {
+    expect(isBot(["d!*@bridge.example.org"], "d")).toBe(false);
+    expect(isBot(["d", "e!*@*"], "e")).toBe(true);
   });
 });
 
@@ -66,7 +70,7 @@ describe("relayedLine and rawLine", () => {
 
   test("a bridged message shows under the real name, and keeps the bot and the raw text", () => {
     expect(relayedLine(line("<alice> morning", { bot: true }))).toEqual(
-      line("morning", { from: "alice", relay: { bot: "d", text: "<alice> morning" } }),
+      line("morning", { from: "alice", relay: { bot: "d", text: "<alice> morning", mark: true } }),
     );
   });
 
@@ -76,8 +80,8 @@ describe("relayedLine and rawLine", () => {
     expect(relayedLine(line("alice joined the Discord"))).toBeUndefined();
   });
 
-  test("rawLine gives the line from the bot back", () => {
-    const relayed = relayedLine(line("[discord] <alice> morning"))!;
-    expect(rawLine(relayed)).toEqual(line("[discord] <alice> morning"));
+  test("rawLine gives the line from the bot back, with its bot mark", () => {
+    const relayed = relayedLine(line("[discord] <alice> morning", { bot: true }))!;
+    expect(rawLine(relayed)).toEqual(line("[discord] <alice> morning", { bot: true }));
   });
 });

@@ -152,3 +152,47 @@ test("setBridgeList changes the Lines on screen at once, both ways, and saves th
   await settle();
   expect(lines("#honk")).toEqual(["d: <alice> morning"]);
 });
+
+test("a line to the channel's ops (@#honk) from a Bridge bot is relayed, and ignore hides its real name", async () => {
+  await start(["d"], ["alice"]);
+  irc.sendRaw(`:${BOT} PRIVMSG @#honk :<alice> hidden`);
+  irc.sendRaw(`:${BOT} PRIVMSG @#honk :<bob> for ops`);
+  await until(() => lines("#honk").length === 1);
+  await settle();
+  expect(lines("#honk")).toEqual(["bob@d: [@] for ops"]);
+});
+
+test("with a mask, Lines from the Log stay as the bot sent them: the Log has no host to check", async () => {
+  await start(["d!*@bridge.example.org"]);
+  irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> morning`);
+  await until(() => lines("#honk").length === 1);
+  expect(lines("#honk")).toEqual(["alice@d: morning"]);
+  m.runCommandOn("alpha", "/part #honk");
+  await until(() => !(buffer("#honk")?.users ?? []).some((u) => u.nick === "goose"));
+  m.runCommandOn("alpha", "/close #honk");
+  await until(() => buffer("#honk") === undefined);
+  m.runCommandOn("alpha", "/join #honk");
+  await until(() => (buffer("#honk")?.users ?? []).some((u) => u.nick === "goose"));
+  expect(lines("#honk")).toEqual(["d: <alice> morning"]);
+});
+
+test("taking a bot out of bridges gives its lines back their bot mark and their Mentions", async () => {
+  await start(["d"]);
+  irc.sendRaw(`@bot :${BOT} PRIVMSG #honk :<goose> hello`);
+  await until(() => lines("#honk").length === 1);
+  const relayed = buffer("#honk")!.messages.find((x) => x.kind === "message")!;
+  expect(relayed).toMatchObject({ from: "goose", isMention: false });
+  expect(relayed.bot).toBeUndefined();
+  m.setBridgeList("alpha", []);
+  await settle();
+  expect(buffer("#honk")!.messages.find((x) => x.kind === "message")).toMatchObject({ from: "d", bot: true, isMention: true });
+});
+
+test("a Relayed Mention shows once in the Mentions list, under its real name", async () => {
+  await start(["d"]);
+  irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> goose: ping`);
+  await until(() => lines("#honk").length === 1);
+  log.flush();
+  const rows = m.mentions().rows.filter((r) => r.kind === "channel");
+  expect(rows.map((r) => `${r.nick}: ${r.text}`)).toEqual(["alice: goose: ping"]);
+});
