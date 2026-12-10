@@ -11,7 +11,6 @@
  *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
-import { relayedWithPrefix } from "./bridges.ts";
 import { bufferKey, makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
@@ -59,13 +58,8 @@ export interface ChatHost {
    * Highlight word, or the nick honk waits to take back after a drop (IrcManager.namesYou).
    */
   namesYou(serverId: string, buffer: string, text: string): boolean;
-  /**
-   * `message`, from `source` in `target`, as a Relayed line when a Bridge bot sent it
-   * (#769); else `message` itself. See bridges.ts.
-   */
-  relay(serverId: string, source: string | undefined, target: string, message: ChatMessage): ChatMessage;
-  /** True if the server has Bridge bots, so a line may be relayed. */
-  hasBridges(serverId: string): boolean;
+  /** `message` in `target` as a Relayed line when a Bridge bot sent it (#769); else `message`. See bridges.ts. */
+  relay(serverId: string, target: string, message: ChatMessage): ChatMessage;
 }
 
 export class Chat {
@@ -91,14 +85,11 @@ export class Chat {
     return this.host.namesYou(serverId, target, text);
   }
 
-  /**
-   * A PRIVMSG from `source` ("nick!user@host"). /me is CTCP ACTION; other CTCP queries
-   * are not shown.
-   */
-  privmsg(serverId: string, v: ChatView, tags: LineTags, source?: string): void {
+  /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
+  privmsg(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("privmsg", v.ctcp)) return;
     const kind = v.ctcp ? "action" : "message";
-    this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags, source);
+    this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags);
   }
 
   /**
@@ -143,8 +134,7 @@ export class Chat {
   /**
    * A chat line. With echo-message the server sends our own lines back (typed here, or
    * sent from another client on the same bouncer account); the echo of a line this
-   * client already showed takes over that line. See echo.ts. A line from a Bridge bot
-   * shows as a Relayed line, and is a Mention only when its relayed text names you.
+   * client already showed takes over that line. See echo.ts.
    */
   private line(
     serverId: string,
@@ -153,7 +143,6 @@ export class Chat {
     rawTarget: string,
     text: string,
     tags: LineTags,
-    source = nick,
   ): void {
     const server = this.host.server(serverId);
     if (!server) return;
@@ -161,6 +150,7 @@ export class Chat {
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
     const chantypes = server.chantypes;
     const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
+    const isMention = !isSelf && this.otherWrote(serverId, from, target, text);
     const toYou = !isSelf && !isChannelName(target, chantypes);
 
     // The echo of a line you sent here takes over the line already shown, so it
@@ -168,18 +158,16 @@ export class Chat {
     // line does; the other parts are new lines, as everyone else sees them.
     if (isSelf && this.host.takeEcho(serverId, target, { kind, text }, tags)) return;
 
-    const raw = makeMessage(kind, shown, {
+    const message = makeMessage(kind, shown, {
       from,
       tags,
+      isMention,
       toYou,
       isSelf,
       isHistory: false,
       ...this.botFlag(serverId, from, tags, isSelf),
     });
-    const relays = !isSelf && this.host.hasBridges(serverId);
-    const message = relays ? relayedWithPrefix(raw, text, (m) => this.host.relay(serverId, source, target, m)) : raw;
-    const isMention = !isSelf && this.otherWrote(serverId, from, target, message.relay ? message.text : text);
-    this.host.show(serverId, target, { ...message, isMention });
+    this.host.show(serverId, target, isSelf ? message : this.host.relay(serverId, target, message));
     this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });
   }
 }

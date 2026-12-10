@@ -46,8 +46,8 @@ export interface ServerConfig {
    */
   ignore?: string[];
   /**
-   * Bridge bots on this Server (#769): a nick or a nick!user@host mask each, such as
-   * ["d", "relay!*@bridge.example.org"]. Their "<alice> hi" lines show as from alice.
+   * Bridge bots on this Server (#769), by nick, such as ["d"]. Their "<alice> hi" lines
+   * in a channel show as from alice.
    * See src/irc/bridges.ts.
    */
   bridges?: string[];
@@ -364,9 +364,9 @@ export interface ChatMessage {
   /**
    * A Relayed line (#769): a Bridge bot posted it for someone on another network, and
    * `from` is that person's name. `bot` is the Bridge bot's nick and `text` the line as
-   * the bot sent it, as the Log keeps it; `mark` is its `bot` flag. See src/irc/bridges.ts.
+   * the bot sent it, as the Log keeps it. See src/irc/bridges.ts.
    */
-  relay?: { bot: string; text: string; mark?: boolean };
+  relay?: { bot: string; text: string };
   /**
    * A system line whose nicks and channel names work as in a message: a click on
    * "#secret" in "alice invited you to #secret" joins it. Not kept in the Log.

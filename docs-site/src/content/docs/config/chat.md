@@ -111,22 +111,17 @@ To add or remove a bot without editing the file, right-click its nick and pick
 "Treat d as a bridge" or "Stop treating d as a bridge". The lines already on
 screen change at once.
 
-honk reads the two formats that bridges use by default: `<alice> text`
-(discord-irc) and `[discord] <alice> text` (matterbridge). It leaves out the
-colors and zero-width spaces that bridges put in a name. Other lines from the
-bot, such as `alice joined the Discord`, notices, actions, and DMs from the
-bot stay as the bot sent them.
+honk reads the format of discord-irc: `<alice> text`, with or without a color
+on the name. Other lines from the bot, such as `alice joined the Discord`,
+notices, actions, and DMs from the bot stay as the bot sent them.
 
 A relayed name is not on IRC, so a click on it opens no DM. Its right-click
 menu offers to search its messages, to ignore it, and a `/whois` of the bot.
-An `ignore` entry with only a nick, such as `"alice"`, also hides the relayed
-lines of that name; an entry with a user or host never does. `from:alice`
-in the log search finds them too.
+An `ignore` entry such as `"alice"` also hides the relayed lines of that name.
+`from:alice` in the log search finds them too.
 
-When the bot is away, anyone can take its nick and post `<yourfriend> hi`. A
-mask such as `"d!*@bridge.example.org"` keeps a fake bot's lines as they are.
-The log keeps only the nick of a line, so with a mask, lines that load from
-the log, as when a buffer opens, also stay as the bot sent them.
+When the bot is away, anyone can take its nick and post `<yourfriend> hi`, and
+honk shows that line under the name `yourfriend` too.
 
 ## Ignore list
 

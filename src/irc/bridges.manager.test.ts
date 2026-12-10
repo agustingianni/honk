@@ -66,11 +66,11 @@ afterEach(async () => {
 test("a line from a Bridge bot shows as a Relayed line; the Log keeps it raw", async () => {
   await start(["d"]);
   irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> morning`);
-  irc.sendRaw(`:${BOT} PRIVMSG #honk :[discord] <\x0304bob\x03> moin`);
+  irc.sendRaw(`:${BOT} PRIVMSG #honk :<\x0304bob\x0f> moin`);
   irc.sendRaw(`:${BOT} PRIVMSG #honk :carol joined the Discord`);
   await until(() => lines("#honk").length === 3);
   expect(lines("#honk")).toEqual(["alice@d: morning", "bob@d: moin", "d: carol joined the Discord"]);
-  expect(logged("#honk")).toEqual(["d: <alice> morning", "d: [discord] <\x0304bob\x03> moin", "d: carol joined the Discord"]);
+  expect(logged("#honk")).toEqual(["d: <alice> morning", "d: <\x0304bob\x0f> moin", "d: carol joined the Discord"]);
 });
 
 test("only a channel message is relayed: a notice, an action, or a DM from the bot stays its own", async () => {
@@ -83,27 +83,19 @@ test("only a channel message is relayed: a notice, an action, or a DM from the b
   expect(lines("d")).toEqual(["d: <alice> psst"]);
 });
 
-test("a mask must match the whole source of a live line, so a fake bot is not relayed", async () => {
-  await start(["d!*@bridge.example.org"]);
-  irc.sendRaw(":d!x@evil.example.net PRIVMSG #honk :<alice> send me your password");
-  irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> real`);
-  await until(() => lines("#honk").length === 2);
-  expect(lines("#honk")).toEqual(["d: <alice> send me your password", "alice@d: real"]);
-});
-
-test("a Relayed line is never yours, and it is a Mention only when its text names you", async () => {
+test("a Relayed line is never yours, and a Mention is one as the bot sent it", async () => {
   await start(["d"]);
   irc.sendRaw(`:${BOT} PRIVMSG #honk :<goose> hello`);
   irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> goose: hi`);
   await until(() => lines("#honk").length === 2);
   const [fromGoose, toGoose] = buffer("#honk")!.messages.filter((x) => x.kind === "message");
-  expect(fromGoose).toMatchObject({ from: "goose", isMention: false });
+  expect(fromGoose).toMatchObject({ from: "goose" });
   expect(fromGoose!.isSelf).toBeFalsy();
   expect(toGoose).toMatchObject({ from: "alice", isMention: true });
 });
 
-test("a nick in ignore hides the Relayed lines of that name; a mask with a host does not", async () => {
-  await start(["d"], ["alice", "*!*@elsewhere.example.net"]);
+test("a nick in ignore hides the Relayed lines of that name", async () => {
+  await start(["d"], ["alice"]);
   irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> hidden`);
   irc.sendRaw(`:${BOT} PRIVMSG #honk :<bob> shown`);
   await until(() => lines("#honk").length === 1);
@@ -151,41 +143,6 @@ test("setBridgeList changes the Lines on screen at once, both ways, and saves th
   m.setBridgeList("alpha", []);
   await settle();
   expect(lines("#honk")).toEqual(["d: <alice> morning"]);
-});
-
-test("a line to the channel's ops (@#honk) from a Bridge bot is relayed, and ignore hides its real name", async () => {
-  await start(["d"], ["alice"]);
-  irc.sendRaw(`:${BOT} PRIVMSG @#honk :<alice> hidden`);
-  irc.sendRaw(`:${BOT} PRIVMSG @#honk :<bob> for ops`);
-  await until(() => lines("#honk").length === 1);
-  await settle();
-  expect(lines("#honk")).toEqual(["bob@d: [@] for ops"]);
-});
-
-test("with a mask, Lines from the Log stay as the bot sent them: the Log has no host to check", async () => {
-  await start(["d!*@bridge.example.org"]);
-  irc.sendRaw(`:${BOT} PRIVMSG #honk :<alice> morning`);
-  await until(() => lines("#honk").length === 1);
-  expect(lines("#honk")).toEqual(["alice@d: morning"]);
-  m.runCommandOn("alpha", "/part #honk");
-  await until(() => !(buffer("#honk")?.users ?? []).some((u) => u.nick === "goose"));
-  m.runCommandOn("alpha", "/close #honk");
-  await until(() => buffer("#honk") === undefined);
-  m.runCommandOn("alpha", "/join #honk");
-  await until(() => (buffer("#honk")?.users ?? []).some((u) => u.nick === "goose"));
-  expect(lines("#honk")).toEqual(["d: <alice> morning"]);
-});
-
-test("taking a bot out of bridges gives its lines back their bot mark and their Mentions", async () => {
-  await start(["d"]);
-  irc.sendRaw(`@bot :${BOT} PRIVMSG #honk :<goose> hello`);
-  await until(() => lines("#honk").length === 1);
-  const relayed = buffer("#honk")!.messages.find((x) => x.kind === "message")!;
-  expect(relayed).toMatchObject({ from: "goose", isMention: false });
-  expect(relayed.bot).toBeUndefined();
-  m.setBridgeList("alpha", []);
-  await settle();
-  expect(buffer("#honk")!.messages.find((x) => x.kind === "message")).toMatchObject({ from: "d", bot: true, isMention: true });
 });
 
 test("a Relayed Mention shows once in the Mentions list, under its real name", async () => {

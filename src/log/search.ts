@@ -23,7 +23,7 @@
 
 import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/protocol/casemapping.ts";
-import { INVISIBLE_CODES, parseRelayed } from "../irc/bridges.ts";
+import { parseRelayed } from "../irc/bridges.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import type { ChatMessage, ModeSyntax } from "../types.ts";
 import { IS_CHAT, plainOf } from "./schema.ts";
@@ -33,12 +33,6 @@ export interface SearchWord {
   text: string;
   /** Typed with a `*` at its end: it matches the start of a word. */
   prefix: boolean;
-}
-
-/** A Bridge bot of Server `serverId`, by its nick. */
-export interface BridgeNick {
-  serverId: string;
-  nick: string;
 }
 
 /** A search, as `parseSearch` reads it. */
@@ -55,11 +49,11 @@ export interface SearchQuery {
   /** after:2026-09-01: that day or later, in Unix ms. */
   after?: number;
   /**
-   * The Bridge bots (#769) of each Server, from the config, not typed. A message of one
-   * in a channel of its Server, in a known format, is a Relayed line: `from:` finds it by
-   * its real name, and its hit shows under that name. See src/irc/bridges.ts.
+   * The nicks of the Bridge bots (#769), from the config, not typed. A message of one in
+   * a channel, as "<alice> text", is a Relayed line: `from:` finds it by its real name,
+   * and its hit shows under that name. See src/irc/bridges.ts.
    */
-  bridges?: readonly BridgeNick[];
+  bridges?: readonly string[];
 }
 
 const FILTERS = ["from", "in", "on", "before", "after"] as const;
@@ -242,25 +236,14 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
   }
   const bots = query.bridges ?? [];
   if (query.from !== undefined && bots.length > 0) {
-    // Or a Bridge bot's message in a channel of its Server that starts "<alice> " or
-    // "[discord] <alice> ", with no zero-width space in the name (see parseRelayed).
+    // Or a Bridge bot's message in a channel that starts "<alice> " (see parseRelayed).
+    // The test on the row itself first, so the join runs only for a bot's lines.
     const name = query.from.replace(/[\\%_]/g, (c) => `\\${c}`);
-    const visible = INVISIBLE_CODES.reduce((sql, code) => `replace(${sql}, char(${code}), '')`, plainOf("m"));
-    const byBot = bots.map(() => "(n.config_id = ? AND m.nick = ? COLLATE NOCASE)").join(" OR ");
-    // The test on the row itself first, so the joins run only for a bot's lines. The
-    // LIKEs are a first filter: relayedHit reads the format.
     where.push(
       `(m.nick = ? COLLATE NOCASE OR (m.kind = 'message' AND m.nick COLLATE NOCASE IN (${bots.map(() => "?").join(", ")})` +
-        ` AND b.kind = 'channel' AND (${byBot})` +
-        ` AND (${visible} LIKE ? ESCAPE '\\' OR ${visible} LIKE ? ESCAPE '\\')))`,
+        ` AND b.kind = 'channel' AND ${plainOf("m")} LIKE ? ESCAPE '\\'))`,
     );
-    params.push(
-      query.from,
-      ...bots.map((b) => b.nick),
-      ...bots.flatMap((b) => [b.serverId, b.nick]),
-      `<${name}> %`,
-      `[%] <${name}> %`,
-    );
+    params.push(query.from, ...bots, `<${name}> %`);
   } else if (query.from !== undefined) {
     where.push("m.nick = ? COLLATE NOCASE");
     params.push(query.from);
@@ -318,13 +301,13 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
 
 /**
  * `hit` under the real name when it is a Relayed line: a message in a channel, from one
- * of `bots` of its Server, in a known format. The name part leaves its text:
+ * of `bots`, as "<alice> text". The name part leaves its text:
  *
  *   d: "<alice> morning" -> alice, relay d: "morning"
  */
-function relayedHit(hit: SearchHit, bots: readonly BridgeNick[]): SearchHit {
+function relayedHit(hit: SearchHit, bots: readonly string[]): SearchHit {
   const nick = hit.nick.toLowerCase();
-  if (hit.kind !== "message" || !bots.some((b) => b.serverId === hit.serverId && b.nick.toLowerCase() === nick)) return hit;
+  if (hit.kind !== "message" || !bots.some((b) => b.toLowerCase() === nick)) return hit;
   const plain = hit.text.map((p) => p.text).join("");
   const relayed = parseRelayed(plain);
   if (!relayed) return hit;

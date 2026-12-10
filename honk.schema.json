@@ -189,7 +189,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Bridge bots on this server: a nick or a nick!user@host mask, such as [\"d\", \"relay!*@bridge.example.org\"]. A line \"<alice> hi\" from one shows as from alice."
+                "description": "Bridge bots on this server, by nick, such as [\"d\"]. A line \"<alice> hi\" from one in a channel shows as from alice."
               },
               "onConnect": {
                 "anyOf": [

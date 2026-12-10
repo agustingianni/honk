@@ -7,7 +7,7 @@
 import { keyName } from "../keys.ts";
 import { theme } from "../theme.ts";
 import { bufferKey, canPin, channelMember, findBuffer, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
-import { hasMask, maskParts } from "../irc/ignore.ts";
+import { hasMask } from "../irc/ignore.ts";
 import { STATUS_BUFFER, sameNick, viaServer } from "../irc/names.ts";
 import { isPinned } from "../irc/pins.ts";
 import type { ActiveBuffer, NamedBuffer, ServerState } from "../types.ts";
@@ -403,8 +403,7 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
     const { onSetBridges } = ctx;
     if (onSetBridges) {
       const list = server.config.bridges ?? [];
-      // An entry is a nick or a mask: "d" or "d!*@bridge.example.org".
-      const others = list.filter((entry) => !sameNick(maskParts(entry)[0], nick, server.casemapping));
+      const others = list.filter((entry) => !sameNick(entry, nick, server.casemapping));
       const bridge = others.length < list.length;
       rows.push({
         id: "nick-bridge",

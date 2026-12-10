@@ -82,8 +82,7 @@ function setup(pending: HistoryRequest[] = []) {
     log: () => undefined,
     latestCame: (target, reply) => replies.push({ target, ...reply }),
     ignored: () => false,
-    relay: (_source, _target, m) => m,
-    hasBridges: () => false,
+    relay: (_target, m) => m,
   };
   return { shown, lines, replies, edges, history: new History(host, pending, edges) };
 }

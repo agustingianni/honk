@@ -225,15 +225,14 @@ function readIgnore(path: string, value: unknown): string[] | undefined {
 }
 
 /**
- * A server's "bridges" list (#769): Bridge bots, a nick or a nick!user@host mask each,
- * such as ["d", "relay!*@bridge.example.org"]. An entry with a space is an error: it
- * has no types, as an "ignore" entry has.
+ * A server's "bridges" list (#769): the nicks of its Bridge bots, such as ["d"]. A mask
+ * or an entry with a space is an error.
  */
 function readBridges(path: string, value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined;
-  const example = '["d", "relay!*@bridge.example.org"]';
-  if (!isNameList(value) || value.some((v) => /\s/.test(v.trim()) || v.trim() === "")) {
-    throw new ConfigError(`${path}: "bridges" must be a list of nicks or masks, such as ${example}`);
+  // A nick only: the Log keeps no user or host to match a mask against.
+  if (!isNameList(value) || value.some((v) => v.trim() === "" || /[\s!@*?]/.test(v.trim()))) {
+    throw new ConfigError(`${path}: "bridges" must be a list of nicks, such as ["d"]`);
   }
   return value.map((v) => v.trim());
 }

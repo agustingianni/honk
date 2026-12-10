@@ -17,7 +17,6 @@
  * batch types.
  */
 
-import { relayedWithPrefix } from "./bridges.ts";
 import { makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { type IgnoreType, ignoreTypeOf } from "./ignore.ts";
@@ -342,10 +341,8 @@ export interface HistoryHost {
   latestCame(target: string, reply: LatestReply): void;
   /** True if you ignore the sender `source` of a line of this type (see ignore.ts). The Log still keeps it. */
   ignored(source: string | undefined, type: IgnoreType | undefined): boolean;
-  /** `message`, from `source` in `target`, as a Relayed line when a Bridge bot sent it (#769); else `message`. */
-  relay(source: string | undefined, target: string, message: ChatMessage): ChatMessage;
-  /** True if the server has Bridge bots, so a line may be relayed. */
-  hasBridges(): boolean;
+  /** `message` in `target` as a Relayed line when a Bridge bot sent it (#769); else `message`. */
+  relay(target: string, message: ChatMessage): ChatMessage;
 }
 
 /**
@@ -519,9 +516,7 @@ export class History {
         isHistory: true,
         ...(tags.bot && !isSelf && !event && { bot: true }),
       });
-      const sent = ctcp ? ctcp.text : rawText;
-      const relays = !isSelf && !event && this.host.hasBridges();
-      const shown = relays ? relayedWithPrefix(raw, sent, (m) => this.host.relay(msg.source, target, m)) : raw;
+      const shown = isSelf ? raw : this.host.relay(target, raw);
       // A line of someone you ignore goes to the Log only (#361), as does a Relayed
       // line whose real name you ignore.
       const type = ignoreTypeOf(cmd.toLowerCase(), ctcp);

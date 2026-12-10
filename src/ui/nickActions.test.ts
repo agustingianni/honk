@@ -151,7 +151,7 @@ test("Treat as a bridge adds the nick to the server's bridges; on a Bridge bot i
     label: "Treat alice as a bridge",
     runs: 'bridges lab ["relay","alice"]',
   });
-  server.config.bridges = ["relay", "ALICE!*@bridge.example.org"];
+  server.config.bridges = ["relay", "ALICE"];
   expect(actionsFor(server, "alice", { bridges: true }).at(-1)).toEqual({
     label: "Stop treating alice as a bridge",
     runs: 'bridges lab ["relay"]',
