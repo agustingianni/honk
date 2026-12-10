@@ -117,6 +117,17 @@ _Avoid_: outage, downtime, gap (a gap is missing **History**)
 A **Chat line** that its author or an operator deleted after it was sent.
 _Avoid_: deleted message, removed line
 
+**Bridge bot**:
+A nick in a **Server**'s `bridges` list: a bot that copies messages from
+another network, such as Discord, into a channel, with the real name in the
+text: `<alice> morning`.
+_Avoid_: relay bot, bridge (alone)
+
+**Relayed line**:
+A **Chat line** from a **Bridge bot** that honk shows under the real name, with
+the bot after it: `alice@d  morning`. The **Log** keeps it as the bot sent it.
+_Avoid_: bridged message, puppet (a puppeting bridge gives each person a real IRC nick)
+
 ## What honk keeps
 
 **Log**:

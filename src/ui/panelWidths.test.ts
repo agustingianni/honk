@@ -21,6 +21,11 @@ test("the nick column fits the longest sender", () => {
   expect(nickColumnWidth([said("al"), said("fernando_cuts")], 16)).toBe(13);
 });
 
+test("the nick column counts the Bridge bot after a Relayed name", () => {
+  const relayed = { ...said("carol.21"), relay: { bot: "relay", text: "<carol.21> hi" } };
+  expect(nickColumnWidth([said("al"), relayed], 16)).toBe(14);
+});
+
 test("a 30-character nick gives the nick column its maximum", () => {
   expect(nickColumnWidth([said("a".repeat(30))], 16)).toBe(16);
 });

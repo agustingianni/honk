@@ -23,8 +23,9 @@
 
 import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/protocol/casemapping.ts";
+import { parseRelayed } from "../irc/bridges.ts";
 import { stripIrcFormatting } from "../notify.ts";
-import type { ModeSyntax } from "../types.ts";
+import type { ChatMessage, ModeSyntax } from "../types.ts";
 import { IS_CHAT, plainOf } from "./schema.ts";
 import { linesBeside, modeSyntaxOf, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
@@ -47,6 +48,12 @@ export interface SearchQuery {
   before?: number;
   /** after:2026-09-01: that day or later, in Unix ms. */
   after?: number;
+  /**
+   * The nicks of the Bridge bots (#769), from the config, not typed. A message of one in
+   * a channel, as "<alice> text", is a Relayed line: `from:` finds it by its real name,
+   * and its hit shows under that name. See src/irc/bridges.ts.
+   */
+  bridges?: readonly string[];
 }
 
 const FILTERS = ["from", "in", "on", "before", "after"] as const;
@@ -125,6 +132,8 @@ export interface SearchHit {
   buffer: string;
   kind: string;
   nick: string;
+  /** For a Relayed line, the Bridge bot that sent it; `nick` is then the real name. */
+  relay?: string;
   /** The Line's text without formatting, cut into matched and other parts. */
   text: TextPart[];
 }
@@ -144,6 +153,11 @@ export interface LogContext {
   /** The Network's 005 PREFIX and CHANMODES, if the Log has them, to read its mode lines. */
   modeSyntax?: ModeSyntax;
   lines: StoredLine[];
+  /**
+   * Turns a Bridge bot's Line into a Relayed line (#769), for storedMessages. The app
+   * adds it from the Core (IrcManager.relayStored); the Log has no config.
+   */
+  relay?: (m: ChatMessage) => ChatMessage;
   /** The index of the hit in `lines`. */
   match: number;
 }
@@ -173,6 +187,8 @@ interface HitRow {
   id: number;
   ts: number;
   kind: string;
+  /** The kind of its Buffer: "channel" or "dm". */
+  bufferKind: string;
   nick: string;
   marked: string;
   buffer: string;
@@ -218,7 +234,17 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
     where.push("message_fts MATCH ?");
     params.push(match);
   }
-  if (query.from !== undefined) {
+  const bots = query.bridges ?? [];
+  if (query.from !== undefined && bots.length > 0) {
+    // Or a Bridge bot's message in a channel that starts "<alice> " (see parseRelayed).
+    // The test on the row itself first, so the join runs only for a bot's lines.
+    const name = query.from.replace(/[\\%_]/g, (c) => `\\${c}`);
+    where.push(
+      `(m.nick = ? COLLATE NOCASE OR (m.kind = 'message' AND m.nick COLLATE NOCASE IN (${bots.map(() => "?").join(", ")})` +
+        ` AND b.kind = 'channel' AND ${plainOf("m")} LIKE ? ESCAPE '\\'))`,
+    );
+    params.push(query.from, ...bots, `<${name}> %`);
+  } else if (query.from !== undefined) {
     where.push("m.nick = ? COLLATE NOCASE");
     params.push(query.from);
   }
@@ -240,7 +266,7 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
   const select = (more: string[], moreParams: number[], order: string) =>
     db
       .query(
-        `SELECT m.id, m.ts, m.kind, m.nick, ${marked} AS marked,
+        `SELECT m.id, m.ts, m.kind, m.nick, ${marked} AS marked, b.kind AS bufferKind,
                 b.display AS buffer, n.config_id AS server, n.display AS network
          FROM ${from}
          JOIN buffer b ON b.id = m.buffer_id
@@ -254,18 +280,44 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
     ? newestMatches(db, select, limit)
     : select([], [], "m.ts DESC, m.id DESC");
   return {
-    hits: rows.slice(0, limit).map((r) => ({
-      id: r.id,
-      time: r.ts,
-      serverId: r.server,
-      network: r.network,
-      buffer: r.buffer,
-      kind: r.kind,
-      nick: r.nick,
-      text: textParts(r.marked),
-    })),
+    hits: rows.slice(0, limit).map((r) =>
+      relayedHit(
+        {
+          id: r.id,
+          time: r.ts,
+          serverId: r.server,
+          network: r.network,
+          buffer: r.buffer,
+          kind: r.kind,
+          nick: r.nick,
+          text: textParts(r.marked),
+        },
+        r.bufferKind === "channel" ? bots : [],
+      ),
+    ),
     more: rows.length > limit,
   };
+}
+
+/**
+ * `hit` under the real name when it is a Relayed line: a message in a channel, from one
+ * of `bots`, as "<alice> text". The name part leaves its text:
+ *
+ *   d: "<alice> morning" -> alice, relay d: "morning"
+ */
+function relayedHit(hit: SearchHit, bots: readonly string[]): SearchHit {
+  const nick = hit.nick.toLowerCase();
+  if (hit.kind !== "message" || !bots.some((b) => b.toLowerCase() === nick)) return hit;
+  const plain = hit.text.map((p) => p.text).join("");
+  const relayed = parseRelayed(plain);
+  if (!relayed) return hit;
+  let cut = plain.length - relayed.text.length;
+  const text = hit.text.flatMap((p) => {
+    const piece = p.text.slice(Math.min(cut, p.text.length));
+    cut = Math.max(0, cut - p.text.length);
+    return piece ? [{ ...p, text: piece }] : [];
+  });
+  return { ...hit, nick: relayed.name, relay: hit.nick, text };
 }
 
 /**

@@ -123,7 +123,6 @@ export class NickWatch {
     // Also before "ready": a /nick in onConnect means honk never starts.
     this.nickTaken = undefined;
     const nick = this.monitor.self;
-    if (nick === undefined) return undefined;
     const asked = this.regainAsked;
     this.regainAsked = false;
     this.monitor.stopSelf();
@@ -142,7 +141,7 @@ export class NickWatch {
 
   /** The open DMs changed: MONITOR follows them. */
   sync(): void {
-    if (this.monitor.active) this.monitor.sync(this.host.openDms());
+    this.monitor.sync(this.host.openDms());
   }
 
   /** `nick` quit in a channel you share. A 731 that came before this QUIT waited for it. See monitor.ts. */

@@ -38,6 +38,8 @@ export interface SavedServer {
   tlsServerName?: string;
   /** The ignore list set with /ignore (#361). */
   ignore?: string[];
+  /** The Bridge bots set with the nick menu (#769). */
+  bridges?: string[];
 }
 
 /**
@@ -67,6 +69,7 @@ export function savedServer(s: {
   /** The name for SNI and the certificate check, from the config (#489). */
   tlsServerName?: string;
   ignore?: readonly string[];
+  bridges?: readonly string[];
 }): SavedServer {
   const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
   return {
@@ -84,6 +87,7 @@ export function savedServer(s: {
     // Without TLS the config refuses it (config.ts).
     ...(s.tlsServerName && s.tls ? { tlsServerName: s.tlsServerName } : {}),
     ...(s.ignore?.length ? { ignore: [...s.ignore] } : {}),
+    ...(s.bridges?.length ? { bridges: [...s.bridges] } : {}),
   };
 }
 
@@ -420,13 +424,18 @@ export function setIgnoreInConfigText(text: string, serverId: string, list: read
 }
 
 /**
- * Writes the "ignore" list of server `serverId` in the config file (#361). It reads the
- * file now, as saveServerToConfig does. False when the file has no entry for that server.
+ * Writes a list key of server `serverId` in the config file: its "ignore" (#361) or its
+ * "bridges" (#769). It reads the file now, as saveServerToConfig does. False when the
+ * file has no entry for that server.
  */
-export function saveIgnoreToConfig(configPath: string, serverId: string, list: readonly string[]): boolean {
+export function saveListToConfig(
+  configPath: string,
+  serverId: string,
+  key: { ignore: readonly string[] } | { bridges: readonly string[] },
+): boolean {
   const path = configFileTarget(configPath);
   if (!existsSync(path)) return false;
-  const text = setIgnoreInConfigText(readFileSync(path, "utf-8"), serverId, list);
+  const text = setKeysInConfigText(readFileSync(path, "utf-8"), (s) => configEntryId(s) === serverId, key);
   if (text === undefined) return false;
   writeFileAtomic(path, text);
   return true;

@@ -225,6 +225,19 @@ function readIgnore(path: string, value: unknown): string[] | undefined {
 }
 
 /**
+ * A server's "bridges" list (#769): the nicks of its Bridge bots, such as ["d"]. A mask
+ * or an entry with a space is an error.
+ */
+function readBridges(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  // A nick only: the Log keeps no user or host to match a mask against.
+  if (!isNameList(value) || value.some((v) => v.trim() === "" || /[\s!@*?]/.test(v.trim()))) {
+    throw new ConfigError(`${path}: "bridges" must be a list of nicks, such as ["d"]`);
+  }
+  return value.map((v) => v.trim());
+}
+
+/**
  * The "logs" object, with defaults for the keys it leaves out:
  *
  *   "logs": { "enabled": true, "retentionDays": 0, "eventRetentionDays": 30, "exclude": ["nickserv"] }
@@ -608,6 +621,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         logExclude: s.logExclude,
         highlights: readHighlights(path, s.highlights),
         ignore: readIgnore(path, s.ignore),
+        bridges: readBridges(path, s.bridges),
         proxy: readProxy(path, s.proxy, s.host),
         images: readServerImages(path, s.images, s.host),
         onConnect: readOnConnect(path, s.onConnect),
