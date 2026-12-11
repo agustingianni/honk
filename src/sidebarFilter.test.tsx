@@ -38,22 +38,22 @@ const sidebar = (screen: string) => screen.split("\n").map((row) => row.slice(0,
 test("Alt+H hides the read Buffers and saves the choice; Alt+H again shows them all", async () => {
   const saved: boolean[] = [];
   const app = await withDms({ onHideReadChanged: (on) => void saved.push(on) });
-  await app.screenUntil((s) => sidebar(s).includes("@zed"));
+  await app.screenUntil((s) => sidebar(s).includes(" zed"));
   await act(async () => app.mockInput.pressKey("h", { meta: true }));
-  const s = await app.screenUntil((x) => !sidebar(x).includes("@zed"));
+  const s = await app.screenUntil((x) => !sidebar(x).includes(" zed"));
   expect(sidebar(s)).toContain("1 hidden");
   // The active erin and the offline server's *status stay.
-  expect(sidebar(s)).toContain("@erin");
+  expect(sidebar(s)).toContain(" erin");
   expect(sidebar(s)).toContain("*status");
   await act(async () => app.mockInput.pressKey("h", { meta: true }));
-  await app.screenUntil((x) => sidebar(x).includes("@zed"));
+  await app.screenUntil((x) => sidebar(x).includes(" zed"));
   expect(saved).toEqual([true, false]);
 });
 
 test("Alt+Down skips the Buffers the sidebar hides", async () => {
   const app = await withDms();
   await act(async () => app.mockInput.pressKey("h", { meta: true }));
-  await app.screenUntil((x) => !sidebar(x).includes("@zed"));
+  await app.screenUntil((x) => !sidebar(x).includes(" zed"));
   // From erin, the next one shown is *status, around the end: zed is hidden.
   await act(async () => app.mockInput.pressArrow("down", { meta: true }));
   await app.screenUntil(() => app.manager.getSnapshot().active?.buffer === "*status");
@@ -64,7 +64,7 @@ test("Alt+Down skips the Buffers the sidebar hides", async () => {
 test("a start with the saved choice on shows only the Pinned and unread Buffers", async () => {
   const app = await withDms({ initialHideRead: true });
   const s = await app.screenUntil((x) => sidebar(x).includes("1 hidden"));
-  expect(sidebar(s)).not.toContain("@zed");
+  expect(sidebar(s)).not.toContain(" zed");
 });
 
 test("the omnibox offers Show Only Pinned and Unread, and with it on, Show All", async () => {
@@ -79,7 +79,7 @@ test("the omnibox offers Show Only Pinned and Unread, and with it on, Show All",
   await act(async () => app.mockInput.typeText(">show all"));
   await app.screenUntil((s) => s.includes("Sidebar: Show All"));
   await act(async () => app.mockInput.pressEnter());
-  await app.screenUntil((x) => sidebar(x).includes("@zed"));
+  await app.screenUntil((x) => sidebar(x).includes(" zed"));
   expect(saved).toEqual([true, false]);
 });
 

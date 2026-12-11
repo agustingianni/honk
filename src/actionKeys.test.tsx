@@ -136,7 +136,7 @@ describe("the leader key", () => {
       manager.setActive("alpha", "*status");
       const app = await renderApp({ off: "no log in this test" }, manager);
       destroy = () => void app.destroy();
-      await app.screenUntil((s) => s.includes("@zed"));
+      await app.screenUntil((s) => s.includes(" zed"));
       await act(async () => app.mockInput.typeText("abc"));
       return app;
     }
@@ -193,11 +193,11 @@ describe("the leader key", () => {
       expect(active(app)).toBe(key("erin"));
       await ctrlX(app);
       await act(async () => app.mockInput.typeText("w"));
-      await app.screenUntil((s) => !s.includes("@erin"));
+      await app.screenUntil((s) => !s.includes(" erin"));
       expect(isRepeating()).toBe(false);
       await act(async () => app.mockInput.typeText("w"));
       expect(await typeX(app)).toEndWith("wX");
-      expect(await app.screen()).toContain("@zed");
+      expect(await app.screen()).toContain(" zed");
     });
 
     test("a letter bound after the leader does not repeat: it types", async () => {

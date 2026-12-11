@@ -117,7 +117,7 @@ test("a channel or DM under the mouse shows its pin mark before the close mark",
 
 test("a press on the pin mark pins the row and does not select or close it", async () => {
   const s = await render(lab("connected"));
-  const { x, y } = await s.markOf("@erin", "☆");
+  const { x, y } = await s.markOf("erin", "☆");
   await act(() => s.mockMouse.click(x, y));
   expect(s.pinChanges).toEqual(["+erin"]);
   expect(s.selected).toEqual([]);
@@ -144,7 +144,7 @@ test("*status has no pin mark", async () => {
 
 test("a press on the close mark closes the row and does not select it", async () => {
   const s = await render(lab("connected"));
-  const { x, y } = await s.markOf("@erin");
+  const { x, y } = await s.markOf("erin");
   await act(() => s.mockMouse.click(x, y));
   expect(s.closed).toEqual(["erin"]);
   expect(s.selected).toEqual([]);
@@ -214,7 +214,7 @@ test("a middle click on a server header does nothing", async () => {
 
 test("a double-click on a close mark closes one row, not the row that moves under it", async () => {
   const s = await render(lab("connected"));
-  const { x, y } = await s.markOf("@erin");
+  const { x, y } = await s.markOf("erin");
   await act(() => s.mockMouse.doubleClick(x, y));
   expect(s.closed).toEqual(["erin"]);
 });
@@ -287,13 +287,21 @@ test("the sigil before a name is muted, the name is not", async () => {
   const s = await render(lab("connected"));
   expect((await s.colorOf("#")).equals(muted)).toBe(true);
   expect((await s.colorOf("rust")).equals(muted)).toBe(false);
-  expect((await s.colorOf("@")).equals(muted)).toBe(true);
+});
+
+test("a DM shows its nick after a blank, with no @ to read as op status", async () => {
+  const s = await render(lab("connected"));
+  const rows = await s.screen();
+  const erin = rows[await s.rowOf("erin")]!;
+  expect(erin).not.toContain("@");
+  // The nick starts in the column where #rust's name starts, after its "#".
+  expect(erin.indexOf("erin")).toBe(rows[await s.rowOf("#rust")]!.indexOf("rust"));
 });
 
 test("a channel that mentions you shows its count filled; a DM's count is not filled", async () => {
   const server = lab("connected");
   findBuffer(server, "#rust")!.hasMention = true;
-  // Every line of a DM is a mention, and its "@" says so already.
+  // Every line of a DM is a mention, so its count is not filled.
   findBuffer(server, "erin")!.hasMention = true;
   findBuffer(server, "erin")!.unread = 2;
   // A mention with no unread line, as a kick of you leaves.
@@ -305,8 +313,8 @@ test("a channel that mentions you shows its count filled; a DM's count is not fi
   expect((await s.bgOf("#rust", " 3 ")).equals(red)).toBe(true);
   expect(rows[await s.rowOf(STATUS_BUFFER)]).toContain(" ! ");
   expect((await s.bgOf(STATUS_BUFFER, " ! ")).equals(red)).toBe(true);
-  expect(rows[await s.rowOf("@erin")]).toContain(" 2 ");
-  expect((await s.bgOf("@erin", " 2 ")).equals(red)).toBe(false);
+  expect(rows[await s.rowOf("erin")]).toContain(" 2 ");
+  expect((await s.bgOf("erin", " 2 ")).equals(red)).toBe(false);
   // The filled badge says it, so the channel's name keeps its unread color; a DM's stays red.
   expect((await s.colorOf("rust")).equals(red)).toBe(false);
   expect((await s.colorOf("erin")).equals(red)).toBe(true);
@@ -319,7 +327,7 @@ test("a filled count and a plain one keep their digits in the same column", asyn
   const s = await render(server);
   const rows = await s.screen();
   const rust = rows[await s.rowOf("#rust")]!;
-  const erin = rows[await s.rowOf("@erin")]!;
+  const erin = rows[await s.rowOf("erin")]!;
   expect(rust.lastIndexOf("3")).toBe(erin.lastIndexOf("7"));
 });
 
@@ -340,7 +348,7 @@ test("pinned buffers show in a Pinned section above the servers, in pin order, a
     "CHATS",
     expect.stringMatching(/^Pinned +\u2605$/),
     "#rust oftc",
-    "@erin lab",
+    "erin lab",
     expect.stringMatching(/^lab +\u25cf$/),
   ]);
   // lab keeps *status and #rust; oftc keeps only its *status.
@@ -355,8 +363,8 @@ test("with no pins there is no Pinned section", async () => {
 test("with one server a pinned row shows only its name", async () => {
   const s = await render(lab("connected"), [at("lab", "erin"), at("lab", "#rust")]);
   const rows = (await s.screen()).map((r) => r.trim());
-  expect(rows).toContain("@erin");
-  expect(rows.some((r) => r.startsWith("@erin "))).toBe(false);
+  expect(rows).toContain("erin");
+  expect(rows.some((r) => r.startsWith("erin "))).toBe(false);
 });
 
 test("the server after a pinned name is muted, the name is not", async () => {
@@ -376,7 +384,7 @@ test("a pin of a server that is not connected is muted, in its place", async () 
 
 test("a pinned row has no close mark, and a middle click does not close it; a left click selects it", async () => {
   const s = await render([lab("connected"), oftc()], [at("lab", "erin")]);
-  const y = await s.rowOf("@erin lab");
+  const y = await s.rowOf("erin lab");
   await act(() => s.mockMouse.moveTo(3, y));
   expect((await s.screen())[y]).not.toContain("×");
   await act(() => s.mockMouse.click(3, y, 1));
@@ -466,7 +474,7 @@ test("with the filter on, the sidebar shows the Pinned, unread and active Buffer
   const text = (await sidebar.screen()).join("\n");
   expect(text).toContain("#bun");
   expect(text).toContain("#rust");
-  expect(text).toContain("@erin");
+  expect(text).toContain("erin");
   expect(text).not.toContain("#zig");
   expect(text).not.toContain("*status");
 });
