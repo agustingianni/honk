@@ -96,7 +96,7 @@ export function bufferNameRoom(width: number, end: string): number {
  *   #rust    -> "#rust"
  *   DM erin  -> " erin"
  */
-export function sidebarName(buf: BufferState): string {
+function sidebarName(buf: BufferState): string {
   return buf.kind === "dm" ? ` ${buf.name}` : buf.name;
 }
 
@@ -198,8 +198,8 @@ interface SidebarProps {
   onShowAll: () => void;
 }
 
-/** The first character of a buffer name that says its kind: a channel, a DM, *status. */
-const SIGILS = "#&+!* ";
+/** The first character of a buffer name that says its kind: a channel or *status. */
+const SIGILS = "#&+!*";
 
 /** MouseEvent.button of the middle button (the wheel). */
 const MIDDLE_BUTTON = 1;
@@ -292,7 +292,8 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
           ? pinnedLabel(buf, server.id, pinned.withServer, room)
           : { name: truncate(sidebarName(buf), room), suffix: "" };
         const offline = isPinned && server.status !== "connected";
-        // The sigil (#, *, or a DM's blank) is muted, so the names line up after a quiet column.
+        // The sigil (# or *) is muted, so the names line up after a quiet column. A DM's
+        // name starts with a blank in its place (see sidebarName).
         const first = name.slice(0, 1);
         const sigil = first && SIGILS.includes(first) ? first : "";
         const rest = name.slice(sigil.length);
