@@ -191,7 +191,7 @@ export function bufferDisplayName(buf: BufferState): string {
 
 /**
  * The names of the buffers with a mention or a DM you have not read (hasMention), on
- * every server, as the sidebar shows them: "#honk", "@alice", and a server's *status
+ * every server, as bufferDisplayName names them: "#honk", "@alice", and a server's *status
  * by the server's name. A name that waits on two servers gets the server's name too.
  * The buffer on screen counts. The terminal title counts them, and the program status
  * lists them.

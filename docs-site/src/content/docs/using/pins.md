@@ -19,7 +19,7 @@ there instead, and a click on it unpins the row. With `--ascii`, the marks are
  Pinned           ★
   #rust libera   3
   #rust oftc
-  @erin libera
+   erin libera
 
  libera           ●
   *status
@@ -62,7 +62,7 @@ you switch away from it.
 ```
  lab              ●
   #rust          3
-▎ @erin
+▎  erin
 
  oftc             ●
 

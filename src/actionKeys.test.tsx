@@ -129,6 +129,8 @@ describe("the leader key", () => {
 
   describe("Ctrl+X Up and Ctrl+X Down repeat", () => {
     /** honk with "abc" typed in *status, with the DMs erin and zed below it. */
+    /** The sidebar's column of the screen: its first 20 cells of each row. */
+    const sidebar = (screen: string) => screen.split("\n").map((row) => row.slice(0, 20)).join("\n");
     async function threeBuffers() {
       const manager = oneServer();
       manager.openDm("alpha", "erin");
@@ -136,7 +138,7 @@ describe("the leader key", () => {
       manager.setActive("alpha", "*status");
       const app = await renderApp({ off: "no log in this test" }, manager);
       destroy = () => void app.destroy();
-      await app.screenUntil((s) => s.includes(" zed"));
+      await app.screenUntil((s) => sidebar(s).includes(" zed"));
       await act(async () => app.mockInput.typeText("abc"));
       return app;
     }
@@ -193,11 +195,11 @@ describe("the leader key", () => {
       expect(active(app)).toBe(key("erin"));
       await ctrlX(app);
       await act(async () => app.mockInput.typeText("w"));
-      await app.screenUntil((s) => !s.includes(" erin"));
+      await app.screenUntil((s) => !sidebar(s).includes(" erin"));
       expect(isRepeating()).toBe(false);
       await act(async () => app.mockInput.typeText("w"));
       expect(await typeX(app)).toEndWith("wX");
-      expect(await app.screen()).toContain(" zed");
+      expect(sidebar(await app.screen())).toContain(" zed");
     });
 
     test("a letter bound after the leader does not repeat: it types", async () => {

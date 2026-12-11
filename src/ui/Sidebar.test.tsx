@@ -82,7 +82,7 @@ async function render(
   const colorOf = async (name: string) => (await spanOf(name)).fg;
   /** The background of the text `text` in the row that shows `row`. */
   const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
-  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges, menus,
+  return { screen, rowOf, markOf, spanOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges, menus,
     /** How many times the hidden-Buffers footer was clicked. */
     get showAll() {
       return showAll;
@@ -296,6 +296,13 @@ test("a DM shows its nick after a blank, with no @ to read as op status", async 
   expect(erin).not.toContain("@");
   // The nick starts in the column where #rust's name starts, after its "#".
   expect(erin.indexOf("erin")).toBe(rows[await s.rowOf("#rust")]!.indexOf("rust"));
+  // The blank is the DM's sigil: the name's own span starts at the nick.
+  expect((await s.spanOf("erin")).text).toBe("erin");
+});
+
+test("the active DM draws only its nick bold, not the blank before it", async () => {
+  const s = await render(lab("connected"), [], 24, { active: at("lab", "erin") });
+  expect((await s.spanOf("erin")).text).toBe("erin");
 });
 
 test("a channel that mentions you shows its count filled; a DM's count is not filled", async () => {
@@ -474,7 +481,7 @@ test("with the filter on, the sidebar shows the Pinned, unread and active Buffer
   const text = (await sidebar.screen()).join("\n");
   expect(text).toContain("#bun");
   expect(text).toContain("#rust");
-  expect(text).toContain("erin");
+  expect(text).toContain("  erin");
   expect(text).not.toContain("#zig");
   expect(text).not.toContain("*status");
 });
