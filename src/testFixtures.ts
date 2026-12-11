@@ -56,6 +56,11 @@ export function firstLineNumber(screen: string): number {
   return Number(found[1]);
 }
 
+/** The sidebar's column of an app screen: the first `width` cells of each row. */
+export function sidebarColumn(screen: string, width = 20): string {
+  return screen.split("\n").map((row) => row.slice(0, width)).join("\n");
+}
+
 /** The cell of the `nth` (from 0) `text` on `screen`, plus `dx` cells. */
 export function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
   let seen = 0;

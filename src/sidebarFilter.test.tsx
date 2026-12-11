@@ -5,6 +5,7 @@ import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
 import { findBuffer } from "./irc/buffers.ts";
+import { sidebarColumn } from "./testFixtures.ts";
 
 /** "Show Only Pinned and Unread" in the sidebar (#272), through the whole App. */
 
@@ -32,39 +33,37 @@ async function withDms(props: Parameters<typeof renderApp>[2] = {}) {
   return app;
 }
 
-/** The sidebar's column of the screen: its first 20 cells of each row. */
-const sidebar = (screen: string) => screen.split("\n").map((row) => row.slice(0, 20)).join("\n");
 
 test("Alt+H hides the read Buffers and saves the choice; Alt+H again shows them all", async () => {
   const saved: boolean[] = [];
   const app = await withDms({ onHideReadChanged: (on) => void saved.push(on) });
-  await app.screenUntil((s) => sidebar(s).includes("@zed"));
+  await app.screenUntil((s) => sidebarColumn(s).includes(" zed"));
   await act(async () => app.mockInput.pressKey("h", { meta: true }));
-  const s = await app.screenUntil((x) => !sidebar(x).includes("@zed"));
-  expect(sidebar(s)).toContain("1 hidden");
+  const s = await app.screenUntil((x) => !sidebarColumn(x).includes(" zed"));
+  expect(sidebarColumn(s)).toContain("1 hidden");
   // The active erin and the offline server's *status stay.
-  expect(sidebar(s)).toContain("@erin");
-  expect(sidebar(s)).toContain("*status");
+  expect(sidebarColumn(s)).toContain(" erin");
+  expect(sidebarColumn(s)).toContain("*status");
   await act(async () => app.mockInput.pressKey("h", { meta: true }));
-  await app.screenUntil((x) => sidebar(x).includes("@zed"));
+  await app.screenUntil((x) => sidebarColumn(x).includes(" zed"));
   expect(saved).toEqual([true, false]);
 });
 
 test("Alt+Down skips the Buffers the sidebar hides", async () => {
   const app = await withDms();
   await act(async () => app.mockInput.pressKey("h", { meta: true }));
-  await app.screenUntil((x) => !sidebar(x).includes("@zed"));
+  await app.screenUntil((x) => !sidebarColumn(x).includes(" zed"));
   // From erin, the next one shown is *status, around the end: zed is hidden.
   await act(async () => app.mockInput.pressArrow("down", { meta: true }));
   await app.screenUntil(() => app.manager.getSnapshot().active?.buffer === "*status");
   // erin is read and no longer active, so it hides too.
-  expect(sidebar(await app.screen())).toContain("2 hidden");
+  expect(sidebarColumn(await app.screen())).toContain("2 hidden");
 });
 
 test("a start with the saved choice on shows only the Pinned and unread Buffers", async () => {
   const app = await withDms({ initialHideRead: true });
-  const s = await app.screenUntil((x) => sidebar(x).includes("1 hidden"));
-  expect(sidebar(s)).not.toContain("@zed");
+  const s = await app.screenUntil((x) => sidebarColumn(x).includes("1 hidden"));
+  expect(sidebarColumn(s)).not.toContain(" zed");
 });
 
 test("the omnibox offers Show Only Pinned and Unread, and with it on, Show All", async () => {
@@ -74,12 +73,12 @@ test("the omnibox offers Show Only Pinned and Unread, and with it on, Show All",
   await act(async () => app.mockInput.typeText(">only pinned"));
   await app.screenUntil((s) => s.includes("Sidebar: Show Only Pinned and Unread"));
   await act(async () => app.mockInput.pressEnter());
-  await app.screenUntil((x) => sidebar(x).includes("1 hidden"));
+  await app.screenUntil((x) => sidebarColumn(x).includes("1 hidden"));
   await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
   await act(async () => app.mockInput.typeText(">show all"));
   await app.screenUntil((s) => s.includes("Sidebar: Show All"));
   await act(async () => app.mockInput.pressEnter());
-  await app.screenUntil((x) => sidebar(x).includes("@zed"));
+  await app.screenUntil((x) => sidebarColumn(x).includes(" zed"));
   expect(saved).toEqual([true, false]);
 });
 
@@ -93,7 +92,7 @@ test("a hidden Buffer shows again when a new line arrives in it", async () => {
   await act(async () => live!.setActive("fake", "#zig"));
   const app = await renderApp({ off: "no log in this test" }, live, { initialHideRead: true });
   destroy = () => void app.destroy();
-  await app.screenUntil((x) => sidebar(x).includes("#zig") && !sidebar(x).includes("#honk"));
+  await app.screenUntil((x) => sidebarColumn(x).includes("#zig") && !sidebarColumn(x).includes("#honk"));
   irc.sendRaw(":alice!a@host PRIVMSG #honk :back");
-  await app.screenUntil((x) => sidebar(x).includes("#honk"));
+  await app.screenUntil((x) => sidebarColumn(x).includes("#honk"));
 });

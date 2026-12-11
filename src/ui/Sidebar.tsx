@@ -5,7 +5,6 @@ import { serverColors, theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, isMenuPress, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
-  bufferDisplayName,
   cellWidth,
   scrollboxStyle,
   serverVia,
@@ -90,13 +89,25 @@ export function bufferNameRoom(width: number, end: string): number {
 }
 
 /**
+ * A buffer's name as the sidebar shows it. A DM's nick comes after a blank cell where a
+ * channel has its sigil, so the names line up, and no "@" reads as op status as it
+ * does in the user list beside it:
+ *
+ *   #rust    -> "#rust"
+ *   DM erin  -> " erin"
+ */
+function sidebarName(buf: BufferState): string {
+  return buf.kind === "dm" ? ` ${buf.name}` : buf.name;
+}
+
+/**
  * A Pinned buffer's name in `room` cells, in two parts: the name as its server's group
- * shows it ("#rust", "@erin"), and " server" (its id) when honk has more than one server
+ * shows it ("#rust", " erin"), and " server" (its id) when honk has more than one server
  * (`withServer`). The name is cut first, so " server" stays whole:
  *
  *   #rust-offtopic on libera, 17 cells  -> "#rust-off..." + " libera"
- *   DM erin on 0x4f                     -> "@erin" + " 0x4f"
- *   DM erin, one server                 -> "@erin" + ""
+ *   DM erin on 0x4f                     -> " erin" + " 0x4f"
+ *   DM erin, one server                 -> " erin" + ""
  */
 export function pinnedLabel(
   buf: BufferState,
@@ -104,7 +115,7 @@ export function pinnedLabel(
   withServer: boolean,
   room: number,
 ): { name: string; suffix: string } {
-  return withSuffix(bufferDisplayName(buf), withServer ? ` ${serverId}` : "", room);
+  return withSuffix(sidebarName(buf), withServer ? ` ${serverId}` : "", room);
 }
 
 /**
@@ -152,7 +163,7 @@ export function sidebarWidth(servers: readonly ServerState[], pins: readonly Act
     server = Math.max(server, cellWidth(name + suffix));
     for (const name of s.bufferOrder) {
       const buf = s.buffers[name];
-      if (buf) buffer = Math.max(buffer, cellWidth(bufferDisplayName(buf)));
+      if (buf) buffer = Math.max(buffer, cellWidth(sidebarName(buf)));
     }
   }
   const withServer = servers.length > 1;
@@ -187,8 +198,8 @@ interface SidebarProps {
   onShowAll: () => void;
 }
 
-/** The first character of a buffer name that says its kind: a channel, a DM, *status. */
-const SIGILS = "#&+!@*";
+/** The first character of a buffer name that says its kind: a channel or *status. */
+const SIGILS = "#&+!*";
 
 /** MouseEvent.button of the middle button (the wheel). */
 const MIDDLE_BUTTON = 1;
@@ -279,9 +290,10 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
         const room = bufferNameRoom(width, end);
         const { name, suffix } = pinned
           ? pinnedLabel(buf, server.id, pinned.withServer, room)
-          : { name: truncate(bufferDisplayName(buf), room), suffix: "" };
+          : { name: truncate(sidebarName(buf), room), suffix: "" };
         const offline = isPinned && server.status !== "connected";
-        // The sigil (#, @, *) is muted, so the names line up after a quiet column.
+        // The sigil (# or *) is muted, so the names line up after a quiet column. A DM's
+        // name starts with a blank in its place (see sidebarName).
         const first = name.slice(0, 1);
         const sigil = first && SIGILS.includes(first) ? first : "";
         const rest = name.slice(sigil.length);
