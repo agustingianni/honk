@@ -20,7 +20,7 @@ const lines = (n: number): ChatMessage[] =>
 
 const MESSAGES: ChatMessage[] = [
   { id: "a", timestamp: at(2), timeFromServer: false, kind: "message", from: "kai", text: "0.9.8 adds renderer-wide selection colors" },
-  // Grouped under kai's first line: drawn with no time and no nick.
+  // Grouped under kai's first line: its nick is drawn dim.
   { id: "b", timestamp: at(3), timeFromServer: false, kind: "message", from: "kai", text: "café Привет 🎉 done" },
   { id: "c", timestamp: at(4), timeFromServer: false, kind: "action", from: "fern", text: "waves" },
   // U+202E would make "gpj.exe" show as "exe.jpg" where the text is pasted.
@@ -137,8 +137,8 @@ describe("copy on release", () => {
     expect(h.copies).toEqual([
       [
         "14:02 kai 0.9.8 adds renderer-wide selection colors",
-        // Grouped: the screen shows no time and no nick.
-        "café Привет 🎉 done",
+        // Grouped: the nick is dim on the screen, but the copy keeps it.
+        "14:03 kai café Привет 🎉 done",
         "14:04 * fern waves",
       ].join("\n"),
     ]);
