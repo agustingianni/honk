@@ -238,14 +238,13 @@ test("a day divider goes above the first line of each day, and above the new div
     80,
   );
   const rows = dividerRows(screen);
-  // The day change ends grouping, so "early" shows its time and nick.
   expect(rows).toEqual([
     `- ${label(yesterday)} -`,
     "23:59 fern │ late",
     `- ${label(today)} -`,
     "- new -",
     "12:00 fern │ early",
-    "│ later",
+    "12:00 fern │ later",
   ]);
 });
 
@@ -415,22 +414,21 @@ describe("the nick column after the pane unmounts", () => {
 });
 
 describe("timestamps", () => {
-  // Noon, in each format. A grouped line shows a blank time as wide as the time.
+  // Noon, in each format. A grouped line keeps its time.
   for (const [format, time] of [
     ["HH:mm", "12:00 "],
     ["HH:mm:ss", "12:00:00 "],
     ["h:mm a", "12:00 PM "],
     ["none", ""],
   ] as const) {
-    test(`${format}: grouped lines line up with the line above`, async () => {
+    test(`${format}: a grouped line keeps its time and nick, lined up with the line above`, async () => {
       applyTimeFormat(format);
       try {
         const screen = await renderLines({ messages: [message(0), message(1)] });
         const labels = screen
           .filter((line) => line.includes("line "))
           .map((line) => line.slice(0, line.indexOf("│") + 1));
-        const blank = " ".repeat(time.length);
-        expect(labels).toEqual([` ${time}    fern │`, ` ${blank}         │`]);
+        expect(labels).toEqual([` ${time}    fern │`, ` ${time}    fern │`]);
       } finally {
         applyTimeFormat(DEFAULT_TIME_FORMAT);
       }
@@ -915,11 +913,10 @@ describe("a run of joins, parts and quits", () => {
       { joinPart: "smart" },
     );
     destroy();
-    // fern's two Lines group across the hidden join, as if it were not there.
     expect(dividerRows(screen)).toEqual([
       "12:01 → │ robin joined #honk",
       "12:02 fern │ hi",
-      "│ ok",
+      "12:04 fern │ ok",
       "12:05 robin │ hello",
     ]);
   });
@@ -1886,6 +1883,52 @@ test("#73: a search hit draws its text bright on the selection color, other line
   } finally {
     pane.destroy();
   }
+});
+
+describe("a nick that repeats the line above", () => {
+  /** For each message, whether the nick on its row is "dim", in its own "color", or "other". */
+  async function nickColors(messages: ChatMessage[], props: Partial<PaneProps> = {}) {
+    const { screen, captureSpans, destroy } = await renderPane({ messages }, 60, props);
+    try {
+      const frame = captureSpans();
+      return messages.filter((msg) => msg.kind === "message").map((msg) => {
+        const y = screen.findIndex((row) => row.includes(`│ ${msg.text} `));
+        const fg = spanAt(frame, screen[y]!.lastIndexOf(msg.from!, screen[y]!.indexOf("│")), y)?.fg;
+        if (fg?.equals(parseColor(theme.fgDim))) return "dim";
+        return fg?.equals(parseColor(nickColor(msg.from!))) ? "color" : "other";
+      });
+    } finally {
+      destroy();
+    }
+  }
+  const at = (i: number, from: string, minutes: number): ChatMessage => ({
+    ...message(i),
+    from,
+    timestamp: noonToday().getTime() + minutes * 60_000,
+  });
+
+  test("is drawn dim, and a new nick in its color", async () => {
+    expect(await nickColors([at(0, "fern", 0), at(1, "fern", 0), at(2, "bob", 1), at(3, "fern", 1)])).toEqual([
+      "color",
+      "dim",
+      "color",
+      "color",
+    ]);
+  });
+
+  test("gets its color again 5 minutes after the line above", async () => {
+    expect(await nickColors([at(0, "fern", 0), at(1, "fern", 4), at(2, "fern", 9)])).toEqual(["color", "dim", "color"]);
+  });
+
+  test("is drawn dim across a join that joinPart hides, as if the join were not there", async () => {
+    const join: ChatMessage = {
+      ...at(1, "guest", 0),
+      kind: "join",
+      text: joinText("guest", "#honk"),
+      event: { nick: "guest", move: "join" },
+    };
+    expect(await nickColors([at(0, "fern", 0), join, at(2, "fern", 1)], { joinPart: "none" })).toEqual(["color", "dim"]);
+  });
 });
 
 /** The span that draws the cell at (x, y) of a captureSpans() frame. */
