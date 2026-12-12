@@ -21,6 +21,7 @@ const flag = (name: string, fallback?: string) => {
 };
 const has = (name: string) => argv.includes(`--${name}`);
 const numbers = (name: string, fallback: string) => flag(name, fallback)!.split(",").map(Number);
+const number = (name: string) => (flag(name) === undefined ? undefined : Number(flag(name)));
 const OUT = resolve(flag("out", "memprobe-out")!);
 const SMOL = has("smol");
 /** Run `channels` and `tenants` without a Log, to tell SQLite's memory from the rest. */
@@ -34,7 +35,7 @@ const SOAK_RATE = Number(flag("soak-rate", "100"));
 const TENANT_COUNTS = numbers("tenants", "1,10,25,50");
 const CHANNEL_COUNTS = numbers("channels", "10,50,200");
 const PROC_COUNTS = numbers("procs", "1,10,25");
-const VALUED = new Set(["--lines", "--channels", "--out", "--core-bin", "--soak-seconds", "--soak-rate", "--tenants", "--procs"]);
+const VALUED = new Set(["--lines", "--channels", "--out", "--core-bin", "--soak-seconds", "--soak-rate", "--tenants", "--procs", "--shard", "--shard-seconds", "--shard-rate", "--log-cache", "--flush-ms", "--mark-timeout", "--core-args"]);
 const scenarios = argv.filter((a, i) => !a.startsWith("--") && !VALUED.has(argv[i - 1] ?? ""));
 mkdirSync(OUT, { recursive: true });
 const DATA = join(OUT, "data");
@@ -73,7 +74,13 @@ class Core {
     const isReady = new Promise<void>((r, f) => ((ready = r), (failed = f)));
     const cmd = CORE_BIN
       ? [CORE_BIN]
-      : [process.execPath, ...(smol ? ["--smol"] : []), join(import.meta.dir, "core.ts")];
+      : [
+          process.execPath,
+          ...(smol ? ["--smol"] : []),
+          // Extra Bun flags for the Core, such as "--cpu-prof-md --cpu-prof-dir=/out".
+          ...(flag("core-args")?.split(" ").filter(Boolean) ?? []),
+          join(import.meta.dir, "core.ts"),
+        ];
     core.proc = Bun.spawn(cmd, {
       stdio: ["ignore", "inherit", "inherit"],
       env: { ...process.env, BUN_BE_BUN: undefined, ...(CORE_BIN && smol ? { BUN_OPTIONS: "--smol" } : {}) },
@@ -167,7 +174,7 @@ async function markAll(irc: FakeIrcd, core: Core | Core[], channels: string[]) {
   const text = `marker-${++markers}`;
   for (const ch of channels) irc.sendRaw(tagged(`:${mask("alice")} PRIVMSG ${ch} :${text}`));
   const cores = Array.isArray(core) ? core : [core];
-  for (const c of cores) for (const ch of channels) await c.call("waitText", { buffer: ch, text, timeoutMs: 300_000 });
+  for (const c of cores) for (const ch of channels) await c.call("waitText", { buffer: ch, text, timeoutMs: Number(flag("mark-timeout", "300")) * 1000 });
 }
 
 // ---- Output ----
@@ -591,7 +598,108 @@ async function soak() {
   save("soak", { summary, samples });
 }
 
-const ALL: Record<string, () => Promise<void>> = { floor, channels, members, churn, tenants, soak };
+type Metrics = { wallMs: number; cpuMs: number; lagP50: number; lagP99: number; lagMax: number; over50: number; ticks: number };
+const SHARD_COUNTS = numbers("shard", "50,100,200");
+const SHARD_SECONDS = Number(flag("shard-seconds", "60"));
+/** Lines per second into the channels. Every tenant is in every channel, so each tenant gets them all. */
+const SHARD_RATE = Number(flag("shard-rate", "10"));
+/** The Log options of `shard`: one LogScheduler, its flushMs, and the page cache per Log. */
+const SHARD_LOG_OPTIONS = {
+  logScheduler: has("log-scheduler"),
+  logCacheKiB: number("log-cache"),
+  flushMs: number("flush-ms"),
+};
+
+/**
+ * Many typical tenants in one process, as a hosted shard would run: memory per tenant,
+ * CPU per delivered line, event loop delay while idle and under steady traffic, and the
+ * time for all tenants to reconnect after every link drops at once.
+ */
+async function shard() {
+  const rows: Record<string, unknown>[] = [];
+  const ms = (x: number) => x.toFixed(1);
+  for (const k of SHARD_COUNTS) {
+    await withIrcd(async (irc) => {
+      const chans = typicalIrcd(irc);
+      const core = await Core.start();
+      await core.call("load");
+      const base = await core.stats();
+      const dir = freshData(`shard-${k}`);
+      const setupStart = Date.now();
+      for (let first = 0; first < k; first += 10) {
+        say(`shard ${k}: setup ${first}`);
+        await core.call("setup", { tenants: Math.min(10, k - first), first, port: irc.port, channels: chans, log: LOG, dataDir: dir, ...SHARD_LOG_OPTIONS });
+      }
+      const setupS = (Date.now() - setupStart) / 1000;
+      say(`shard ${k}: fill`);
+      await fill(irc, core, chans, TYPICAL.lines, nicksOf(TYPICAL.members, "c0m"));
+      await core.call("flushLogs");
+      await Bun.sleep(20_000);
+      const mem = await core.stats();
+
+      say(`shard ${k}: idle`);
+      await core.call("metricsStart");
+      await Bun.sleep(30_000);
+      const idle = await core.call<Metrics>("metricsRead");
+
+      say(`shard ${k}: traffic ${SHARD_RATE}/s for ${SHARD_SECONDS} s`);
+      await core.call("metricsStart");
+      const start = Date.now();
+      let sent = 0;
+      while (Date.now() - start < SHARD_SECONDS * 1000) {
+        const tick = Date.now();
+        // The lines due by now, so a rate under 10 a second is not rounded up to one per tick.
+        const due = Math.floor(((tick - start) / 1000) * SHARD_RATE) - sent;
+        for (let i = 0; i < due; i++) {
+          const ch = chans[Math.floor(rand() * chans.length)]!;
+          irc.sendRaw(tagged(`:${mask(`${ch.slice(1)}m${Math.floor(rand() * TYPICAL.members)}`)} PRIVMSG ${ch} :${chatText()}`));
+          sent++;
+        }
+        await Bun.sleep(Math.max(0, 100 - (Date.now() - tick)));
+      }
+      await markAll(irc, core, chans);
+      await core.call("flushLogs");
+      const busy = await core.call<Metrics>("metricsRead");
+      const delivered = sent * k;
+
+      say(`shard ${k}: every link drops`);
+      await core.call("metricsStart");
+      const dropAt = Date.now();
+      irc.drop();
+      await core.call("waitDisconnected", { timeoutMs: 10_000 });
+      await core.call("waitConnected", { timeoutMs: 300_000 });
+      for (const ch of chans) await core.call("waitUsers", { buffer: ch, count: TYPICAL.members + k, timeoutMs: 300_000 });
+      const reconnectS = (Date.now() - dropAt) / 1000;
+      const storm = await core.call<Metrics>("metricsRead");
+
+      rows.push({
+        tenants: k,
+        "setup s": setupS.toFixed(1),
+        ...(mem.smaps ? { "pss MB": MB(mem.smaps.Pss! * 1024), "pss MB/tenant": MB((mem.smaps.Pss! * 1024) / k) } : {}),
+        "rss MB/tenant": MB(mem.rss / k),
+        "marginal rss MB/tenant": MB((mem.rss - base.rss) / k),
+        "idle cpu %": ms((idle.cpuMs / idle.wallMs) * 100),
+        "idle lag p99 ms": ms(idle.lagP99),
+        "busy lines/s per tenant": (sent / (busy.wallMs / 1000)).toFixed(1),
+        "busy cpu %": ms((busy.cpuMs / busy.wallMs) * 100),
+        // Minus what the same time costs with no traffic (timers, Log flushes, PINGs).
+        "cpu us/line delivered": (((busy.cpuMs - (idle.cpuMs / idle.wallMs) * busy.wallMs) * 1000) / delivered).toFixed(1),
+        "busy lag p50 ms": ms(busy.lagP50),
+        "busy lag p99 ms": ms(busy.lagP99),
+        "busy lag max ms": ms(busy.lagMax),
+        "busy ticks >50ms": busy.over50,
+        "reconnect s": reconnectS.toFixed(1),
+        "reconnect lag max ms": ms(storm.lagMax),
+      });
+      save(`shard-${k}`, { k, rate: SHARD_RATE, seconds: SHARD_SECONDS, sent, delivered, setupS, mem: brief(mem), idle, busy, reconnectS, storm });
+      await core.exit();
+    });
+  }
+  console.table(rows);
+  save("shard", rows);
+}
+
+const ALL: Record<string, () => Promise<void>> = { floor, channels, members, churn, tenants, soak, shard };
 for (const name of scenarios.length ? scenarios : ["floor"]) {
   const run = ALL[name];
   if (!run) throw new Error(`unknown scenario ${name}; known: ${Object.keys(ALL).join(" ")}`);

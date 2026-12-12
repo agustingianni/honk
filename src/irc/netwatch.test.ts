@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { NetworkInterfaceInfo } from "node:os";
 import { type InterfaceMap, networkFingerprint, NetworkWatcher } from "./netwatch.ts";
 
@@ -121,4 +121,25 @@ describe("NetworkWatcher", () => {
     watcher.stop();
     expect(cleared).toBe(true);
   });
+
+  test("watchers of the real addresses share one timer, which the last stop ends", () => {
+    const set = spyOn(globalThis, "setInterval");
+    const clear = spyOn(globalThis, "clearInterval");
+    try {
+      const watchers = [1, 2, 3].map(() => new NetworkWatcher({ onChange: () => {} }));
+      for (const w of watchers) w.start();
+      // Zero if a watcher from another test file still runs the poll.
+      const started = set.mock.calls.length;
+      expect(started).toBeLessThanOrEqual(1);
+      watchers[0]!.stop();
+      watchers[1]!.stop();
+      expect(clear).not.toHaveBeenCalled();
+      watchers[2]!.stop();
+      expect(clear).toHaveBeenCalledTimes(started);
+    } finally {
+      set.mockRestore();
+      clear.mockRestore();
+    }
+  });
 });
+

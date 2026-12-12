@@ -48,6 +48,25 @@ export interface NetworkWatcherOptions {
   clearInterval?: (handle: unknown) => void;
 }
 
+/**
+ * The one poll of this computer's addresses, shared by every watcher that reads the real
+ * ones: a process that hosts many users has one IrcManager, and one watcher, per user.
+ */
+const shared = {
+  watchers: new Set<NetworkWatcher>(),
+  handle: undefined as ReturnType<typeof setInterval> | undefined,
+};
+
+function pollShared(): void {
+  let now: string;
+  try {
+    now = networkFingerprint(networkInterfaces());
+  } catch {
+    return; // A failed read is "no change".
+  }
+  for (const w of shared.watchers) w.seen(now);
+}
+
 export class NetworkWatcher {
   private last = "";
   private handle: unknown = null;
@@ -58,13 +77,31 @@ export class NetworkWatcher {
     this.last = this.read();
   }
 
+  /** True when it reads the real addresses on its own timer: then it shares one poll. */
+  private get sharesPoll(): boolean {
+    return !this.options.getInterfaces && !this.options.setInterval;
+  }
+
   start(): void {
+    if (this.sharesPoll) {
+      shared.watchers.add(this);
+      shared.handle ??= setInterval(pollShared, NETWATCH_INTERVAL_MS);
+      return;
+    }
     if (this.handle !== null) return;
     const set = this.options.setInterval ?? ((fn, ms) => setInterval(fn, ms));
     this.handle = set(() => this.check(), NETWATCH_INTERVAL_MS);
   }
 
   stop(): void {
+    if (this.sharesPoll) {
+      shared.watchers.delete(this);
+      if (shared.watchers.size === 0 && shared.handle) {
+        clearInterval(shared.handle);
+        shared.handle = undefined;
+      }
+      return;
+    }
     if (this.handle === null) return;
     const clear =
       this.options.clearInterval ??
@@ -75,7 +112,11 @@ export class NetworkWatcher {
 
   /** Reads the addresses once and reports a change. The timer calls this. */
   check(): void {
-    const now = this.read();
+    this.seen(this.read());
+  }
+
+  /** The addresses read now, as a fingerprint. Reports a change. */
+  seen(now: string): void {
     if (now === this.last) return;
     this.last = now;
     this.options.onChange(now !== "");

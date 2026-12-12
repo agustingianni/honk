@@ -16,6 +16,7 @@ import {
   renameBuffer,
 } from "./buffers.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { checkReplay } from "./replay.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
 function server(...names: string[]): ServerState {
@@ -74,6 +75,48 @@ describe("the Buffer list", () => {
     expect(removeBuffer(s, "#rust")).toBeUndefined();
     expect(removeBuffer(s, STATUS_BUFFER)).toBeUndefined();
     expect(s.bufferOrder).toEqual([STATUS_BUFFER]);
+  });
+});
+
+describe("placeLine and the msgid check", () => {
+  const live = (id: string, t: number, msgid: string) => line(id, t, { msgid, timeFromServer: true });
+  /** A Buffer fed the way pushMessage feeds it: check, then place. */
+  function feed(lines: ChatMessage[]) {
+    let buf = createBuffer("#rust", "channel");
+    const verdicts: string[] = [];
+    for (const l of lines) {
+      const v = checkReplay(buf.messages, l);
+      verdicts.push(v.type);
+      if (v.type === "new") buf = { ...buf, ...placeLine(buf, l) };
+    }
+    return { buf, verdicts };
+  }
+
+  test("a msgid the full Buffer keeps is a Replay, and a trimmed one is new again", () => {
+    const full = Array.from({ length: MAX_MESSAGES }, (_, i) => live(`l${i}`, i, `m${i}`));
+    const { buf, verdicts } = feed([
+      ...full,
+      live("again", 1000, "m250"), // kept: Replay
+      live("next", 1001, "m-next"), // new: trims m0
+      live("old", 1002, "m0"), // m0 is gone from memory: new
+      live("dup", 1003, "m-next"), // the line before last: Replay
+    ]);
+    expect(verdicts.slice(MAX_MESSAGES)).toEqual(["replay", "new", "new", "replay"]);
+    expect(buf.messages.map((m) => m.msgid).slice(-2)).toEqual(["m-next", "m0"]);
+  });
+
+  test("gives the same verdicts as a scan of the kept Lines", () => {
+    // Msgids from a small pool, so Lines come back both while kept and after the trim.
+    let seed = 7;
+    const rand = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+    const lines = Array.from({ length: 3 * MAX_MESSAGES }, (_, i) => live(`l${i}`, i, `m${rand(MAX_MESSAGES * 2)}`));
+    let kept: ChatMessage[] = [];
+    const expected = lines.map((l) => {
+      if (kept.some((k) => k.msgid === l.msgid)) return "replay";
+      kept = [...kept, l].slice(-MAX_MESSAGES);
+      return "new";
+    });
+    expect(feed(lines).verdicts).toEqual(expected);
   });
 });
 

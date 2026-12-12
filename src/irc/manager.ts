@@ -250,6 +250,18 @@ const LOOKS_DEAD = "the connection looks dead";
 // Wake from sleep. Reconnects, backoff and the liveness PING are the Session's (src/irc/protocol/).
 const WAKE_CHECK_INTERVAL_MS = 5_000;
 const WAKE_JUMP_THRESHOLD_MS = 15_000;
+
+/**
+ * True if a check that came `wallMs` after the last one, while the process used `cpuMs`
+ * of CPU time, came late because the computer slept. A busy process is late too, but
+ * it used CPU time all along; a sleeping one used almost none.
+ *
+ *   sleptBetween(60_000, 3)        -> true   (a minute of sleep)
+ *   sleptBetween(20_000, 19_000)   -> false  (a busy event loop)
+ */
+export function sleptBetween(wallMs: number, cpuMs: number): boolean {
+  return wallMs > WAKE_JUMP_THRESHOLD_MS && cpuMs < wallMs / 2;
+}
 /**
  * How long a /join waits for the server's JOIN before it no longer takes focus. Join
  * errors and forwards end the request early; this limit covers a server that never answers.
@@ -797,6 +809,7 @@ export class IrcManager {
    * new ones (see channelRenames.ts). honk saves them. A closed server keeps its own.
    */
   private channelRenames = new Map<string, ChannelRenames>();
+  /** When the wake check last ran. See sleptBetween. */
   private lastWakeTick = Date.now();
   /** Writes Lines to the Log, if honk keeps one. See logRecorder.ts. */
   private readonly logRecorder: LogRecorder | undefined;
@@ -938,13 +951,14 @@ export class IrcManager {
   private startWakeWatcher(): void {
     if (this.wakeInterval) return;
     this.lastWakeTick = Date.now();
+    let cpu = process.cpuUsage();
     this.wakeInterval = setInterval(() => {
       const now = Date.now();
       const elapsed = now - this.lastWakeTick;
       this.lastWakeTick = now;
-      if (elapsed > WAKE_JUMP_THRESHOLD_MS) {
-        this.handleSystemWake();
-      }
+      const used = process.cpuUsage(cpu);
+      cpu = process.cpuUsage();
+      if (sleptBetween(elapsed, (used.user + used.system) / 1000)) this.handleSystemWake();
       this.logRecorder?.tick(this.serverOrder);
     }, WAKE_CHECK_INTERVAL_MS);
   }

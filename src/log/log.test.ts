@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import {
   chmodSync,
@@ -23,6 +23,7 @@ import {
   openLog,
 } from "./log.ts";
 import { prepare, SCHEMA_VERSION, userVersion } from "./schema.ts";
+import { LogScheduler } from "./scheduler.ts";
 import { tempDir } from "../testTempDir.ts";
 
 let dir: string;
@@ -782,4 +783,47 @@ test("your login to a services nick from an earlier nick is hidden too, when His
   log.add("net", { name: "NickServ", kind: "dm" }, line("GHOST goose hunter2", { nick: "goose_", history: true }));
   log.flush();
   expect(texts()).toEqual(["GHOST (hidden)"]);
+});
+
+describe("with a LogScheduler", () => {
+  let errors: string[] = [];
+  function openScheduled() {
+    errors = [];
+    const scheduler = new LogScheduler({ checkpointEveryMs: 60_000 });
+    const { log } = openLog(path, DEFAULT_LOG_SETTINGS, { pid: 1000, clock: fakeClock(T), scheduler, onError: (text) => errors.push(text) });
+    opened.push(log!);
+    return log!;
+  }
+
+  test("Lines wait for the scheduler's slice; a Log 1000 Lines behind writes at once", async () => {
+    const log = openScheduled();
+    for (let i = 0; i < 100; i++) log.add("libera", honk, line(`a${i}`, { time: T + i }));
+    expect(rows()).toHaveLength(0);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(rows()).toHaveLength(100);
+    // A History batch larger than MAX_QUEUE, in one turn: written as it comes, none lost.
+    for (let i = 0; i < 12_000; i++) log.add("libera", honk, line(`b${i}`, { time: T + 1000 + i }));
+    expect(rows()).toHaveLength(12_100);
+    expect(errors).toEqual([]);
+  });
+
+  test("a checkpoint that a reader stops halves the count", () => {
+    const log = openScheduled();
+    for (let i = 0; i < 10; i++) log.add("libera", honk, line(`a${i}`, { time: T + i }));
+    log.flush();
+    // A reader's snapshot: the checkpoint can't copy what is written after it.
+    const reader = new Database(path, { readonly: true });
+    reader.run("BEGIN");
+    reader.query("SELECT count(*) FROM message").get();
+    for (let i = 0; i < 10; i++) log.add("libera", honk, line(`b${i}`, { time: T + 100 + i }));
+    log.flush();
+    const before = log.uncheckpointed;
+    expect(before).toBeGreaterThan(0);
+    log.checkpoint();
+    expect(log.uncheckpointed).toBe(Math.floor(before / 2));
+    reader.run("COMMIT");
+    reader.close();
+    log.checkpoint();
+    expect(log.uncheckpointed).toBe(0);
+  });
 });

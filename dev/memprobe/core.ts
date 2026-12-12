@@ -30,13 +30,21 @@ interface SetupSpec {
   dataDir: string;
   /** Tenants already made in this process; the new ones are numbered after them. */
   first?: number;
+  /** One LogScheduler for every Log in this process (src/log/scheduler.ts). */
+  logScheduler?: boolean;
+  /** SQLite's page cache per Log, in KiB. */
+  logCacheKiB?: number;
+  /** The LogScheduler's flushMs. */
+  flushMs?: number;
 }
 
 let mod: {
   IrcManager: typeof import("../../src/irc/manager.ts").IrcManager;
   openLog: typeof import("../../src/log/log.ts").openLog;
   DEFAULT_LOG_SETTINGS: typeof import("../../src/log/log.ts").DEFAULT_LOG_SETTINGS;
+  LogScheduler: typeof import("../../src/log/scheduler.ts").LogScheduler;
 } | undefined;
+let scheduler: InstanceType<NonNullable<typeof mod>["LogScheduler"]> | undefined;
 
 const tenants: Tenant[] = [];
 
@@ -105,17 +113,21 @@ function serverIds(): { t: Tenant; id: string }[] {
 }
 
 async function setup(spec: SetupSpec) {
-  const { IrcManager, openLog, DEFAULT_LOG_SETTINGS } = mod!;
+  const { IrcManager, openLog, DEFAULT_LOG_SETTINGS, LogScheduler } = mod!;
   const first = spec.first ?? tenants.length;
+  if (spec.logScheduler) scheduler ??= new LogScheduler({ flushMs: spec.flushMs });
   const made: Tenant[] = [];
   for (let i = first; i < first + spec.tenants; i++) {
     let log: Log | undefined;
     if (spec.log) {
-      const opened = openLog(join(spec.dataDir, `t${i}`, "log.db"), DEFAULT_LOG_SETTINGS);
+      const opened = openLog(join(spec.dataDir, `t${i}`, "log.db"), DEFAULT_LOG_SETTINGS, {
+        scheduler,
+        cacheKiB: spec.logCacheKiB,
+      });
       if (!opened.log) throw new Error(`no log: ${opened.notices.join("; ")}`);
       log = opened.log;
     }
-    const manager = new IrcManager({ log, protocol: { timeouts: { backoff: 200, stable: 100 } } });
+    const manager = new IrcManager({ log, protocol: { timeouts: { backoff: 200, stable: 100 } }});
     const perTenant = spec.serversPerTenant ?? 1;
     const ids: string[] = [];
     for (let s = 0; s < perTenant; s++) {
@@ -168,6 +180,49 @@ async function waitText(buffer: string, text: string, timeoutMs: number) {
   );
 }
 
+/**
+ * Event loop delay: a 10 ms timer that notes how late each tick fires. A late tick is
+ * time when no tenant in this process could run, so every user's chat froze that long.
+ */
+const LAG_TICK_MS = 10;
+let lags: number[] = [];
+let lagTimer: ReturnType<typeof setInterval> | undefined;
+let metricsFrom = { cpu: process.cpuUsage(), wall: performance.now() };
+
+function metricsStart() {
+  lags = [];
+  if (lagTimer) clearInterval(lagTimer);
+  let expected = performance.now() + LAG_TICK_MS;
+  lagTimer = setInterval(() => {
+    const now = performance.now();
+    const late = Math.max(0, now - expected);
+    lags.push(late);
+    expected = now + LAG_TICK_MS;
+  }, LAG_TICK_MS);
+  metricsFrom = { cpu: process.cpuUsage(), wall: performance.now() };
+  scheduler?.resetStats();
+}
+
+function metricsRead() {
+  const cpu = process.cpuUsage(metricsFrom.cpu);
+  const wallMs = performance.now() - metricsFrom.wall;
+  if (lagTimer) clearInterval(lagTimer);
+  lagTimer = undefined;
+  const sorted = [...lags].sort((a, b) => a - b);
+  const at = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
+  return {
+    wallMs,
+    cpuMs: (cpu.user + cpu.system) / 1000,
+    lagP50: at(0.5),
+    lagP99: at(0.99),
+    lagMax: sorted.at(-1) ?? 0,
+    /** Ticks more than 50 ms late: a pause a person typing would notice. */
+    over50: sorted.filter((x) => x > 50).length,
+    ticks: sorted.length,
+    log: scheduler?.stats,
+  };
+}
+
 type Request = { id: number; cmd: string; [k: string]: unknown };
 
 async function handle(req: Request): Promise<unknown> {
@@ -175,14 +230,23 @@ async function handle(req: Request): Promise<unknown> {
     case "stats":
       return stats();
     case "load": {
-      const [manager, log] = await Promise.all([import("../../src/irc/manager.ts"), import("../../src/log/log.ts")]);
-      mod = { IrcManager: manager.IrcManager, openLog: log.openLog, DEFAULT_LOG_SETTINGS: log.DEFAULT_LOG_SETTINGS };
+      const [manager, log, sched] = await Promise.all([
+        import("../../src/irc/manager.ts"),
+        import("../../src/log/log.ts"),
+        import("../../src/log/scheduler.ts"),
+      ]);
+      mod = { IrcManager: manager.IrcManager, openLog: log.openLog, DEFAULT_LOG_SETTINGS: log.DEFAULT_LOG_SETTINGS, LogScheduler: sched.LogScheduler };
       return null;
     }
     case "setup":
       return setup(req as unknown as SetupSpec);
     case "counts":
       return counts();
+    case "metricsStart":
+      metricsStart();
+      return null;
+    case "metricsRead":
+      return metricsRead();
     case "dump":
       // The status lines of each server, to see why a run is stuck.
       return tenants.map((t) =>

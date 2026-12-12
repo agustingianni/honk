@@ -26,6 +26,7 @@
  */
 
 import { Database } from "bun:sqlite";
+import type { LogScheduler } from "./scheduler.ts";
 import { chmodSync, closeSync, existsSync, openSync, statfsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -145,6 +146,18 @@ export function defaultLogPath(env: Record<string, string | undefined> = process
 
 /** How many Lines wait in memory before a write. */
 const FLUSH_LINES = 100;
+/**
+ * The most Lines one write of a LogScheduler's slice takes. A large History batch comes
+ * in one turn, and is written in several slices, with other work between them.
+ */
+const SLICE_LINES = 500;
+/**
+ * A Log with a LogScheduler this far behind writes at once. The scheduler gives all
+ * Logs a few ms per turn of the event loop; when reading the sockets takes the rest,
+ * as in a burst for many users, the Logs fall behind, and their queues grow with no
+ * end. Writing at once makes the work that brings the Lines pay for them.
+ */
+const MAX_BEHIND_LINES = 1000;
 const FLUSH_MS = 1000;
 /** How long after a failed write the next try waits. */
 const RETRY_MS = 5000;
@@ -279,6 +292,14 @@ interface OpenOptions {
   onUpgrade?: (text: string) => void;
   /** The free bytes on the disk that holds folder `dir`. */
   freeBytes?: (dir: string) => number;
+  /**
+   * Shared by the Logs of one process that hosts many users: it runs their writes in
+   * turn and does their checkpoints. See scheduler.ts. Without it, a Log writes on its
+   * own timer and SQLite checkpoints by itself, which is right for one person.
+   */
+  scheduler?: LogScheduler;
+  /** SQLite's page cache for this file, in KiB. SQLite's default is 2000. */
+  cacheKiB?: number;
 }
 
 /** How much free disk a rebuild needs, for every byte of the file: a copy and its -wal. */
@@ -398,6 +419,9 @@ export class Log {
   private readonly reportedErrors = new Set<string>();
   private queue: Op[] = [];
   private flushTimer: unknown;
+  private readonly scheduler: LogScheduler | undefined;
+  /** Lines written since the last checkpoint. See LogScheduler. */
+  uncheckpointed = 0;
   /** The last write failed: the next one waits RETRY_MS, not for 100 Lines. */
   private failing = false;
   /**
@@ -440,12 +464,22 @@ export class Log {
     this.clock = options.clock ?? systemClock;
     this.pid = options.pid ?? process.pid;
     this.onError = options.onError ?? (() => {});
+    this.scheduler = options.scheduler;
+    if (options.cacheKiB !== undefined) {
+      if (!Number.isInteger(options.cacheKiB) || options.cacheKiB < 0) throw new Error(`cacheKiB: not a whole number of KiB: ${options.cacheKiB}`);
+      db.run(`PRAGMA cache_size = -${options.cacheKiB}`);
+    }
     this.incrementalVacuum =
       (db.query("PRAGMA auto_vacuum").get() as { auto_vacuum: number }).auto_vacuum === 2;
     this.writerPid = this.takeWriter();
     // Opening waits longer (see prepare); a write waits for its next try instead.
     db.run(`PRAGMA busy_timeout = ${WRITE_BUSY_MS}`);
     if (this.writable) this.schedulePrune(FIRST_PRUNE_MS);
+    if (this.scheduler && this.writable) {
+      // The scheduler checkpoints, one Log at a time, outside of any commit.
+      db.run("PRAGMA wal_autocheckpoint = 0");
+      this.scheduler.add(this);
+    }
   }
 
   /**
@@ -742,11 +776,27 @@ export class Log {
     if (!this.writable) return;
     this.queue.push(op);
     this.trimQueue();
-    if (this.queue.length >= FLUSH_LINES) this.flushUnlessFailing();
+    if (!this.failing && this.queue.length >= MAX_BEHIND_LINES) this.flush();
+    else if (!this.failing && this.queue.length >= FLUSH_LINES) this.writeSoon();
     if (this.queue.length > 0) this.scheduleFlush();
   }
 
-  /** Writes what waits, unless writes fail: then the next try waits for its timer. */
+  /**
+   * Writes what waits now, or with a scheduler in its next slice. While writes fail,
+   * now: the scheduler is for the Logs that work.
+   */
+  private writeSoon(): void {
+    if (this.scheduler && !this.failing) this.scheduler.request(this);
+    else this.flush();
+  }
+
+  /** The scheduler's turn: writes up to SLICE_LINES, and asks again for the rest. */
+  writeSome(): void {
+    this.flush(SLICE_LINES);
+    if (this.queue.length > 0 && !this.failing) this.scheduler?.request(this);
+  }
+
+  /** Writes what waits now, for a read that must see it. Not while writes fail. */
   private flushUnlessFailing(): void {
     if (!this.failing) this.flush();
   }
@@ -758,7 +808,7 @@ export class Log {
    * it back.
    */
   private trimQueue(): void {
-    if (this.queue.length <= MAX_QUEUE) return;
+    if (!this.failing || this.queue.length <= MAX_QUEUE) return;
     // Whole tenths, oldest first.
     let drop = Math.ceil((this.queue.length - MAX_QUEUE) / (MAX_QUEUE / 10)) * (MAX_QUEUE / 10);
     this.queue = this.queue.filter((op) => {
@@ -776,33 +826,35 @@ export class Log {
 
   private scheduleFlush(): void {
     if (this.flushTimer !== undefined) return;
-    this.flushTimer = this.clock.setTimeout(
-      () => {
-        this.flushTimer = undefined;
-        this.flush();
-      },
-      this.failing ? RETRY_MS : FLUSH_MS,
-    );
+    // With a scheduler, each Log waits a little more or less, so the Logs of a shard
+    // that got the same Line don't all ask in the same tick.
+    const wait = this.failing ? RETRY_MS : this.scheduler ? this.scheduler.flushMs * (0.75 + Math.random() / 2) : FLUSH_MS;
+    this.flushTimer = this.clock.setTimeout(() => {
+      this.flushTimer = undefined;
+      this.writeSoon();
+    }, wait);
   }
 
   /**
-   * Writes every waiting Line, in one transaction. If the file is busy or full, the
-   * Lines wait and honk tries again; a Line that can't be stored is left out.
+   * Writes the waiting Lines, up to `max`, in one transaction. If the file is busy or
+   * full, the Lines wait and honk tries again; a Line that can't be stored is left out.
    */
-  flush(): void {
+  flush(max = Infinity): void {
     if (this.flushTimer !== undefined) {
       this.clock.clearTimeout(this.flushTimer);
       this.flushTimer = undefined;
     }
     if (this.queue.length === 0 || this.closed) return;
-    const ops = this.queue;
-    this.queue = [];
+    const ops = this.queue.splice(0, max);
     const stopped = this.writeAll(ops);
-    if (!stopped) return this.recovered();
+    if (!stopped) {
+      this.uncheckpointed += ops.length;
+      return this.recovered();
+    }
     if (isDamagedError(stopped.err)) return this.stopWriting();
     this.queue = ops.concat(this.queue);
-    this.trimQueue();
     this.failing = true;
+    this.trimQueue();
     this.scheduleFlush();
     this.report(
       "write",
@@ -1136,7 +1188,10 @@ export class Log {
     if (!this.writable) return;
     let more = false;
     try {
-      more = this.pruneBatch(this.clock.now()) > 0 || this.vacuumBatch();
+      const deleted = this.pruneBatch(this.clock.now());
+      // The deletes wait in the -wal file too, until a checkpoint.
+      this.uncheckpointed += deleted;
+      more = deleted > 0 || this.vacuumBatch();
     } catch (err) {
       if (isDamagedError(err)) return this.stopWriting();
       this.report("prune", `could not remove old lines from the log: ${(err as Error).message}`);
@@ -1147,8 +1202,14 @@ export class Log {
   /** Gives up to VACUUM_PAGES free pages back to the system. True if more are left. */
   private vacuumBatch(): boolean {
     if (!this.incrementalVacuum) return false;
+    const free = () => (this.db.query("PRAGMA freelist_count").get() as { freelist_count: number }).freelist_count;
+    const before = free();
+    if (before === 0) return false;
     this.db.run(`PRAGMA incremental_vacuum(${VACUUM_PAGES})`);
-    return (this.db.query("PRAGMA freelist_count").get() as { freelist_count: number }).freelist_count > 0;
+    const after = free();
+    // The freed pages wait in the -wal file too, until a checkpoint.
+    this.uncheckpointed += before - after;
+    return after > 0;
   }
 
   /** Deletes up to PRUNE_BATCH rows older than their retention. Returns how many. */
@@ -1171,11 +1232,27 @@ export class Log {
   }
 
   /**
+   * Moves what the -wal file holds into the database file, without waiting for readers.
+   * A reader (`honk log`, a second honk) can stop it part way: then the count only
+   * halves, so the scheduler tries again later, and the other Logs get their turns.
+   */
+  checkpoint(): void {
+    if (!this.writable) return;
+    try {
+      const r = this.db.query("PRAGMA wal_checkpoint(PASSIVE)").get() as { busy: number; log: number; checkpointed: number };
+      this.uncheckpointed = r.busy === 0 && r.checkpointed === r.log ? 0 : Math.floor(this.uncheckpointed / 2);
+    } catch {
+      // A busy or failing file: the next turn tries again, and a write reports errors.
+    }
+  }
+
+  /**
    * Writes what waits, gives up the writer row, and closes the file. Never throws: it
    * runs as honk exits, when a busy or missing file can only lose what waits.
    */
   close(): void {
     if (this.closed) return;
+    this.scheduler?.remove(this);
     this.flush();
     if (this.flushTimer !== undefined) this.clock.clearTimeout(this.flushTimer);
     if (this.pruneTimer !== undefined) this.clock.clearTimeout(this.pruneTimer);
