@@ -75,8 +75,8 @@ a divider ends a run. The quits of a netsplit, or the joins of a netjoin, fold
 apart from other Events and name the two servers, such as
 "ann, ben +298 quit (netsplit irc.a <-> irc.b)". Only the display folds: the
 **Buffer** and the **Log** keep each **Event**.
-_Avoid_: collapsed events, batch, group (a group is a nick's **Chat lines** shown
-under one name)
+_Avoid_: collapsed events, batch, group (a group is a nick's **Chat lines** in a
+row, each after the first with its nick drawn dim)
 
 **Echo**:
 The **Network**'s copy of a **Line** you sent, which confirms that it arrived.

@@ -370,7 +370,7 @@ export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; 
  */
 export const MessageRow = memo(function MessageRow({
   msg,
-  grouped,
+  grouped = false,
   highlightMentions,
   names,
   colorNames = false,
@@ -383,7 +383,8 @@ export const MessageRow = memo(function MessageRow({
   casemapping = DEFAULT_CASEMAPPING,
 }: {
   msg: ChatMessage;
-  grouped: boolean;
+  /** The message follows one of the same nick: its nick is drawn dim, so a new nick stands out. */
+  grouped?: boolean;
   /** The cells of the nick column. See useNickColumn. */
   nickWidth: number;
   /** False in a DM: every line there is to you, so painting each one adds nothing. */
@@ -465,7 +466,7 @@ export const MessageRow = memo(function MessageRow({
   switch (msg.kind) {
     case "message":
       label = <RelayedNick nick={sender} relay={msg.relay?.bot} width={nickRoom} />;
-      labelFg = senderColor;
+      labelFg = grouped ? theme.fgDim : senderColor;
       if (!msg.isSelf && (msg.relay || isUserSender(sender))) clickableNick = sender;
       bg = mention ? theme.bgMention : theme.bgBase;
       textFg = unconfirmed ? theme.fgMuted : mention ? theme.fgBright : theme.fgPrimary;
@@ -532,30 +533,26 @@ export const MessageRow = memo(function MessageRow({
         "14:02 kai hello" (OpenTUI joins the pieces of one row with nothing between).
       */}
       <box width={chatTimeWidth() + nickWidth + 1} flexShrink={0} flexDirection="row">
-        {grouped ? null : (
-          <>
-            <text fg={theme.fgMuted}>{chatTime(new Date(msg.timestamp))}</text>
-            {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
-            <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
-              {clickableNick && names ? (
-                <NickLabel
-                  nick={clickableNick}
-                  relay={msg.relay?.bot}
-                  width={nickRoom}
-                  mark={mark}
-                  color={labelFg}
-                  onSelect={names.openNick}
-                  onMenu={names.nickMenu}
-                />
-              ) : (
-                <text fg={labelFg}>
-                  {mark && <span fg={theme.fgDim}>{mark}</span>}
-                  {label}{" "}
-                </text>
-              )}
-            </box>
-          </>
-        )}
+        <text fg={theme.fgMuted}>{chatTime(new Date(msg.timestamp))}</text>
+        {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
+        <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
+          {clickableNick && names ? (
+            <NickLabel
+              nick={clickableNick}
+              relay={msg.relay?.bot}
+              width={nickRoom}
+              mark={mark}
+              color={labelFg}
+              onSelect={names.openNick}
+              onMenu={names.nickMenu}
+            />
+          ) : (
+            <text fg={labelFg}>
+              {mark && <span fg={theme.fgDim}>{mark}</span>}
+              {label}{" "}
+            </text>
+          )}
+        </box>
       </box>
       <box
         flexGrow={1}
