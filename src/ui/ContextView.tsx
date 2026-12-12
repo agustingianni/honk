@@ -104,7 +104,6 @@ export function ContextView({
                 <Dividers marks={marks[idx] ?? []} paneWidth={paneWidth} />
                 <MessageRow
                   msg={msg}
-                  grouped={false}
                   highlightMentions={context.bufferKind === "channel"}
                   highlighted={idx === context.match}
                   nickWidth={nickWidth}

@@ -1892,10 +1892,9 @@ describe("a nick that repeats the line above", () => {
     try {
       const frame = captureSpans();
       return messages.filter((msg) => msg.kind === "message").map((msg) => {
-        const y = screen.findIndex((row) => row.includes(`│ ${msg.text} `));
-        const fg = spanAt(frame, screen[y]!.lastIndexOf(msg.from!, screen[y]!.indexOf("│")), y)?.fg;
-        if (fg?.equals(parseColor(theme.fgDim))) return "dim";
-        return fg?.equals(parseColor(nickColor(msg.from!))) ? "color" : "other";
+        const nick = [`${msg.from} │ ${msg.text}`];
+        if (colored(frame, screen, nick, theme.fgDim)[0]) return "dim";
+        return colored(frame, screen, nick, nickColor(msg.from!))[0] ? "color" : "other";
       });
     } finally {
       destroy();
@@ -1941,16 +1940,16 @@ function spanAt<Span extends { width: number }>(frame: { lines: { spans: Span[] 
   return undefined;
 }
 
+/** For each of `texts`, whether the cell where it starts has the text color `fg`. */
+function colored(frame: Parameters<typeof spanAt<{ width: number; fg: RGBA }>>[0], screen: string[], texts: string[], fg: string) {
+  return texts.map((text) => {
+    const { x, y } = cellOf(screen, text, 0, 0);
+    return spanAt(frame, x, y)?.fg.equals(parseColor(fg)) ?? false;
+  });
+}
+
 describe("colors of names in messages", () => {
   const line: ChatMessage = { ...message(0), text: "bob: ask in #rust, hello carol" };
-
-  /** For each of `texts`, whether the cell where it starts has the text color `fg`. */
-  function colored(frame: Parameters<typeof spanAt<{ width: number; fg: RGBA }>>[0], screen: string[], texts: string[], fg: string) {
-    return texts.map((text) => {
-      const { x, y } = cellOf(screen, text, 0, 0);
-      return spanAt(frame, x, y)?.fg.equals(parseColor(fg)) ?? false;
-    });
-  }
 
   async function render(msg: ChatMessage, props: Partial<PaneProps> = {}, users = nicks("bob", "carol")) {
     const pane = await renderPane({ users, messages: [msg] }, 60, props);

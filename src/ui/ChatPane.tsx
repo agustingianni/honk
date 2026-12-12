@@ -370,7 +370,7 @@ export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; 
  */
 export const MessageRow = memo(function MessageRow({
   msg,
-  grouped,
+  grouped = false,
   highlightMentions,
   names,
   colorNames = false,
@@ -384,7 +384,7 @@ export const MessageRow = memo(function MessageRow({
 }: {
   msg: ChatMessage;
   /** The message follows one of the same nick: its nick is drawn dim, so a new nick stands out. */
-  grouped: boolean;
+  grouped?: boolean;
   /** The cells of the nick column. See useNickColumn. */
   nickWidth: number;
   /** False in a DM: every line there is to you, so painting each one adds nothing. */
@@ -466,7 +466,7 @@ export const MessageRow = memo(function MessageRow({
   switch (msg.kind) {
     case "message":
       label = <RelayedNick nick={sender} relay={msg.relay?.bot} width={nickRoom} />;
-      labelFg = senderColor;
+      labelFg = grouped ? theme.fgDim : senderColor;
       if (!msg.isSelf && (msg.relay || isUserSender(sender))) clickableNick = sender;
       bg = mention ? theme.bgMention : theme.bgBase;
       textFg = unconfirmed ? theme.fgMuted : mention ? theme.fgBright : theme.fgPrimary;
@@ -507,8 +507,6 @@ export const MessageRow = memo(function MessageRow({
       );
     }
   }
-
-  if (grouped) labelFg = theme.fgDim;
 
   if (highlighted) {
     bg = theme.bgOverlaySel;
