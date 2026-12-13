@@ -85,7 +85,8 @@ export function PasteDialog({ lines, messages, target, kind, width, onSend, onCa
         {more > 0 ? (
           <text fg={theme.fgMuted} flexShrink={0}>{`... and ${more} more ${more === 1 ? "line" : "lines"}`}</text>
         ) : null}
-        <box flexDirection="row" marginTop={1} justifyContent="flex-end" flexShrink={0} gap={3}>
+        {/* On a narrow pane, Cancel goes to the next row rather than off the edge. */}
+        <box flexDirection="row" flexWrap="wrap" marginTop={1} justifyContent="flex-end" flexShrink={0}>
           <Clickable hoverColor={theme.bgOverlayHover} {...guarded(LEFT_BUTTON, "send", onSend)}>
             <text wrapMode="none">
               <span fg={theme.accent}>
@@ -94,7 +95,7 @@ export function PasteDialog({ lines, messages, target, kind, width, onSend, onCa
               <span fg={theme.fgPrimary}>{` ${send}`}</span>
             </text>
           </Clickable>
-          <Clickable hoverColor={theme.bgOverlayHover} {...guarded(LEFT_BUTTON, "cancel", onCancel)}>
+          <Clickable marginLeft={3} hoverColor={theme.bgOverlayHover} {...guarded(LEFT_BUTTON, "cancel", onCancel)}>
             <text wrapMode="none">
               <span fg={theme.accent}>
                 <strong>Esc</strong>

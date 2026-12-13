@@ -10,7 +10,7 @@ import { IrcManager } from "./irc/manager.ts";
 import { clickText, renderApp, testSettings } from "./testApp.tsx";
 import { tempDir } from "./testTempDir.ts";
 import { glyphs } from "./ui/glyphs.ts";
-import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
+import { DOUBLE_CLICK_MS, stopClickClock } from "./ui/Clickable.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => {
@@ -127,7 +127,8 @@ test("Esc closes an open list first, then the screen", async () => {
   const s = await app.screenUntil((x) => !x.includes("every join, part and quit line"));
   // Only the list closed: the filter still has "join".
   expect(s).toContain(`${glyphs.prompt} join`);
-  expect(s).toContain("Esc: close");
+  // With a filter typed, Esc clears it first.
+  expect(s).toContain("Esc: clear");
   expect(s).not.toContain("Density");
   await app.escape();
   await app.screenUntil((x) => x.includes("Density"));
@@ -165,38 +166,40 @@ test("/reload typed in the input applies the client's settings and says one line
   expect(settings.now().live.display.joinPart).toBe("smart");
 });
 
-// A phone keyboard has no Esc key: each "Esc: ..." hint does what it says on a click.
-// The hints sit in one place, so a click this soon after another is taken as the second
-// press of a double-click, and does nothing: a double-click on "Esc: back" must not
-// also close the screen.
-test("a click on Esc: back closes an open list, Esc: cancel a field, and Esc: close the screen, also with a filter typed", async () => {
+// A phone keyboard has no Esc key: each "Esc: ..." hint does what Esc does on a click.
+// The hints sit in one place, so a click right after another is taken as the second
+// press of a double-click and does nothing: a double-click on "Esc: back" must not also
+// close the screen. The click guards' clock stands still to keep "right after".
+test("a click on Esc: back closes an open list, Esc: cancel a field, Esc: clear the filter and Esc: close the screen", async () => {
   const { app, file, press } = await openSettings({ servers: [] });
   await act(async () => app.mockInput.typeText("join"));
   await press("enter");
   await app.screenUntil((s) => s.includes("Esc: back"));
+  const startClock = stopClickClock();
   await clickText(app, "Esc: back");
-  await app.screenUntil((s) => s.includes("Esc: close") && !s.includes("every join, part and quit line"));
-  // A second click right away, as a double-click: the screen stays open.
-  await clickText(app, "Esc: close");
-  await act(() => Bun.sleep(50));
-  expect(await app.screen()).toContain("Join part");
+  await app.screenUntil((s) => s.includes("Esc: clear") && !s.includes("every join, part and quit line"));
+  // The second press of a double-click: nothing.
+  await clickText(app, "Esc: clear");
+  expect(await app.screen()).toContain(`${glyphs.prompt} join`);
+  startClock();
+  await act(() => Bun.sleep(DOUBLE_CLICK_MS));
 
-  await act(async () => {
-    app.mockInput.pressBackspace();
-    app.mockInput.pressBackspace();
-    app.mockInput.pressBackspace();
-    app.mockInput.pressBackspace();
-  });
+  await clickText(app, "Esc: clear");
+  await app.screenUntil((s) => s.includes("Search settings") && s.includes("Esc: close"));
   await press("down", "down", "down", "enter");
   await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt}`) && s.includes("Esc: cancel"));
   await act(() => Bun.sleep(DOUBLE_CLICK_MS));
   await clickText(app, "Esc: cancel");
   await app.screenUntil((s) => s.includes("Search settings"));
-
-  await act(async () => app.mockInput.typeText("join"));
-  await app.screenUntil((s) => s.includes("Join part") && s.includes("Esc: close"));
   await act(() => Bun.sleep(DOUBLE_CLICK_MS));
   await clickText(app, "Esc: close");
   await app.screenUntil((s) => !s.includes("Search settings"));
   expect(file()).toEqual({ servers: [] });
+});
+
+test("on a narrow screen, the Esc hint stays and the other hints drop", async () => {
+  const { app } = await openSettings({ servers: [] });
+  await app.resize(44, 30);
+  const s = await app.screenUntil((x) => x.includes("Esc: close"));
+  expect(s).not.toContain("Ctrl+R: default");
 });

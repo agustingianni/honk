@@ -957,14 +957,15 @@ export function ChatPane({
     return false;
   });
 
-  /**
-   * Drops the paste that asks: the text you had before it goes back in the input, and
-   * Ctrl+Y brings the paste back (see ChatInputRenderable.save).
-   */
+  /** Sends the paste that asks (see onPasteLines). */
   const sendPaste = (paste: PendingPaste) => {
     onPasteLines(paste.lines);
     setPendingPaste(null);
   };
+  /**
+   * Drops the paste that asks: the text you had before it goes back in the input, and
+   * Ctrl+Y brings the paste back (see ChatInputRenderable.save).
+   */
   const dropPaste = (paste: PendingPaste) => {
     inputRef.current?.save(paste.text);
     setInputText(paste.typed);

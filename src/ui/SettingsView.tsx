@@ -75,18 +75,22 @@ const CHANGE_HINTS = {
 } satisfies Record<Control["kind"], string[]>;
 
 /**
- * The parts of a key hint that fit whole in `room` cells, from the first, with two spaces
- * between: a narrow window drops "Esc: close" rather than cut it to "Esc: cl".
+ * The parts of a key hint that fit whole in `room` cells, with two spaces between: a
+ * narrow window drops a part rather than cut "Esc: close" to "Esc: cl". The last part,
+ * the Esc one, stays first: it is a click target, and on a phone, with no Esc key, the
+ * only way out. The others fill the room from the first.
  */
 function fitParts(parts: readonly string[], room: number): string[] {
+  const last = parts.at(-1);
+  if (last === undefined || cellWidth(last) > room) return [];
   const shown: string[] = [];
-  let used = -2;
-  for (const part of parts) {
+  let used = cellWidth(last);
+  for (const part of parts.slice(0, -1)) {
     used += 2 + cellWidth(part);
     if (used > room) break;
     shown.push(part);
   }
-  return shown;
+  return [...shown, last];
 }
 
 /**
@@ -175,8 +179,12 @@ export function SettingsView({ settings, context, height, width, focused, onClos
     setMessage(undefined);
   };
   // A click on the "Esc: ..." hint, for people without an Esc key, such as on a phone:
-  // what the hint says. "Esc: close" closes, also while a filter is typed.
-  const onEscHint = { browse: onClose, edit: cancelEdit, choose: () => setMode(BROWSE) }[mode.kind];
+  // what Esc does.
+  const onEscHint = {
+    browse: () => (query ? setQuery("") : onClose()),
+    edit: cancelEdit,
+    choose: () => setMode(BROWSE),
+  }[mode.kind];
   const guarded = useGuardedClick();
 
   // The header and the status bar are the same size: see useBarRows.
@@ -274,7 +282,8 @@ export function SettingsView({ settings, context, height, width, focused, onClos
         }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
   const hints = {
-    browse: [...(current ? CHANGE_HINTS[controlOf(current).kind] : []), "Ctrl+R: default", "Esc: close"],
+    // Esc clears a typed filter first, then closes.
+    browse: [...(current ? CHANGE_HINTS[controlOf(current).kind] : []), "Ctrl+R: default", query ? "Esc: clear" : "Esc: close"],
     edit: ["Enter: save", "Esc: cancel"],
     choose: ["Up/Down: move", "Enter: choose", "Esc: back"],
   } satisfies Record<Mode["kind"], string[]>;
