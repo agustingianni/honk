@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import { oneServer, renderApp } from "./testApp.tsx";
+import { LEADER_TIMEOUT_MS } from "./keys.ts";
+import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 import { isLeaderWaiting } from "./ui/leader.ts";
 
 // A click on a key hint in the status bar does what the key does, for people without a
@@ -47,15 +49,34 @@ test("a click on ^X more shows the keys after the leader, and those are clickabl
   await clickHint(app, "^X more");
   await app.screenUntil((s) => s.includes("Esc cancel"));
   expect(isLeaderWaiting()).toBe(true);
+  // Finding the next hint on a phone takes longer than a key: the leader still waits.
+  await act(() => Bun.sleep(LEADER_TIMEOUT_MS + 100));
+  expect(isLeaderWaiting()).toBe(true);
   await clickHint(app, "M mentions");
   await app.screenUntil((s) => s.includes("Filter your mentions"));
   expect(isLeaderWaiting()).toBe(false);
+});
+
+test("a double-click on ^X more runs no key after the leader that moved under the mouse", async () => {
+  const app = await start();
+  const rows = (await app.screen()).split("\n");
+  const y = rows.findLastIndex((row) => row.includes("^X more"));
+  const x = rows[y]!.indexOf("^X more") + 1;
+  await act(() => app.mockMouse.click(x, y));
+  await act(() => app.mockMouse.click(x, y));
+  await act(() => Bun.sleep(DOUBLE_CLICK_MS));
+  const s = await app.screen();
+  expect(s).toContain("Esc cancel");
+  // The second click landed on "M mentions".
+  expect(s).not.toContain("Filter your mentions");
+  expect(isLeaderWaiting()).toBe(true);
 });
 
 test("a click on Esc cancel ends the leader's wait and does nothing else", async () => {
   const app = await start();
   await clickHint(app, "^X more");
   await app.screenUntil((s) => s.includes("Esc cancel"));
+  await act(() => Bun.sleep(DOUBLE_CLICK_MS));
   await clickHint(app, "Esc cancel");
   const s = await app.screenUntil((x) => x.includes("^X more"));
   expect(s).toContain("CHATS");

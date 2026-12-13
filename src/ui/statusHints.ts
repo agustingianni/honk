@@ -1,5 +1,5 @@
 import type { UpdateNotice } from "../types.ts";
-import { type Action, keyName, pinRangeName, switchBufferName } from "../keys.ts";
+import { type Action, keyName, PIN_ACTIONS, pinRangeName, switchBufferName } from "../keys.ts";
 
 export interface Hint {
   /** Drawn in the accent color, such as "^O", or the new version "v0.3.0". */
@@ -9,7 +9,7 @@ export interface Hint {
   priority: number;
   /**
    * What a click on the hint does: the same as its key, for people without a keyboard.
-   * None for a hint that names several keys, such as "Alt+1-3 pins".
+   * None for a hint that names several keys, such as "Alt+1-3 pins", and for quit.
    */
   action?: HintAction;
   /**
@@ -53,7 +53,10 @@ export interface StatusHintOptions {
 function pinHint(pinCount: number, priority: number, afterLeader = false): Hint[] {
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
-  return hintFor(pinRangeName(last, afterLeader), last === 1 ? "pin" : "pins", priority);
+  // One pin is one key, so a click can run it.
+  return last === 1
+    ? hintFor(pinRangeName(1, afterLeader), "pin", priority, PIN_ACTIONS[0])
+    : hintFor(pinRangeName(last, afterLeader), "pins", priority);
 }
 
 /** A hint, or none when there is no key to name (an action without a binding). */

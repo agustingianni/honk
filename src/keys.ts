@@ -399,6 +399,12 @@ export function pinFor(key: KeyPress, afterLeader = false): number | undefined {
 /** How long the leader key waits for the key after it, as in opencode. */
 export const LEADER_TIMEOUT_MS = 2000;
 
+/**
+ * How long the leader waits after a click on its hint, "^X more": on a phone, finding
+ * and tapping the next hint takes longer than a key.
+ */
+export const LEADER_CLICK_TIMEOUT_MS = 10_000;
+
 /** How long Up or Down alone repeats Ctrl+X Up or Ctrl+X Down (see leader.ts). */
 export const REPEAT_TIMEOUT_MS = 1000;
 

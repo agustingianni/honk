@@ -6,7 +6,13 @@ import { cellWidth, serverVia, statusIndicator, truncate, useBarRows } from "./d
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { type Hint, type HintAction, leaderHints, repeatHints, statusHints } from "./statusHints.ts";
-import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+
+/** What a click on a key hint does: see StatusBar's onHint. */
+export interface HintClicks {
+  run(action: HintAction): void;
+  runs(action: HintAction): boolean;
+}
 import { useLeaderState } from "./leader.ts";
 
 /** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
@@ -60,8 +66,11 @@ interface StatusBarProps {
   quitPending?: boolean;
   /** The "lagThreshold" config key: show the lag above this many seconds; false never. */
   lagThreshold: number | false;
-  /** A click on a key hint, such as "^B sidebar": does what its key does. */
-  onHint?: (action: HintAction) => void;
+  /**
+   * A click on a key hint, such as "^B sidebar": `run` does what its key does. A hint
+   * whose action `runs` says does nothing now, as in the settings, is plain text.
+   */
+  onHint?: HintClicks;
 }
 
 export function StatusBar({
@@ -78,6 +87,10 @@ export function StatusBar({
 }: StatusBarProps) {
   const leader = useLeaderState();
   const bar = useBarRows();
+  // One for every hint: a click changes the hints, as "^X more" turns into the keys after
+  // the leader, and the second press of a double-click must not run the hint that moved
+  // under the mouse. See useGuardedClick.
+  const guarded = useGuardedClick();
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -184,7 +197,7 @@ export function StatusBar({
       ) : (
         <box flexDirection="row" flexShrink={0} gap={2}>
           {hints.map((h) => (
-            <HintText key={h.key} hint={h} onHint={onHint} />
+            <HintText key={h.key} hint={h} onHint={onHint} guarded={guarded} />
           ))}
         </box>
       )}
@@ -197,12 +210,12 @@ export function StatusBar({
  * people without a keyboard, such as on a phone. A hint that names two keys is two
  * click targets: "Alt+↑" goes up, "/↓ switch" goes down.
  */
-function HintText({ hint, onHint }: { hint: Hint; onHint: ((action: HintAction) => void) | undefined }) {
-  // The hints change after a click, as "^X more" turns into the keys after the leader:
-  // the guard keeps the release from landing on the hint that moved under the mouse.
-  const guarded = useGuardedClick();
+function HintText({ hint, onHint, guarded }: {
+  hint: Hint;
+  onHint: HintClicks | undefined;
+  guarded: (button: number, key: string, act: () => void) => GuardedHandlers;
+}) {
   const { key, label, action, second } = hint;
-  const split = second ? second.at : key.length;
   const part = (text: string, rest: string, act: HintAction | undefined, id: string) => {
     const words = (
       <text fg={theme.fgMuted} wrapMode="none">
@@ -210,9 +223,9 @@ function HintText({ hint, onHint }: { hint: Hint; onHint: ((action: HintAction) 
         {rest}
       </text>
     );
-    if (!act || !onHint) return words;
+    if (!act || !onHint?.runs(act)) return words;
     return (
-      <Clickable key={id} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, id, () => onHint(act))}>
+      <Clickable key={id} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, id, () => onHint.run(act))}>
         {words}
       </Clickable>
     );
@@ -220,8 +233,8 @@ function HintText({ hint, onHint }: { hint: Hint; onHint: ((action: HintAction) 
   if (!second) return part(key, ` ${label}`, action, key);
   return (
     <box flexDirection="row">
-      {part(key.slice(0, split), "", action, `${key} 1`)}
-      {part(key.slice(split), ` ${label}`, second.action, `${key} 2`)}
+      {part(key.slice(0, second.at), "", action, `${key} 1`)}
+      {part(key.slice(second.at), ` ${label}`, second.action, `${key} 2`)}
     </box>
   );
 }

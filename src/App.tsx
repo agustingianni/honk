@@ -29,12 +29,11 @@ import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWid
 import type { LogSearch } from "./ui/logSearch.ts";
 import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
-import { StatusBar } from "./ui/StatusBar.tsx";
+import { type HintClicks, StatusBar } from "./ui/StatusBar.tsx";
 import { Welcome } from "./ui/Welcome.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
-import { type Action, matches, pinFor } from "./keys.ts";
+import { type Action, LEADER_CLICK_TIMEOUT_MS, matches, PIN_ACTIONS, pinFor } from "./keys.ts";
 import { cameAfterLeader, repeatAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
-import type { HintAction } from "./ui/statusHints.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
 import type { FetchedImage, PreviewProxy } from "./images/fetchImage.ts";
@@ -543,8 +542,10 @@ export function App({
   }, [chatView]);
   useEffect(() => stopLeader, []);
 
-  // What a key does, also run by a click on its hint in the status bar (runHint).
+  // What a key does, also run by a click on its hint in the status bar (hintClicks).
   const runAction = (action: Action): void => {
+    const pin = PIN_ACTIONS.indexOf(action as (typeof PIN_ACTIONS)[number]);
+    if (pin !== -1) return manager.selectPin(pin + 1);
     switch (action) {
       case "omnibox":
         if (omniboxOpen) setOmnibox(null);
@@ -582,13 +583,17 @@ export function App({
     }
   };
   // A click on a key hint in the status bar, for people without a keyboard: it does
-  // what the key does. Like the key after the leader, it ends the leader's wait first,
-  // and "Esc cancel" does only that. In the settings and the Context view, which take
-  // their own keys, only ^O and ^F work, as their keys do.
-  const runHint = (action: HintAction): void => {
-    stopLeader();
-    if (action === "cancel") return;
-    if (chatView || action === "omnibox" || action === "search") runAction(action);
+  // what the key does, but starts no repeat after the leader (no key to repeat). Like
+  // the key after the leader, it ends the leader's wait first, and "Esc cancel" does
+  // only that. "^X more" waits longer than the key. In the settings and the Context
+  // view, which take their own keys, only ^O and ^F work, as their keys do.
+  const hintClicks: HintClicks = {
+    runs: (action) => chatView || action === "omnibox" || action === "search",
+    run: (action) => {
+      stopLeader();
+      if (action === "leader") startLeader(LEADER_CLICK_TIMEOUT_MS);
+      else if (action !== "cancel") runAction(action);
+    },
   };
 
   useKeys((key) => {
@@ -869,7 +874,7 @@ export function App({
               copied={copied}
               quitPending={quitPending}
               lagThreshold={lagThreshold}
-              onHint={runHint}
+              onHint={hintClicks}
             />
           </>
         )}

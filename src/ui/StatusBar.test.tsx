@@ -144,8 +144,11 @@ describe("the lag (#367)", () => {
 });
 
 describe("a click on a key hint", () => {
-  /** The status bar with every panel and 3 pins, and the actions its clicks ask for. */
-  async function clicks() {
+  /**
+   * The status bar with every panel and `pinCount` pins, and the actions its clicks ask
+   * for. Hints of the actions in `idle` do nothing now.
+   */
+  async function clicks({ pinCount = 3, idle = [] as string[] } = {}) {
     const asked: string[] = [];
     const width = 140;
     const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
@@ -154,11 +157,11 @@ describe("a click on a key hint", () => {
         width={width}
         sidebarFits
         nicklistFits
-        pinCount={3}
+        pinCount={pinCount}
         copied={null}
         update={null}
         lagThreshold={false}
-        onHint={(action) => asked.push(action)}
+        onHint={{ run: (action) => void asked.push(action), runs: (action) => !idle.includes(action) }}
       />,
       { width, height: 3 },
     );
@@ -176,19 +179,43 @@ describe("a click on a key hint", () => {
     return { click, asked };
   }
 
+  // A click this soon after another is taken as the second press of a double-click.
+  const pause = () => act(() => Bun.sleep(DOUBLE_CLICK_MS + 10));
+
   test("asks for the hint's action", async () => {
     const { click, asked } = await clicks();
     await click("^B sidebar");
+    await pause();
     await click("users", 2);
+    await pause();
     await click("^X more");
     expect(asked).toEqual(["toggleSidebar", "toggleUserList", "leader"]);
+  });
+
+  test("a second click right after one does nothing, wherever it lands: the hints may have moved", async () => {
+    const { click, asked } = await clicks();
+    await click("^B sidebar");
+    await click("users", 2);
+    expect(asked).toEqual(["toggleSidebar"]);
+  });
+
+  test("with one pin, Alt+1 pin selects it", async () => {
+    const { click, asked } = await clicks({ pinCount: 1 });
+    await click("Alt+1 pin");
+    expect(asked).toEqual(["pin1"]);
+  });
+
+  test("a hint whose action does nothing now takes no click", async () => {
+    const { click, asked } = await clicks({ idle: ["toggleSidebar"] });
+    await click("^B sidebar");
+    await pause();
+    await click("^O omnibox");
+    expect(asked).toEqual(["omnibox"]);
   });
 
   test("on the switch hint, the key up goes up and the rest goes down", async () => {
     const { click, asked } = await clicks();
     const [up, down] = glyphs.upDown.split("/");
-    // A second click this soon after one is taken as the second press of a double-click.
-    const pause = () => act(() => Bun.sleep(DOUBLE_CLICK_MS + 10));
     await click(`+${up}`, 1);
     await pause();
     await click(`${down} switch`);
@@ -200,6 +227,7 @@ describe("a click on a key hint", () => {
   test("a hint that names several keys, or quit, asks for nothing", async () => {
     const { click, asked } = await clicks();
     await click("pins", 1);
+    await pause();
     await click("quit", 1);
     expect(asked).toEqual([]);
   });
