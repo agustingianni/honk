@@ -9,7 +9,7 @@ import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
-import { renderApp } from "./testApp.tsx";
+import { clickText, renderApp } from "./testApp.tsx";
 import { tempDir } from "./testTempDir.ts";
 import { findBuffer } from "./irc/buffers.ts";
 import { at } from "./testFixtures.ts";
@@ -131,4 +131,19 @@ test("Enter on a Mention only the Log has shows the Context view; Esc goes back 
   screen = await app.screen();
   expect(screen).toContain("Mentions (");
   expect(rowOf(screen, "thanks for the review")).toContain("▎");
+});
+
+test("a click on Esc: back to the mentions goes back too, for a phone with no Esc key", async () => {
+  const { app } = await start((l) => {
+    l.add("net", { name: "#old", kind: "channel" }, {
+      kind: "message", nick: "carol", text: "goose: thanks for the review", time: Date.now() - 86_400_000, timeFromServer: true, mention: true,
+    });
+    l.flush();
+  });
+  await act(async () => app.mockInput.pressKey("m", { meta: true }));
+  await act(async () => app.mockInput.typeText("thanks"));
+  await act(async () => app.mockInput.pressEnter());
+  await app.screenUntil((s) => s.includes("Esc: back to the mentions"));
+  await clickText(app, "Esc: back to the mentions");
+  await app.screenUntil((s) => s.includes("Mentions (") && !s.includes("from the log"));
 });

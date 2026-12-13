@@ -6,6 +6,7 @@ import type { LogContext } from "../log/search.ts";
 import { theme } from "../theme.ts";
 import type { ServerState } from "../types.ts";
 import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { dividers } from "./dividers.ts";
 import { useBarRows, scrollboxStyle, scrollHitIntoView } from "./display.ts";
 import type { Frames } from "./smoothScroll.ts";
@@ -59,6 +60,7 @@ export function ContextView({
     if (sb && matchId) scrollHitIntoView(sb, `ctx-${matchId}`);
   }, [matchId]);
 
+  const guarded = useGuardedClick();
   useKeyboard((key) => {
     if (!focused) return;
     if (key.name === "escape") onBack();
@@ -86,9 +88,10 @@ export function ContextView({
           </span>
           <span fg={theme.fgMuted}> on {context.network}, from the log</span>
         </text>
-        <text fg={theme.fgMuted} flexShrink={0} marginLeft={2}>
-          Esc: back to the {backTo}
-        </text>
+        {/* A click goes back too, for people without an Esc key, such as on a phone. */}
+        <Clickable flexShrink={0} marginLeft={2} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, "back", onBack)}>
+          <text fg={theme.fgMuted}>Esc: back to the {backTo}</text>
+        </Clickable>
       </box>
       <scrollbox
         ref={scrollRef}

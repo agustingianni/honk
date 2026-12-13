@@ -7,9 +7,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
 import { IrcManager } from "./irc/manager.ts";
-import { renderApp, testSettings } from "./testApp.tsx";
+import { clickText, renderApp, testSettings } from "./testApp.tsx";
 import { tempDir } from "./testTempDir.ts";
 import { glyphs } from "./ui/glyphs.ts";
+import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => {
@@ -162,4 +163,40 @@ test("/reload typed in the input applies the client's settings and says one line
   await act(async () => app.mockInput.pressEnter());
   expect(await app.screenUntil((s) => s.includes("Reloaded"))).toContain('changed "joinPart" and "ctcpTime".');
   expect(settings.now().live.display.joinPart).toBe("smart");
+});
+
+// A phone keyboard has no Esc key: each "Esc: ..." hint does what it says on a click.
+// The hints sit in one place, so a click this soon after another is taken as the second
+// press of a double-click, and does nothing: a double-click on "Esc: back" must not
+// also close the screen.
+test("a click on Esc: back closes an open list, Esc: cancel a field, and Esc: close the screen, also with a filter typed", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("join"));
+  await press("enter");
+  await app.screenUntil((s) => s.includes("Esc: back"));
+  await clickText(app, "Esc: back");
+  await app.screenUntil((s) => s.includes("Esc: close") && !s.includes("every join, part and quit line"));
+  // A second click right away, as a double-click: the screen stays open.
+  await clickText(app, "Esc: close");
+  await act(() => Bun.sleep(50));
+  expect(await app.screen()).toContain("Join part");
+
+  await act(async () => {
+    app.mockInput.pressBackspace();
+    app.mockInput.pressBackspace();
+    app.mockInput.pressBackspace();
+    app.mockInput.pressBackspace();
+  });
+  await press("down", "down", "down", "enter");
+  await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt}`) && s.includes("Esc: cancel"));
+  await act(() => Bun.sleep(DOUBLE_CLICK_MS));
+  await clickText(app, "Esc: cancel");
+  await app.screenUntil((s) => s.includes("Search settings"));
+
+  await act(async () => app.mockInput.typeText("join"));
+  await app.screenUntil((s) => s.includes("Join part") && s.includes("Esc: close"));
+  await act(() => Bun.sleep(DOUBLE_CLICK_MS));
+  await clickText(app, "Esc: close");
+  await app.screenUntil((s) => !s.includes("Search settings"));
+  expect(file()).toEqual({ servers: [] });
 });
