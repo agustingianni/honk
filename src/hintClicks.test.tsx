@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, onTestFinished, test } from "bun:test";
 import { act } from "react";
 import { oneServer, renderApp } from "./testApp.tsx";
+import { cellOf } from "./testFixtures.ts";
 import { LEADER_TIMEOUT_MS } from "./keys.ts";
-import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
+import { DOUBLE_CLICK_MS, stopClickClock } from "./ui/Clickable.tsx";
 import { isLeaderWaiting } from "./ui/leader.ts";
 
 // A click on a key hint in the status bar does what the key does, for people without a
@@ -25,10 +26,8 @@ async function start(): Promise<App> {
 
 /** Clicks the hint whose words are `words`, such as "^B sidebar", in the status bar. */
 async function clickHint(app: App, words: string): Promise<void> {
-  const rows = (await app.screen()).split("\n");
-  const y = rows.findLastIndex((row) => row.includes(words));
-  expect(y).toBeGreaterThanOrEqual(0);
-  await act(() => app.mockMouse.click(rows[y]!.indexOf(words) + 1, y));
+  const { x, y } = cellOf((await app.screen()).split("\n"), words);
+  await act(() => app.mockMouse.click(x, y));
 }
 
 test("a click on ^B sidebar hides the sidebar, as Ctrl+B does", async () => {
@@ -59,9 +58,9 @@ test("a click on ^X more shows the keys after the leader, and those are clickabl
 
 test("a double-click on ^X more runs no key after the leader that moved under the mouse", async () => {
   const app = await start();
-  const rows = (await app.screen()).split("\n");
-  const y = rows.findLastIndex((row) => row.includes("^X more"));
-  const x = rows[y]!.indexOf("^X more") + 1;
+  const { x, y } = cellOf((await app.screen()).split("\n"), "^X more");
+  // The clock stands still: the second click stays "right after" on a slow machine.
+  onTestFinished(stopClickClock());
   await act(() => app.mockMouse.click(x, y));
   await act(() => app.mockMouse.click(x, y));
   await act(() => Bun.sleep(DOUBLE_CLICK_MS));

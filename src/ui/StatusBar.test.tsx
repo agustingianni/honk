@@ -1,15 +1,15 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, onTestFinished, test } from "bun:test";
 import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { server as testServer } from "../testFixtures.ts";
+import { cellOf, server as testServer } from "../testFixtures.ts";
 import type { ServerState } from "../types.ts";
 import type { Copied } from "./useSelectionCopy.ts";
 import { SETTINGS } from "../settings.ts";
 import { StatusBar } from "./StatusBar.tsx";
 import { theme } from "../theme.ts";
 import { glyphs } from "./glyphs.ts";
-import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
+import { DOUBLE_CLICK_MS, stopClickClock } from "./Clickable.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
@@ -170,11 +170,9 @@ describe("a click on a key hint", () => {
       await renderOnce();
     });
     const rows = captureCharFrame().split("\n");
-    const y = rows.findIndex((row) => row.includes("nick: goose"));
-    const bar = rows[y]!;
-    const click = async (words: string, offset = 0) => {
-      expect(bar).toContain(words);
-      await act(() => mockMouse.click(bar.indexOf(words) + offset, y));
+    const click = async (words: string, dx = 0) => {
+      const { x, y } = cellOf(rows, words, 0, dx);
+      await act(() => mockMouse.click(x, y));
     };
     return { click, asked };
   }
@@ -194,6 +192,8 @@ describe("a click on a key hint", () => {
 
   test("a second click right after one does nothing, wherever it lands: the hints may have moved", async () => {
     const { click, asked } = await clicks();
+    // The clock stands still: the second click stays "right after" on a slow machine.
+    onTestFinished(stopClickClock());
     await click("^B sidebar");
     await click("users", 2);
     expect(asked).toEqual(["toggleSidebar"]);

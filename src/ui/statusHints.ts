@@ -1,5 +1,5 @@
 import type { UpdateNotice } from "../types.ts";
-import { type Action, keyName, PIN_ACTIONS, pinRangeName, switchBufferName } from "../keys.ts";
+import { type Action, keyName, PIN_ACTIONS, pinRangeName, switchBufferParts } from "../keys.ts";
 
 export interface Hint {
   /** Drawn in the accent color, such as "^O", or the new version "v0.3.0". */
@@ -13,10 +13,10 @@ export interface Hint {
    */
   action?: HintAction;
   /**
-   * A key that names two actions, such as "Alt+↑/↓" or "Alt+K Alt+J": from `at` in
-   * `key` on, and the label, a click runs this action instead of `action`.
+   * A key that names several actions, such as "Alt+↑/↓": `key` in parts, each a click
+   * target of its own. The label goes with the last part.
    */
-  second?: { at: number; action: HintAction };
+  parts?: { text: string; action: HintAction }[];
 }
 
 /** What a hint can do on a click: an action, or "cancel" for Esc while the leader waits. */
@@ -54,31 +54,27 @@ function pinHint(pinCount: number, priority: number, afterLeader = false): Hint[
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
   // One pin is one key, so a click can run it.
-  return last === 1
-    ? hintFor(pinRangeName(1, afterLeader), "pin", priority, PIN_ACTIONS[0])
-    : hintFor(pinRangeName(last, afterLeader), "pins", priority);
+  const one = last === 1;
+  return hintFor(pinRangeName(last, afterLeader), one ? "pin" : "pins", priority, one ? PIN_ACTIONS[0] : undefined);
 }
 
 /** A hint, or none when there is no key to name (an action without a binding). */
 function hintFor(key: string | undefined, label: string, priority: number, action?: HintAction): Hint[] {
-  return key ? [{ key, label, priority, ...(action && { action }) }] : [];
+  return key ? [{ key, label, priority, action }] : [];
 }
 
 /**
- * The hint for the keys that go to the buffer above and below, as switchBufferName
- * names them. A click on the part that names the key up goes up, and on the rest down:
+ * The hint for the keys that go to the buffer above and below. A click on the part that
+ * names the key up goes up, and on the rest down:
  *
  *   Alt+↑/↓ switch       "Alt+↑" goes up, "/↓ switch" down
  *   Alt+K Alt+J switch   "Alt+K" goes up, " Alt+J switch" down
  */
 function switchHint(label: string, priority: number, afterLeader = false): Hint[] {
-  const key = switchBufferName(afterLeader);
-  if (!key) return [];
-  const up = keyName("previousBuffer", "short", afterLeader);
-  if (!up) return hintFor(key, label, priority, "nextBuffer");
-  if (!keyName("nextBuffer", "short", afterLeader)) return hintFor(key, label, priority, "previousBuffer");
-  const at = key.startsWith(`${up} `) ? up.length : key.lastIndexOf("/");
-  return [{ key, label, priority, action: "previousBuffer", second: { at, action: "nextBuffer" } }];
+  const parts = switchBufferParts(afterLeader);
+  const key = parts.map((part) => part.text).join("");
+  if (parts.length === 1) return hintFor(key, label, priority, parts[0]!.action);
+  return parts.length > 0 ? [{ key, label, priority, parts }] : [];
 }
 
 /** What the hints call each action that has one. */

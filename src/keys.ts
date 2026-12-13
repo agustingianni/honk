@@ -535,17 +535,29 @@ export function pinRangeName(last: number, afterLeader = false): string | undefi
 }
 
 /**
- * One hint for the keys that go to the buffer above and below: "Alt+Up/Down" (with the
- * arrows from glyphs) when they are the same modifiers on Up and Down, otherwise both
- * names, or whichever one has a key. With `afterLeader`, their keys after the leader,
- * without it.
+ * One hint for the keys that go to the buffer above and below, in parts, each with its
+ * action: "Alt+↑" and "/↓" (arrows from glyphs) when they are the same modifiers on Up
+ * and Down, otherwise both names, "Alt+K" and " Alt+J", or whichever one has a key.
+ * With `afterLeader`, their keys after the leader, without it.
  */
-export function switchBufferName(afterLeader = false): string | undefined {
+export function switchBufferParts(afterLeader = false): { text: string; action: Action }[] {
   const prev = pick("previousBuffer", afterLeader);
   const next = pick("nextBuffer", afterLeader);
   if (prev && next && prev.name === "up" && next.name === "down" && sameModifiers(prev, next)) {
-    return formatKey(prev, "short", glyphs.upDown);
+    const [up, down] = glyphs.upDown.split("/");
+    return [
+      { text: formatKey(prev, "short", up), action: "previousBuffer" },
+      { text: `/${down}`, action: "nextBuffer" },
+    ];
   }
-  const names = [prev, next].flatMap((spec) => (spec ? [formatKey(spec, "short")] : []));
-  return names.length > 0 ? names.join(" ") : undefined;
+  const parts = ([[prev, "previousBuffer"], [next, "nextBuffer"]] as const).flatMap(([spec, action]) =>
+    spec ? [{ text: formatKey(spec, "short"), action }] : [],
+  );
+  return parts.map((part, i) => (i === 0 ? part : { ...part, text: ` ${part.text}` }));
+}
+
+/** switchBufferParts as one name, "Alt+↑/↓", or undefined with no key. */
+export function switchBufferName(afterLeader = false): string | undefined {
+  const parts = switchBufferParts(afterLeader);
+  return parts.length > 0 ? parts.map((part) => part.text).join("") : undefined;
 }

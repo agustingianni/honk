@@ -6,14 +6,14 @@ import { cellWidth, serverVia, statusIndicator, truncate, useBarRows } from "./d
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { type Hint, type HintAction, leaderHints, repeatHints, statusHints } from "./statusHints.ts";
-import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { useLeaderState } from "./leader.ts";
 
 /** What a click on a key hint does: see StatusBar's onHint. */
 export interface HintClicks {
   run(action: HintAction): void;
   runs(action: HintAction): boolean;
 }
-import { useLeaderState } from "./leader.ts";
 
 /** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
 function copyNotice({ result, chars }: Copied): { text: string; color: "accent" | "yellow" | "red" } {
@@ -213,28 +213,27 @@ export function StatusBar({
 function HintText({ hint, onHint, guarded }: {
   hint: Hint;
   onHint: HintClicks | undefined;
-  guarded: (button: number, key: string, act: () => void) => GuardedHandlers;
+  guarded: ReturnType<typeof useGuardedClick>;
 }) {
-  const { key, label, action, second } = hint;
-  const part = (text: string, rest: string, act: HintAction | undefined, id: string) => {
-    const words = (
-      <text fg={theme.fgMuted} wrapMode="none">
-        <span fg={theme.accent}>{text}</span>
-        {rest}
-      </text>
-    );
-    if (!act || !onHint?.runs(act)) return words;
-    return (
-      <Clickable key={id} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, id, () => onHint.run(act))}>
-        {words}
-      </Clickable>
-    );
-  };
-  if (!second) return part(key, ` ${label}`, action, key);
+  const { key, label, action, parts = [{ text: key, action }] } = hint;
   return (
     <box flexDirection="row">
-      {part(key.slice(0, second.at), "", action, `${key} 1`)}
-      {part(key.slice(second.at), ` ${label}`, second.action, `${key} 2`)}
+      {parts.map((part, i) => {
+        const words = (
+          <text fg={theme.fgMuted} wrapMode="none">
+            <span fg={theme.accent}>{part.text}</span>
+            {i === parts.length - 1 ? ` ${label}` : ""}
+          </text>
+        );
+        const act = part.action;
+        const id = `${key} ${i}`;
+        if (!act || !onHint?.runs(act)) return <box key={id}>{words}</box>;
+        return (
+          <Clickable key={id} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, id, () => onHint.run(act))}>
+            {words}
+          </Clickable>
+        );
+      })}
     </box>
   );
 }

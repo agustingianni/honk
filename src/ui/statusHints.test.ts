@@ -72,12 +72,13 @@ describe("statusHints", () => {
 describe("what a click on a hint does", () => {
   afterEach(() => applyBindings());
 
-  /** Each hint as "key label: action", with "|" where the second action starts. */
+  /** Each hint as "key label: action", with "|" between the parts of a key in parts. */
   const actions = (hints: ReturnType<typeof statusHints>) =>
-    hints.map(({ key, label, action, second }) => {
-      const shown = second ? `${key.slice(0, second.at)}|${key.slice(second.at)}` : key;
-      return `${shown} ${label}: ${action ?? "-"}${second ? ` ${second.action}` : ""}`;
-    });
+    hints.map(({ key, label, action, parts }) =>
+      parts
+        ? `${parts.map((p) => p.text).join("|")} ${label}: ${parts.map((p) => p.action).join(" ")}`
+        : `${key} ${label}: ${action ?? "-"}`,
+    );
 
   test("each key hint runs its action; the pins, quit and the update run nothing", () => {
     expect(actions(statusHints({ ...all, canListChannels: true, pinCount: 3, update: upgradeable }, 300))).toEqual([
