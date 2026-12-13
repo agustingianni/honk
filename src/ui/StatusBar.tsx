@@ -219,17 +219,29 @@ function HintText({ hint, onHint, guarded }: {
   return (
     <box flexDirection="row">
       {parts.map((part, i) => {
-        const words = (
+        // Under the mouse, a hint lights up whole, or in parts only its lit text: the
+        // arrow of "Alt+↑", so it shows which way a click goes. One cell of the hover
+        // color is hard to see, so the lit text is drawn inverted.
+        const [from, to] = "lit" in part ? part.lit : [0, 0];
+        const words = (hovered: boolean) => (
           <text fg={theme.fgMuted} wrapMode="none">
-            <span fg={theme.accent}>{part.text}</span>
+            <span fg={theme.accent}>{part.text.slice(0, from)}</span>
+            <span fg={hovered ? theme.bgFooter : theme.accent} bg={hovered ? theme.accent : undefined}>
+              {part.text.slice(from, to)}
+            </span>
+            <span fg={theme.accent}>{part.text.slice(to)}</span>
             {i === parts.length - 1 ? ` ${label}` : ""}
           </text>
         );
         const act = part.action;
         const id = `${key} ${i}`;
-        if (!act || !onHint?.runs(act)) return <box key={id}>{words}</box>;
+        if (!act || !onHint?.runs(act)) return <box key={id}>{words(false)}</box>;
         return (
-          <Clickable key={id} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, id, () => onHint.run(act))}>
+          <Clickable
+            key={id}
+            hoverColor={"lit" in part ? undefined : theme.bgRowHover}
+            {...guarded(LEFT_BUTTON, id, () => onHint.run(act))}
+          >
             {words}
           </Clickable>
         );

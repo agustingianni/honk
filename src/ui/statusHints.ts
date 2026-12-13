@@ -1,4 +1,5 @@
 import type { UpdateNotice } from "../types.ts";
+import { glyphs } from "./glyphs.ts";
 import { type Action, keyName, PIN_ACTIONS, pinRangeName, switchBufferParts } from "../keys.ts";
 
 export interface Hint {
@@ -14,9 +15,10 @@ export interface Hint {
   action?: HintAction;
   /**
    * A key that names several actions, such as "Alt+↑/↓": `key` in parts, each a click
-   * target of its own. The label goes with the last part.
+   * target of its own. The label goes with the last part. Under the mouse, only the
+   * text from `lit[0]` to `lit[1]` lights up, such as the arrow of "Alt+↑".
    */
-  parts?: { text: string; action: HintAction }[];
+  parts?: { text: string; action: HintAction; lit: [number, number] }[];
 }
 
 /** What a hint can do on a click: an action, or "cancel" for Esc while the leader waits. */
@@ -65,16 +67,30 @@ function hintFor(key: string | undefined, label: string, priority: number, actio
 
 /**
  * The hint for the keys that go to the buffer above and below. A click on the part that
- * names the key up goes up, and on the rest down:
+ * names the key up goes up, and on the rest down. Under the mouse, only the arrow or
+ * the key name of the part lights up, so it shows which way a click goes:
  *
- *   Alt+↑/↓ switch       "Alt+↑" goes up, "/↓ switch" down
- *   Alt+K Alt+J switch   "Alt+K" goes up, " Alt+J switch" down
+ *   Alt+↑/↓ switch       "Alt+↑" goes up and lights "↑"; "/↓ switch" down, "↓"
+ *   Alt+K Alt+J switch   "Alt+K" goes up and lights it; " Alt+J switch" down, "Alt+J"
  */
 function switchHint(label: string, priority: number, afterLeader = false): Hint[] {
   const parts = switchBufferParts(afterLeader);
   const key = parts.map((part) => part.text).join("");
   if (parts.length === 1) return hintFor(key, label, priority, parts[0]!.action);
-  return parts.length > 0 ? [{ key, label, priority, parts }] : [];
+  if (parts.length === 0) return [];
+  const [up, down] = parts as [(typeof parts)[0], (typeof parts)[0]];
+  // "/↓" follows "Alt+↑": the arrow alone is up's name. " Alt+J" follows "Alt+K".
+  const arrows = down.text.startsWith("/");
+  const upName = arrows ? glyphs.upDown.split("/")[0]! : up.text;
+  return [{
+    key,
+    label,
+    priority,
+    parts: [
+      { ...up, lit: [up.text.length - upName.length, up.text.length] },
+      { ...down, lit: [1, down.text.length] },
+    ],
+  }];
 }
 
 /** What the hints call each action that has one. */

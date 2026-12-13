@@ -151,7 +151,7 @@ describe("a click on a key hint", () => {
   async function clicks({ pinCount = 3, idle = [] as string[] } = {}) {
     const asked: string[] = [];
     const width = 140;
-    const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
+    const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
       <StatusBar
         server={testServer("lab", [], { status: "connected" })}
         width={width}
@@ -174,7 +174,21 @@ describe("a click on a key hint", () => {
       const { x, y } = cellOf(rows, words, 0, dx);
       await act(() => mockMouse.click(x, y));
     };
-    return { click, asked };
+    /** The text lit under the mouse when it is over `words` + `dx`: drawn on the accent color. */
+    const litOver = async (words: string, dx = 0) => {
+      const { x, y } = cellOf(rows, words, 0, dx);
+      await act(() => mockMouse.moveTo(x, y));
+      await act(async () => {
+        await renderOnce();
+      });
+      const accent = parseColor(theme.accent);
+      return captureSpans()
+        .lines.flatMap((l) => l.spans)
+        .filter((sp) => sp.bg.equals(accent))
+        .map((sp) => sp.text)
+        .join("");
+    };
+    return { click, asked, litOver };
   }
 
   // A click this soon after another is taken as the second press of a double-click.
@@ -222,6 +236,13 @@ describe("a click on a key hint", () => {
     await pause();
     await click("switch", 2);
     expect(asked).toEqual(["previousBuffer", "nextBuffer", "nextBuffer"]);
+  });
+
+  test("on the switch hint, the arrow a click would take lights up, not half the hint", async () => {
+    const { litOver } = await clicks();
+    const [up, down] = glyphs.upDown.split("/") as [string, string];
+    expect(await litOver(`+${up}`, 0)).toBe(up);
+    expect(await litOver("switch", 2)).toBe(down);
   });
 
   test("a hint that names several keys, or quit, asks for nothing", async () => {
