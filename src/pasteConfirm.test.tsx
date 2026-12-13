@@ -8,7 +8,7 @@ import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { DEFAULT_APP_DISPLAY } from "./settings.ts";
-import { renderApp } from "./testApp.tsx";
+import { clickText, renderApp } from "./testApp.tsx";
 import { findBuffer } from "./irc/buffers.ts";
 
 let irc: FakeIrcd;
@@ -108,4 +108,21 @@ test("Esc does not keep a paste with a password: Ctrl+Y then pastes nothing", as
   expect(screen).not.toContain("Paste 7 lines");
   expect(screen).not.toContain("old words");
   expect(screen).not.toContain("hunter2");
+});
+
+// A phone keyboard has no Esc key: Send and Cancel also take a click.
+test("a click on Cancel drops a paste that asks, and a click on Send sends it", async () => {
+  const { app, mine } = await connected();
+  const lines = Array.from({ length: 7 }, (_, i) => `line ${i + 1}`);
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  await app.screenUntil((s) => s.includes("Paste 7 lines to #honk?"));
+  await clickText(app, "Esc Cancel");
+  await app.screenUntil((s) => !s.includes("Paste 7 lines"));
+  expect(irc.received.some((l) => l.raw.includes("PRIVMSG"))).toBe(false);
+
+  await act(async () => app.mockInput.pressKey("y", { ctrl: true }));
+  await app.screenUntil((s) => s.includes("Paste 7 lines to #honk?"));
+  await clickText(app, "Send 7 lines");
+  await until(() => mine().length === 1 && mine()[0]!.msgid !== undefined);
+  expect(mine()[0]!.text).toBe(lines.join("\n"));
 });

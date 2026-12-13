@@ -11,18 +11,21 @@
  *
  *                                     Enter Send 20 lines   Esc Cancel
  *
- * ChatPane keeps the waiting paste and handles Enter and Esc.
+ * ChatPane keeps the waiting paste and handles Enter and Esc. "Send" and "Cancel" also
+ * take a click, for people without those keys, such as on a phone: a phone keyboard
+ * has no Esc.
  */
 
 import { useCallback, useState } from "react";
 import { theme } from "../theme.ts";
 import type { BufferKind } from "../types.ts";
 import { borderProps, cellWidth, truncate, useBarRows } from "./display.ts";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 
 /** The most lines of a paste the dialog shows. */
 const PREVIEW_LINES = 6;
 
-export function PasteDialog({ lines, messages, target, kind, width }: {
+export function PasteDialog({ lines, messages, target, kind, width, onSend, onCancel }: {
   lines: readonly string[];
   /** How many messages the paste goes out as. */
   messages: number;
@@ -31,8 +34,13 @@ export function PasteDialog({ lines, messages, target, kind, width }: {
   kind: BufferKind;
   /** The chat pane's width. */
   width: number;
+  /** A click on "Send", as Enter. */
+  onSend: () => void;
+  /** A click on "Cancel", as Esc. */
+  onCancel: () => void;
 }) {
   const bar = useBarRows();
+  const guarded = useGuardedClick();
   // The rows the layout gives the preview: fewer than its lines on a short pane.
   const [previewRows, setPreviewRows] = useState<number | null>(null);
   const measure = useCallback(function (this: { height: number }) {
@@ -77,17 +85,24 @@ export function PasteDialog({ lines, messages, target, kind, width }: {
         {more > 0 ? (
           <text fg={theme.fgMuted} flexShrink={0}>{`... and ${more} more ${more === 1 ? "line" : "lines"}`}</text>
         ) : null}
-        <box flexDirection="row" marginTop={1} justifyContent="flex-end" flexShrink={0}>
-          <text wrapMode="word">
-            <span fg={theme.accent}>
-              <strong>Enter</strong>
-            </span>
-            <span fg={theme.fgPrimary}>{` ${send}   `}</span>
-            <span fg={theme.accent}>
-              <strong>Esc</strong>
-            </span>
-            <span fg={theme.fgPrimary}> Cancel</span>
-          </text>
+        {/* On a narrow pane, Cancel goes to the next row rather than off the edge. */}
+        <box flexDirection="row" flexWrap="wrap" marginTop={1} justifyContent="flex-end" flexShrink={0}>
+          <Clickable hoverColor={theme.bgOverlayHover} {...guarded(LEFT_BUTTON, "send", onSend)}>
+            <text wrapMode="none">
+              <span fg={theme.accent}>
+                <strong>Enter</strong>
+              </span>
+              <span fg={theme.fgPrimary}>{` ${send}`}</span>
+            </text>
+          </Clickable>
+          <Clickable marginLeft={3} hoverColor={theme.bgOverlayHover} {...guarded(LEFT_BUTTON, "cancel", onCancel)}>
+            <text wrapMode="none">
+              <span fg={theme.accent}>
+                <strong>Esc</strong>
+              </span>
+              <span fg={theme.fgPrimary}> Cancel</span>
+            </text>
+          </Clickable>
         </box>
       </box>
     </box>

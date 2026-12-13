@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { SettingsAccess } from "../clientSettings.ts";
 import { SETTING_KEYS, SETTINGS, type SettingKey, type SettingValues, valueInEffect } from "../settings.ts";
 import { theme } from "../theme.ts";
-import { Clickable } from "./Clickable.tsx";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { cellWidth, inputColors, truncate, useBarRows } from "./display.ts";
 import { clamp } from "./panelWidths.ts";
 import { glyphs } from "./glyphs.ts";
@@ -75,17 +75,22 @@ const CHANGE_HINTS = {
 } satisfies Record<Control["kind"], string[]>;
 
 /**
- * The parts of a key hint that fit whole in `room` cells, from the first, with two spaces
- * between: a narrow window drops "Esc: close" rather than cut it to "Esc: cl".
+ * The parts of a key hint that fit whole in `room` cells, with two spaces between: a
+ * narrow window drops a part rather than cut "Esc: close" to "Esc: cl". The last part,
+ * the Esc one, stays first: it is a click target, and on a phone, with no Esc key, the
+ * only way out. The others fill the room from the first.
  */
-function fitParts(parts: readonly string[], room: number): string {
-  let shown = "";
-  for (const part of parts) {
-    const next = shown ? `${shown}  ${part}` : part;
-    if (cellWidth(next) > room) break;
-    shown = next;
+function fitParts(parts: readonly string[], room: number): string[] {
+  const last = parts.at(-1);
+  if (last === undefined || cellWidth(last) > room) return [];
+  const shown: string[] = [];
+  let used = cellWidth(last);
+  for (const part of parts.slice(0, -1)) {
+    used += 2 + cellWidth(part);
+    if (used > room) break;
+    shown.push(part);
   }
-  return shown;
+  return [...shown, last];
 }
 
 /**
@@ -169,6 +174,19 @@ export function SettingsView({ settings, context, height, width, focused, onClos
     if (save(key, parsed.value as never)) setMode(BROWSE);
   };
 
+  const cancelEdit = () => {
+    setMode(BROWSE);
+    setMessage(undefined);
+  };
+  // A click on the "Esc: ..." hint, for people without an Esc key, such as on a phone:
+  // what Esc does.
+  const onEscHint = {
+    browse: () => (query ? setQuery("") : onClose()),
+    edit: cancelEdit,
+    choose: () => setMode(BROWSE),
+  }[mode.kind];
+  const guarded = useGuardedClick();
+
   // The header and the status bar are the same size: see useBarRows.
   const listRows = Math.max(3, height - 2 * bar.height - CHROME_ROWS);
   useKeys((key) => {
@@ -183,10 +201,8 @@ export function SettingsView({ settings, context, height, width, focused, onClos
     }
     if (mode.kind === "edit") {
       // Other keys go to the field.
-      if (key.name === "escape") {
-        setMode(BROWSE);
-        setMessage(undefined);
-      } else if (key.name === "return") submitEdit(mode.key, mode.text);
+      if (key.name === "escape") cancelEdit();
+      else if (key.name === "return") submitEdit(mode.key, mode.text);
       else return false;
       return true;
     }
@@ -266,7 +282,8 @@ export function SettingsView({ settings, context, height, width, focused, onClos
         }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
   const hints = {
-    browse: [...(current ? CHANGE_HINTS[controlOf(current).kind] : []), "Ctrl+R: default", "Esc: close"],
+    // Esc clears a typed filter first, then closes.
+    browse: [...(current ? CHANGE_HINTS[controlOf(current).kind] : []), "Ctrl+R: default", query ? "Esc: clear" : "Esc: close"],
     edit: ["Enter: save", "Esc: cancel"],
     choose: ["Up/Down: move", "Enter: choose", "Esc: back"],
   } satisfies Record<Mode["kind"], string[]>;
@@ -422,9 +439,21 @@ export function SettingsView({ settings, context, height, width, focused, onClos
         <text fg={theme.yellow} height={1}>
           {note ?? ""}
         </text>
-        <text fg={theme.fgMuted} wrapMode="none">
-          {keysHint}
-        </text>
+        <box flexDirection="row" gap={2} height={1}>
+          {keysHint.map((part) =>
+            part.startsWith("Esc:") ? (
+              <Clickable key={part} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, part, onEscHint)}>
+                <text fg={theme.fgMuted} wrapMode="none">
+                  {part}
+                </text>
+              </Clickable>
+            ) : (
+              <text key={part} fg={theme.fgMuted} wrapMode="none">
+                {part}
+              </text>
+            ),
+          )}
+        </box>
       </box>
     </box>
   );

@@ -137,3 +137,11 @@ export async function renderApp(
     resize: (width: number, height: number) => act(() => resize(width, height)),
   };
 }
+
+/** Clicks the middle of the last row of `screen` that holds `words`, such as "Esc: close". */
+export async function clickText(app: Awaited<ReturnType<typeof renderApp>>, words: string): Promise<void> {
+  const rows = (await app.screen()).split("\n");
+  const y = rows.findLastIndex((row) => row.includes(words));
+  if (y < 0) throw new Error(`no "${words}" on the screen:\n${rows.join("\n")}`);
+  await act(() => app.mockMouse.click(rows[y]!.indexOf(words) + Math.floor(words.length / 2), y));
+}

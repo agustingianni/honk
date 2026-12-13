@@ -828,12 +828,8 @@ export function ChatPane({
     if (!inputFocused) return false;
     // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
     if (pendingPaste) {
-      if (key.name === "return" || key.name === "enter") {
-        onPasteLines(pendingPaste.lines);
-        setPendingPaste(null);
-      } else if (key.name === "escape") {
-        dropPaste(pendingPaste);
-      }
+      if (key.name === "return" || key.name === "enter") sendPaste(pendingPaste);
+      else if (key.name === "escape") dropPaste(pendingPaste);
       return true;
     }
     const current = inputRef.current?.value ?? inputValue;
@@ -961,6 +957,11 @@ export function ChatPane({
     return false;
   });
 
+  /** Sends the paste that asks (see onPasteLines). */
+  const sendPaste = (paste: PendingPaste) => {
+    onPasteLines(paste.lines);
+    setPendingPaste(null);
+  };
   /**
    * Drops the paste that asks: the text you had before it goes back in the input, and
    * Ctrl+Y brings the paste back (see ChatInputRenderable.save).
@@ -1238,6 +1239,8 @@ export function ChatPane({
           target={buffer.name}
           kind={buffer.kind}
           width={paneWidth}
+          onSend={() => sendPaste(pendingPaste)}
+          onCancel={() => dropPaste(pendingPaste)}
         />
       ) : null}
     </LinkArea>
