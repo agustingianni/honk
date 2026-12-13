@@ -8,6 +8,8 @@ import type { Copied } from "./useSelectionCopy.ts";
 import { SETTINGS } from "../settings.ts";
 import { StatusBar } from "./StatusBar.tsx";
 import { theme } from "../theme.ts";
+import { glyphs } from "./glyphs.ts";
+import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
@@ -138,5 +140,67 @@ describe("the lag (#367)", () => {
   test("a server that is not connected shows no lag", async () => {
     const bar = await render("connecting", { lagMs: 3000 });
     expect(bar).not.toContain("lag");
+  });
+});
+
+describe("a click on a key hint", () => {
+  /** The status bar with every panel and 3 pins, and the actions its clicks ask for. */
+  async function clicks() {
+    const asked: string[] = [];
+    const width = 140;
+    const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
+      <StatusBar
+        server={testServer("lab", [], { status: "connected" })}
+        width={width}
+        sidebarFits
+        nicklistFits
+        pinCount={3}
+        copied={null}
+        update={null}
+        lagThreshold={false}
+        onHint={(action) => asked.push(action)}
+      />,
+      { width, height: 3 },
+    );
+    destroy = () => act(() => renderer.destroy());
+    await act(async () => {
+      await renderOnce();
+    });
+    const rows = captureCharFrame().split("\n");
+    const y = rows.findIndex((row) => row.includes("nick: goose"));
+    const bar = rows[y]!;
+    const click = async (words: string, offset = 0) => {
+      expect(bar).toContain(words);
+      await act(() => mockMouse.click(bar.indexOf(words) + offset, y));
+    };
+    return { click, asked };
+  }
+
+  test("asks for the hint's action", async () => {
+    const { click, asked } = await clicks();
+    await click("^B sidebar");
+    await click("users", 2);
+    await click("^X more");
+    expect(asked).toEqual(["toggleSidebar", "toggleUserList", "leader"]);
+  });
+
+  test("on the switch hint, the key up goes up and the rest goes down", async () => {
+    const { click, asked } = await clicks();
+    const [up, down] = glyphs.upDown.split("/");
+    // A second click this soon after one is taken as the second press of a double-click.
+    const pause = () => act(() => Bun.sleep(DOUBLE_CLICK_MS + 10));
+    await click(`+${up}`, 1);
+    await pause();
+    await click(`${down} switch`);
+    await pause();
+    await click("switch", 2);
+    expect(asked).toEqual(["previousBuffer", "nextBuffer", "nextBuffer"]);
+  });
+
+  test("a hint that names several keys, or quit, asks for nothing", async () => {
+    const { click, asked } = await clicks();
+    await click("pins", 1);
+    await click("quit", 1);
+    expect(asked).toEqual([]);
   });
 });

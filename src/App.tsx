@@ -34,6 +34,7 @@ import { Welcome } from "./ui/Welcome.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, repeatAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
+import type { HintAction } from "./ui/statusHints.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
 import type { FetchedImage, PreviewProxy } from "./images/fetchImage.ts";
@@ -124,6 +125,18 @@ type HitOpen = { back: Omit<OmniboxOpen, "key"> } & (
   | { kind: "context"; view: LogContext }
   | { kind: "jump"; serverId: string; buffer: string; lineId: string }
 );
+
+/** The keys of the chat view that run one action, in the order App checks them. */
+const KEY_ACTIONS: Action[] = [
+  "settings",
+  "preview",
+  "toggleSidebar",
+  "toggleUserList",
+  "toggleHideRead",
+  "mentions",
+  "listChannels",
+  "closeBuffer",
+];
 
 export function App({
   manager,
@@ -530,6 +543,54 @@ export function App({
   }, [chatView]);
   useEffect(() => stopLeader, []);
 
+  // What a key does, also run by a click on its hint in the status bar (runHint).
+  const runAction = (action: Action): void => {
+    switch (action) {
+      case "omnibox":
+        if (omniboxOpen) setOmnibox(null);
+        else openOmnibox();
+        return;
+      case "search":
+        return openSearch("");
+      case "settings":
+        return openSettings();
+      case "preview":
+        return openPreview();
+      case "toggleSidebar":
+        return toggleSidebar();
+      // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
+      case "toggleUserList":
+        return toggleNicklist();
+      case "toggleHideRead":
+        return toggleHideRead();
+      case "mentions":
+        return openMentions();
+      case "listChannels": {
+        const serverId = snapshot.active?.serverId;
+        if (serverId) openChannels(serverId, "");
+        return;
+      }
+      // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
+      case "closeBuffer":
+        return manager.closeActive();
+      case "previousBuffer":
+        return manager.cycleBuffer(-1);
+      case "nextBuffer":
+        return manager.cycleBuffer(1);
+      case "leader":
+        return startLeader();
+    }
+  };
+  // A click on a key hint in the status bar, for people without a keyboard: it does
+  // what the key does. Like the key after the leader, it ends the leader's wait first,
+  // and "Esc cancel" does only that. In the settings and the Context view, which take
+  // their own keys, only ^O and ^F work, as their keys do.
+  const runHint = (action: HintAction): void => {
+    stopLeader();
+    if (action === "cancel") return;
+    if (chatView || action === "omnibox" || action === "search") runAction(action);
+  };
+
   useKeys((key) => {
     // The key right after the leader ends the wait, whatever the key does.
     const afterLeader = cameAfterLeader(key);
@@ -554,13 +615,8 @@ export function App({
     if (previewOpen) return false;
     // Right after the leader, only the keys after it count, such as "<leader>w".
     const is = (action: Action) => matches(key, action, afterLeader);
-    if (is("omnibox")) {
-      if (omniboxOpen) setOmnibox(null);
-      else openOmnibox();
-      return true;
-    }
-    if (is("search")) {
-      openSearch("");
+    if (is("omnibox") || is("search")) {
+      runAction(is("omnibox") ? "omnibox" : "search");
       return true;
     }
     // The Context view and the settings take their own keys (Esc, scrolling).
@@ -570,39 +626,9 @@ export function App({
       startLeader();
       return true;
     }
-    if (is("settings")) {
-      openSettings();
-      return true;
-    }
-    if (is("preview")) {
-      openPreview();
-      return true;
-    }
-    if (is("toggleSidebar")) {
-      toggleSidebar();
-      return true;
-    }
-    // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
-    if (is("toggleUserList")) {
-      toggleNicklist();
-      return true;
-    }
-    if (is("toggleHideRead")) {
-      toggleHideRead();
-      return true;
-    }
-    if (is("mentions")) {
-      openMentions();
-      return true;
-    }
-    if (is("listChannels")) {
-      const serverId = snapshot.active?.serverId;
-      if (serverId) openChannels(serverId, "");
-      return true;
-    }
-    // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
-    if (is("closeBuffer")) {
-      manager.closeActive();
+    const action = KEY_ACTIONS.find(is);
+    if (action) {
+      runAction(action);
       return true;
     }
     // The pins, in the order the sidebar shows them.
@@ -612,13 +638,8 @@ export function App({
       return true;
     }
     // Ctrl+X Up, then Up alone for a moment: see repeatAfterLeader.
-    if (is("previousBuffer")) {
-      manager.cycleBuffer(-1);
-      if (afterLeader) repeatAfterLeader(key);
-      return true;
-    }
-    if (is("nextBuffer")) {
-      manager.cycleBuffer(1);
+    if (is("previousBuffer") || is("nextBuffer")) {
+      runAction(is("previousBuffer") ? "previousBuffer" : "nextBuffer");
       if (afterLeader) repeatAfterLeader(key);
       return true;
     }
@@ -848,6 +869,7 @@ export function App({
               copied={copied}
               quitPending={quitPending}
               lagThreshold={lagThreshold}
+              onHint={runHint}
             />
           </>
         )}

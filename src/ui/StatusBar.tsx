@@ -5,7 +5,8 @@ import type { Copied } from "./useSelectionCopy.ts";
 import { cellWidth, serverVia, statusIndicator, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
-import { leaderHints, repeatHints, statusHints } from "./statusHints.ts";
+import { type Hint, type HintAction, leaderHints, repeatHints, statusHints } from "./statusHints.ts";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { useLeaderState } from "./leader.ts";
 
 /** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
@@ -59,6 +60,8 @@ interface StatusBarProps {
   quitPending?: boolean;
   /** The "lagThreshold" config key: show the lag above this many seconds; false never. */
   lagThreshold: number | false;
+  /** A click on a key hint, such as "^B sidebar": does what its key does. */
+  onHint?: (action: HintAction) => void;
 }
 
 export function StatusBar({
@@ -71,6 +74,7 @@ export function StatusBar({
   copied,
   quitPending = false,
   lagThreshold,
+  onHint,
 }: StatusBarProps) {
   const leader = useLeaderState();
   const bar = useBarRows();
@@ -173,16 +177,51 @@ export function StatusBar({
         )}
       </text>
 
-      <text fg={notice ? theme[notice.color] : theme.fgMuted} flexShrink={0} wrapMode="none">
-        {notice
-          ? truncate(notice.text, Math.max(1, room))
-          : hints.map((h, i) => (
-              <span key={h.key}>
-                {i > 0 ? "  " : ""}
-                <span fg={theme.accent}>{h.key}</span> {h.label}
-              </span>
-            ))}
+      {notice ? (
+        <text fg={theme[notice.color]} flexShrink={0} wrapMode="none">
+          {truncate(notice.text, Math.max(1, room))}
+        </text>
+      ) : (
+        <box flexDirection="row" flexShrink={0} gap={2}>
+          {hints.map((h) => (
+            <HintText key={h.key} hint={h} onHint={onHint} />
+          ))}
+        </box>
+      )}
+    </box>
+  );
+}
+
+/**
+ * One key hint, "^B sidebar". With `onHint`, a click on it does what the key does, for
+ * people without a keyboard, such as on a phone. A hint that names two keys is two
+ * click targets: "Alt+↑" goes up, "/↓ switch" goes down.
+ */
+function HintText({ hint, onHint }: { hint: Hint; onHint: ((action: HintAction) => void) | undefined }) {
+  // The hints change after a click, as "^X more" turns into the keys after the leader:
+  // the guard keeps the release from landing on the hint that moved under the mouse.
+  const guarded = useGuardedClick();
+  const { key, label, action, second } = hint;
+  const split = second ? second.at : key.length;
+  const part = (text: string, rest: string, act: HintAction | undefined, id: string) => {
+    const words = (
+      <text fg={theme.fgMuted} wrapMode="none">
+        <span fg={theme.accent}>{text}</span>
+        {rest}
       </text>
+    );
+    if (!act || !onHint) return words;
+    return (
+      <Clickable key={id} hoverColor={theme.bgRowHover} {...guarded(LEFT_BUTTON, id, () => onHint(act))}>
+        {words}
+      </Clickable>
+    );
+  };
+  if (!second) return part(key, ` ${label}`, action, key);
+  return (
+    <box flexDirection="row">
+      {part(key.slice(0, split), "", action, `${key} 1`)}
+      {part(key.slice(split), ` ${label}`, second.action, `${key} 2`)}
     </box>
   );
 }

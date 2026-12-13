@@ -1,0 +1,73 @@
+import { afterEach, expect, test } from "bun:test";
+import { act } from "react";
+import { oneServer, renderApp } from "./testApp.tsx";
+import { isLeaderWaiting } from "./ui/leader.ts";
+
+// A click on a key hint in the status bar does what the key does, for people without a
+// keyboard, such as on a phone.
+
+let destroy: (() => void) | undefined;
+
+afterEach(() => {
+  destroy?.();
+  destroy = undefined;
+});
+
+type App = Awaited<ReturnType<typeof renderApp>>;
+
+async function start(): Promise<App> {
+  const app = await renderApp({ off: "no log in this test" }, oneServer());
+  destroy = () => void app.destroy();
+  return app;
+}
+
+/** Clicks the hint whose words are `words`, such as "^B sidebar", in the status bar. */
+async function clickHint(app: App, words: string): Promise<void> {
+  const rows = (await app.screen()).split("\n");
+  const y = rows.findLastIndex((row) => row.includes(words));
+  expect(y).toBeGreaterThanOrEqual(0);
+  await act(() => app.mockMouse.click(rows[y]!.indexOf(words) + 1, y));
+}
+
+test("a click on ^B sidebar hides the sidebar, as Ctrl+B does", async () => {
+  const app = await start();
+  await app.screenUntil((s) => s.includes("CHATS"));
+  await clickHint(app, "^B sidebar");
+  await app.screenUntil((s) => !s.includes("CHATS"));
+});
+
+test("a click on ^O omnibox opens the omnibox", async () => {
+  const app = await start();
+  await clickHint(app, "^O omnibox");
+  await app.screenUntil((s) => s.includes("Jump to buffer"));
+});
+
+test("a click on ^X more shows the keys after the leader, and those are clickable too", async () => {
+  const app = await start();
+  await clickHint(app, "^X more");
+  await app.screenUntil((s) => s.includes("Esc cancel"));
+  expect(isLeaderWaiting()).toBe(true);
+  await clickHint(app, "M mentions");
+  await app.screenUntil((s) => s.includes("Filter your mentions"));
+  expect(isLeaderWaiting()).toBe(false);
+});
+
+test("a click on Esc cancel ends the leader's wait and does nothing else", async () => {
+  const app = await start();
+  await clickHint(app, "^X more");
+  await app.screenUntil((s) => s.includes("Esc cancel"));
+  await clickHint(app, "Esc cancel");
+  const s = await app.screenUntil((x) => x.includes("^X more"));
+  expect(s).toContain("CHATS");
+  expect(isLeaderWaiting()).toBe(false);
+});
+
+test("in the settings, which take their own keys, ^B sidebar does nothing, as its key does", async () => {
+  const app = await start();
+  await act(async () => app.mockInput.typeText("/settings\r"));
+  await app.screenUntil((s) => s.includes("Esc: close"));
+  await clickHint(app, "^B sidebar");
+  await act(async () => Bun.sleep(50));
+  await app.escape();
+  await app.screenUntil((s) => s.includes("CHATS"));
+});
