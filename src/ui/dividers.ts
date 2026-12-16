@@ -1,4 +1,4 @@
-import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
+import type { ChatMessage, MessageKind, OfflineFill, OfflineTime } from "../types.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
 import { lastLineIndex } from "../irc/offlineTimes.ts";
 import { formatTime, timeLabel } from "./timeFormat.ts";
@@ -19,8 +19,8 @@ export interface DividerInput {
   firstUnreadId?: string;
   /**
    * True when the chat lines show no time because the pane is narrow ("hideTimeBelow").
-   * Then a time divider goes above a Line that comes TIME_GAP_MS or more after the one
-   * before it, and the "new" divider says the time of the first unread Line, such as
+   * Then a time divider goes above a message, action or notice that comes TIME_GAP_MS or
+   * more after the one before it, and the "new" divider says the time of the first unread Line, such as
    * "new since 14:29", so you still see when things were said.
    */
   timeGaps?: boolean;
@@ -28,6 +28,9 @@ export interface DividerInput {
 
 /** The quiet time after which a narrow pane shows a time divider: 15 minutes. */
 export const TIME_GAP_MS = 15 * 60 * 1000;
+
+/** The Lines someone said, as opposed to Events such as joins and modes. */
+const SAID: ReadonlySet<MessageKind> = new Set(["message", "action", "notice"]);
 
 /**
  * The dividers of a Buffer, in drawing order. Item `i` holds the ones above
@@ -46,18 +49,23 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
   };
   // Each Line's Date is made once, and is the next Line's `prev`.
   let prev: Date | undefined;
+  // When the last message, action or notice before this Line was sent.
+  let lastSaid: number | undefined;
   const marks: DividerMark[][] = messages.map((msg, idx) => {
     const above: DividerMark[] = [];
     const date = new Date(msg.timestamp);
     const day = dayLabelBefore(prev, date, input.now);
-    const before = prev;
     prev = date;
     const unread = msg.id === input.firstUnreadId;
+    // A time divider goes only above something said, and counts from the last thing
+    // said: a join in between does not reset the quiet, and Events, which may be
+    // hidden or folded, get none of their own.
+    const said = SAID.has(msg.kind);
+    const quiet = said && lastSaid !== undefined && date.getTime() - lastSaid >= TIME_GAP_MS;
+    if (said) lastSaid = date.getTime();
     if (day !== null) above.push({ kind: "day", label: day });
     // The "new" divider below says the time itself.
-    else if (input.timeGaps && !unread && before && date.getTime() - before.getTime() >= TIME_GAP_MS) {
-      above.push({ kind: "time", label: timeLabel(date) });
-    }
+    else if (input.timeGaps && quiet && !unread) above.push({ kind: "time", label: timeLabel(date) });
     above.push(...offlineMark(idx));
     if (unread) above.push({ kind: "new", label: input.timeGaps ? `new since ${timeLabel(date)}` : "new" });
     return above;

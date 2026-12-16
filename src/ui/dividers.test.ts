@@ -147,3 +147,9 @@ test("with timeGaps, the new divider says when the first unread Line came, in pl
   // A wide pane shows the time on each line.
   expect(unreadAt(lines[2]!.id, false)[2]).toEqual([{ kind: "new", label: "new" }]);
 });
+
+test("with timeGaps, the quiet counts from the last thing said, and an Event gets no time divider", () => {
+  const join = (time: Date): ChatMessage => ({ ...line(time), kind: "join", from: undefined, text: "bob joined" });
+  const lines = [line(at(14, 0)), join(at(14, 20)), join(at(14, 50)), line(at(14, 55))];
+  expect(dividers(lines, { now: NOW, timeGaps: true })).toEqual([[], [], [], [{ kind: "time", label: "14:55" }], []]);
+});
