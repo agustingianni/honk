@@ -31,7 +31,7 @@ let destroy: (() => void) | undefined;
 afterEach(() => {
   destroy?.();
   destroy = undefined;
-  applyTimeFormat(DEFAULT_TIME_FORMAT);
+  applyTimeFormat(DEFAULT_TIME_FORMAT, 0);
 });
 
 /**

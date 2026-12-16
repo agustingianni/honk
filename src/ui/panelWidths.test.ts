@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
 import { buffer, server } from "../testFixtures.ts";
 import { truncate } from "./display.ts";
-import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
+import { applyTimeFormat, chatTimeWidth, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 import { nicklistNickRoom, nicklistWidth } from "./Nicklist.tsx";
-import { measureNickColumn, nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
+import { chatBodyRoom, measureNickColumn, nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
 import { bufferNameRoom, serverNameRoom, sidebarWidth } from "./Sidebar.tsx";
 
 let nextId = 1;
@@ -98,23 +98,30 @@ describe("measureNickColumn", () => {
 });
 
 test("the nick column takes at most half of a narrow chat pane, and never less than 8", () => {
-  expect(nickColumnInPane(16, 100)).toBe(16);
+  expect(nickColumnInPane(16, 100, 6)).toBe(16);
   // 6 cells of time and space, then the nick: 6 + 14 is half of 40.
-  expect(nickColumnInPane(16, 40)).toBe(14);
-  expect(nickColumnInPane(16, 10)).toBe(8);
+  expect(nickColumnInPane(16, 40, 6)).toBe(14);
+  expect(nickColumnInPane(16, 10, 6)).toBe(8);
+});
+
+test("with no time on the lines, its cells go to the nick column and the text", () => {
+  // 45 cells: the nick column can take the whole half.
+  expect(nickColumnInPane(30, 45, 0)).toBe(22);
+  expect(chatBodyRoom(45, 10, 0)).toBe(45 - 2 - 10 - 3 - 1);
+  expect(chatBodyRoom(45, 10, 6)).toBe(45 - 2 - 6 - 10 - 3 - 1);
 });
 
 test("the nick column leaves half of the pane with the time in the format in use", () => {
   try {
     // 9 cells of time and space: 9 + 11 is half of 40.
-    applyTimeFormat("HH:mm:ss");
-    expect(nickColumnInPane(16, 40)).toBe(11);
+    applyTimeFormat("HH:mm:ss", 0);
+    expect(nickColumnInPane(16, 40, chatTimeWidth(true))).toBe(11);
     // No time: the nick column can take the whole half.
-    applyTimeFormat("none");
-    expect(nickColumnInPane(16, 40)).toBe(16);
-    expect(nickColumnInPane(30, 40)).toBe(20);
+    applyTimeFormat("none", 0);
+    expect(nickColumnInPane(16, 40, chatTimeWidth(false))).toBe(16);
+    expect(nickColumnInPane(30, 40, chatTimeWidth(false))).toBe(20);
   } finally {
-    applyTimeFormat(DEFAULT_TIME_FORMAT);
+    applyTimeFormat(DEFAULT_TIME_FORMAT, 0);
   }
 });
 

@@ -160,6 +160,7 @@ test("each setting says how the screen edits it, and its control agrees with its
     theme: "picker",
     density: "list",
     timestamps: "list",
+    hideTimeBelow: "number",
     nickColumnMax: "number",
     colorNamesInText: "checkbox",
     ascii: "list",

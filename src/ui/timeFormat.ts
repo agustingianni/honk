@@ -37,28 +37,53 @@ export const TIME_WIDTHS: Readonly<Record<TimeFormat, number>> = {
   none: 0,
 };
 
-// The format in use, and the width of its chat time. Set once at startup,
-// like the theme and the glyphs.
+// The format in use, the width of its chat time, and the narrowest terminal that
+// shows it. Set at startup and on /reload, like the theme and the glyphs.
 let current: TimeFormat = DEFAULT_TIME_FORMAT;
 let currentWidth = chatWidth(current);
+let hideBelow = 0;
 
 function chatWidth(format: TimeFormat): number {
   return format === "none" ? 0 : TIME_WIDTHS[format] + 1;
 }
 
-export function applyTimeFormat(format: TimeFormat): void {
+/**
+ * Puts `format` in use. A terminal fewer than `hideTimeBelow` columns wide, such as
+ * a phone's, shows no time on chat lines; 0 shows it at any width.
+ */
+export function applyTimeFormat(format: TimeFormat, hideTimeBelow: number): void {
   current = format;
   currentWidth = chatWidth(format);
+  hideBelow = hideTimeBelow;
 }
 
-/** The start of a chat line: the time and a space, such as "09:05 ", or "" for none. */
-export function chatTime(date: Date): string {
-  return current === "none" ? "" : `${formatTime(date, current)} `;
+/**
+ * Where chat lines show their time in a terminal `screenWidth` columns wide: on each
+ * "line"; in "dividers" after a quiet time, when the terminal is narrower than
+ * "hideTimeBelow"; or "none" for the format "none". It goes by the terminal, not the
+ * chat pane, so a desktop terminal with the side panels open keeps the time, and a
+ * phone held upright does not.
+ *
+ *   hideTimeBelow 60: chatTimeMode(45) -> "dividers", chatTimeMode(80) -> "line"
+ */
+export function chatTimeMode(screenWidth: number): "line" | "dividers" | "none" {
+  if (current === "none") return "none";
+  return screenWidth < hideBelow ? "dividers" : "line";
 }
 
-/** The cells that chatTime takes. */
-export function chatTimeWidth(): number {
-  return currentWidth;
+/** The start of a chat line: the time and a space, such as "09:05 ", or "" when not `shown`. */
+export function chatTime(date: Date, shown: boolean): string {
+  return shown ? `${formatTime(date, current)} ` : "";
+}
+
+/** The cells that chatTime takes: none when the time is not `shown`. */
+export function chatTimeWidth(shown: boolean): number {
+  return shown ? currentWidth : 0;
+}
+
+/** `date` in the format in use, without padding, such as "14:05" or "2:05 PM". */
+export function timeLabel(date: Date): string {
+  return formatTime(date, current).trimStart();
 }
 
 /** The format for the config value `value`, or the default with a warning for *status. */

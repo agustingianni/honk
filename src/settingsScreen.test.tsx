@@ -44,7 +44,7 @@ test("Right changes a value, saves it, and the row shows it with a *", async () 
 
 test("Enter on a number opens a field with its value; a bad one is refused and named", async () => {
   const { app, file, press } = await openSettings({ servers: [] });
-  await press("down", "down", "down", "right");
+  await press("down", "down", "down", "down", "right");
   // The field must be its own input: the filter's would take "17" as a search.
   await press("enter");
   await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt} 17`));
@@ -106,7 +106,7 @@ test("a paste while a list is open does not reach the filter", async () => {
 
 test("a click on another row while a field is open closes the field", async () => {
   const { app, file, press } = await openSettings({ servers: [] });
-  await press("down", "down", "down", "enter");
+  await press("down", "down", "down", "down", "enter");
   const screen = await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt}`));
   const y = screen.split("\n").findIndex((l) => l.includes("Density"));
   await act(() => app.mockMouse.click(screen.split("\n")[y]!.indexOf("Density"), y));
@@ -137,15 +137,15 @@ test("Esc closes an open list first, then the screen", async () => {
 
 test("the key hint says what Enter does for each kind of setting, and Enter on the theme opens the picker", async () => {
   const { app, press } = await openSettings({ servers: [] });
-  // Theme, Density, Timestamps, Nick column max, Color names in text.
+  // Theme, Density, Timestamps, Hide time below, Nick column max, Color names in text.
   await app.screenUntil((s) => s.includes("Enter: pick"));
   await press("down");
   await app.screenUntil((s) => s.includes("Enter: list"));
   await press("down", "down");
   await app.screenUntil((s) => s.includes("Enter: edit"));
-  await press("down");
+  await press("down", "down");
   await app.screenUntil((s) => s.includes("Enter or a click: toggle"));
-  await press("up", "up", "up", "up", "enter");
+  await press("up", "up", "up", "up", "up", "enter");
   await app.screenUntil((s) => s.includes("Color theme (Up/Down to preview"));
 });
 

@@ -22,6 +22,7 @@ test("the defaults, with ascii from TERM", () => {
   expect(before).toEqual({
     display: before.display,
     timeFormat: "HH:mm",
+    hideTimeBelow: 60,
     ascii: false,
     linkCommand: undefined,
     mouse: true,
@@ -33,11 +34,12 @@ test("the defaults, with ascii from TERM", () => {
 
 test("each setting it knows changes, and only the changed ones", () => {
   const before = defaults();
-  const config = load({ timestamps: "HH:mm:ss", ascii: true, linkCommand: false, mouse: false, bell: true, nickColumnMax: 20 });
-  const { next, warnings } = reloadLiveSettings(before, config, ["timestamps", "ascii", "linkCommand", "mouse", "bell", "nickColumnMax"], env);
+  const config = load({ timestamps: "HH:mm:ss", hideTimeBelow: 0, ascii: true, linkCommand: false, mouse: false, bell: true, nickColumnMax: 20 });
+  const { next, warnings } = reloadLiveSettings(before, config, ["timestamps", "hideTimeBelow", "ascii", "linkCommand", "mouse", "bell", "nickColumnMax"], env);
   expect(next).toEqual({
     display: { ...before.display, nickColumnMax: 20 },
     timeFormat: "HH:mm:ss",
+    hideTimeBelow: 0,
     ascii: true,
     linkCommand: false,
     mouse: false,

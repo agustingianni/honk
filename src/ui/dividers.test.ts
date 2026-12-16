@@ -119,3 +119,37 @@ test("after History came, the marker says how many Lines it brought, or that som
   expect(label(undefined)).toBe("offline 14:03 - 14:41");
   expect(label({ other: { kind: "missing" } })).toBe("offline 14:03 - 14:41");
 });
+
+test("with timeGaps, a time divider goes above a Line that comes 15 minutes or more after the one before", () => {
+  const lines = [line(at(14, 0)), line(at(14, 14)), line(at(14, 29)), line(at(14, 30))];
+  expect(dividers(lines, { now: NOW, timeGaps: true })).toEqual([
+    [],
+    [],
+    [{ kind: "time", label: "14:29" }],
+    [],
+    [],
+  ]);
+  // A wide terminal shows the time on each line, so no divider.
+  expect(dividers(lines, { now: NOW }).flat()).toEqual([]);
+});
+
+test("a day divider takes the place of a time divider", () => {
+  const lines = [line(new Date(2026, 10, 26, 23, 0)), line(at(9, 0))];
+  expect(dividers(lines, { now: NOW, timeGaps: true })[1]).toEqual([{ kind: "day", label: dayLabel(at(9, 0), NOW) }]);
+});
+
+test("with timeGaps, the new divider says when the first unread Line came, in place of a time divider", () => {
+  const lines = [line(at(14, 0)), line(at(14, 20)), line(at(14, 21))];
+  const unreadAt = (id: string, timeGaps: boolean) => dividers(lines, { now: NOW, firstUnreadId: id, timeGaps });
+  // 20 quiet minutes before the first unread Line: one divider, not two.
+  expect(unreadAt(lines[1]!.id, true)[1]).toEqual([{ kind: "new", label: "new since 14:20" }]);
+  expect(unreadAt(lines[2]!.id, true)[2]).toEqual([{ kind: "new", label: "new since 14:21" }]);
+  // A wide terminal shows the time on each line.
+  expect(unreadAt(lines[2]!.id, false)[2]).toEqual([{ kind: "new", label: "new" }]);
+});
+
+test("with timeGaps, the quiet counts from the last thing said, and an Event gets no time divider", () => {
+  const join = (time: Date): ChatMessage => ({ ...line(time), kind: "join", from: undefined, text: "bob joined" });
+  const lines = [line(at(14, 0)), join(at(14, 20)), join(at(14, 50)), line(at(14, 55))];
+  expect(dividers(lines, { now: NOW, timeGaps: true })).toEqual([[], [], [], [{ kind: "time", label: "14:55" }], []]);
+});

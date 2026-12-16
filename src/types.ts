@@ -142,6 +142,8 @@ export interface AppConfig {
    * src/ui/timeFormat.ts.
    */
   timestamps?: string;
+  /** A terminal narrower than this many columns shows no time on chat lines. 0: always shows it. */
+  hideTimeBelow?: number;
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
   /**

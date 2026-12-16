@@ -1,11 +1,12 @@
 import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
+import { isTalkKind } from "../irc/readMarker.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
 import { lastLineIndex } from "../irc/offlineTimes.ts";
-import { formatTime } from "./timeFormat.ts";
+import { formatTime, timeLabel } from "./timeFormat.ts";
 
 /** One divider: a rule with a label across the chat, above a Line or after the last one. */
 export interface DividerMark {
-  kind: "day" | "offline" | "new";
+  kind: "day" | "offline" | "new" | "time";
   label: string;
 }
 
@@ -17,12 +18,23 @@ export interface DividerInput {
   waitsForConnect?: boolean;
   /** The Line the "new" marker goes above. */
   firstUnreadId?: string;
+  /**
+   * True when the chat lines show no time because the terminal is narrow ("hideTimeBelow").
+   * It does two things. A time divider goes above a message, action or notice that comes
+   * TIME_GAP_MS or more after the one before it, and the "new" divider says the time of the first unread Line, such as
+   * "new since 14:29", so you still see when things were said.
+   */
+  timeGaps?: boolean;
 }
+
+/** The quiet time after which a narrow terminal shows a time divider: 15 minutes. */
+const TIME_GAP_MS = 15 * 60 * 1000;
 
 /**
  * The dividers of a Buffer, in drawing order. Item `i` holds the ones above
  * `messages[i]`; the last item holds the ones after the last Line. Above one Line,
- * the day comes first, then the offline marker, then "new".
+ * the day (or the time, when `timeGaps` and the day stays the same) comes first,
+ * then the offline marker, then "new".
  */
 export function dividers(messages: readonly ChatMessage[], input: DividerInput): DividerMark[][] {
   const offline = offlineAt(messages, input.offline ?? []);
@@ -35,14 +47,25 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
   };
   // Each Line's Date is made once, and is the next Line's `prev`.
   let prev: Date | undefined;
+  // When the last message, action or notice before this Line was sent.
+  let lastSaid: number | undefined;
   const marks: DividerMark[][] = messages.map((msg, idx) => {
     const above: DividerMark[] = [];
     const date = new Date(msg.timestamp);
     const day = dayLabelBefore(prev, date, input.now);
     prev = date;
+    const unread = msg.id === input.firstUnreadId;
+    // A time divider goes only above something said, and counts from the last thing
+    // said: a join in between does not reset the quiet, and Events, which may be
+    // hidden or folded, get none of their own.
+    const said = isTalkKind(msg.kind);
+    const quiet = said && lastSaid !== undefined && date.getTime() - lastSaid >= TIME_GAP_MS;
+    if (said) lastSaid = date.getTime();
     if (day !== null) above.push({ kind: "day", label: day });
+    // The "new" divider below says the time itself.
+    else if (input.timeGaps && quiet && !unread) above.push({ kind: "time", label: timeLabel(date) });
     above.push(...offlineMark(idx));
-    if (msg.id === input.firstUnreadId) above.push({ kind: "new", label: "new" });
+    if (unread) above.push({ kind: "new", label: input.timeGaps ? `new since ${timeLabel(date)}` : "new" });
     return above;
   });
   marks.push(offlineMark(messages.length));

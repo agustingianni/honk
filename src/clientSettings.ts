@@ -26,6 +26,8 @@ type Line = { text: string; kind: MessageKind };
 export interface LiveSettings {
   display: AppDisplay;
   timeFormat: TimeFormat;
+  /** "hideTimeBelow": the narrowest terminal that shows the time on chat lines. */
+  hideTimeBelow: number;
   ascii: boolean;
   linkCommand: string[] | false | undefined;
   mouse: boolean;
@@ -55,6 +57,7 @@ export interface ClientSettings {
 export const LIVE_FIELD: Partial<Record<SettingKey, keyof LiveSettings>> = {
   ...Object.fromEntries(DISPLAY_KEYS.map((key) => [key, "display"])),
   timestamps: "timeFormat",
+  hideTimeBelow: "hideTimeBelow",
   ascii: "ascii",
   linkCommand: "linkCommand",
   mouse: "mouse",
@@ -70,6 +73,7 @@ export function liveSettings(values: SettingValues, env: Env): LiveSettings {
   return {
     display: appDisplay(values),
     timeFormat: selectTimeFormat(values.timestamps).format,
+    hideTimeBelow: values.hideTimeBelow ?? SETTINGS.hideTimeBelow.default,
     ascii: wantsAscii(values.ascii, env),
     linkCommand: values.linkCommand,
     mouse: inEffect.mouse,

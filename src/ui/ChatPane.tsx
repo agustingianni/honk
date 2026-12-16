@@ -43,7 +43,7 @@ import { modeSegments } from "./modeLine.ts";
 import { SETTINGS } from "../settings.ts";
 import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
-import { chatTime, chatTimeWidth } from "./timeFormat.ts";
+import { chatTime, chatTimeMode, chatTimeWidth } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
 
 interface ChatPaneProps {
@@ -293,6 +293,15 @@ function isChatLine(m: ChatMessage): boolean {
 }
 
 /**
+ * How chat lines show their time on this terminal: `shown` on each line, in `width`
+ * cells, or not, and then with time dividers (`gaps`). See chatTimeMode.
+ */
+export function useChatTime(): { shown: boolean; width: number; gaps: boolean } {
+  const mode = chatTimeMode(useTerminalDimensions().width);
+  return { shown: mode === "line", width: chatTimeWidth(mode === "line"), gaps: mode === "dividers" };
+}
+
+/**
  * The cells of the nick column for `messages` in a chat pane `paneWidth` cells
  * wide. It only grows while the same `key` (a buffer) is on screen, so the lines
  * do not move left and right as people with long nicks come and go. A new key
@@ -304,6 +313,8 @@ export function useNickColumn(
   messages: readonly ChatMessage[],
   max: number,
   paneWidth: number,
+  /** The cells of the time column: see useChatTime. */
+  timeWidth: number,
   memory?: WidthMemory,
 ): number {
   // The theme version changes with the width method, and then nicks are measured again.
@@ -320,7 +331,7 @@ export function useNickColumn(
     return last.width;
   }, [messages, max, measureKey]);
   // The width kept from the old measure may be too wide, so a new theme version starts over.
-  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth);
+  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth, timeWidth);
 }
 
 /**
@@ -346,16 +357,20 @@ function Divider({ label, color, paneWidth }: { label: string; color: string; pa
   );
 }
 
-/** The dividers above a Line, or after the last one, with a blank line above and below them. */
+/**
+ * The dividers above a Line, or after the last one, with a blank line above and below
+ * them. A time divider alone takes one row: on a narrow terminal it may come often.
+ */
 export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; paneWidth: number }) {
   if (marks.length === 0) return null;
+  const margin = marks.every((mark) => mark.kind === "time") ? 0 : 1;
   return (
-    <box flexDirection="column" marginTop={1} marginBottom={1}>
+    <box flexDirection="column" marginTop={margin} marginBottom={margin}>
       {marks.map((mark) => (
         <Divider
           key={mark.kind}
           label={mark.label}
-          color={mark.kind === "new" ? theme.red : theme.fgMuted}
+          color={mark.kind === "new" ? theme.red : mark.kind === "time" ? theme.fgDim : theme.fgMuted}
           paneWidth={paneWidth}
         />
       ))}
@@ -377,6 +392,7 @@ export const MessageRow = memo(function MessageRow({
   nicksKnown = false,
   highlighted = false,
   nickWidth,
+  showTime,
   eventGlyph,
   modeSyntax,
   myNick,
@@ -387,6 +403,8 @@ export const MessageRow = memo(function MessageRow({
   grouped?: boolean;
   /** The cells of the nick column. See useNickColumn. */
   nickWidth: number;
+  /** The time goes at the start of the line: see useChatTime, for a narrow terminal. */
+  showTime: boolean;
   /** False in a DM: every line there is to you, so painting each one adds nothing. */
   highlightMentions: boolean;
   /** What a click on a name does. None in a Context view: there no name opens anything. */
@@ -417,6 +435,7 @@ export const MessageRow = memo(function MessageRow({
   // A bot's message or notice: its mark takes cells of the nick column.
   const mark = msg.kind === "message" || msg.kind === "notice" ? botMark(msg) : "";
   const nickRoom = nickRoomAfter(mark, nickWidth);
+  const time = chatTime(new Date(msg.timestamp), showTime);
   let label: ReactNode;
   let labelFg: string;
   // What people write (messages, actions, notices) is parsed into segments, so
@@ -532,8 +551,8 @@ export const MessageRow = memo(function MessageRow({
         starts after this. The spaces are text, so a drag from the time copies
         "14:02 kai hello" (OpenTUI joins the pieces of one row with nothing between).
       */}
-      <box width={chatTimeWidth() + nickWidth + 1} flexShrink={0} flexDirection="row">
-        <text fg={theme.fgMuted}>{chatTime(new Date(msg.timestamp))}</text>
+      <box width={chatTimeWidth(showTime) + nickWidth + 1} flexShrink={0} flexDirection="row">
+        {time && <text fg={theme.fgMuted}>{time}</text>}
         {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
         <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
           {clickableNick && names ? (
@@ -1039,7 +1058,7 @@ export function ChatPane({
     refreshCompletion();
   }, [channelList?.channels, channelListLoading]);
   const messages = buffer?.messages ?? NO_MESSAGES;
-  const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
+  const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, useChatTime().width, nickColumnMemory);
 
   const title = buffer ? buffer.name : STATUS_BUFFER;
   // Cut at the end to fit beside the title and the user count (2 + 2 padding,
@@ -1603,9 +1622,11 @@ function ChatFeed({
   );
 
   const now = new Date();
+  const time = useChatTime();
   const marks = buffer
     ? dividers(buffer.messages, {
         now,
+        timeGaps: time.gaps,
         // The status buffer has no Line in them: it says in words when the connection drops.
         offline: server?.offline,
         waitsForConnect: server?.status === "disconnected" || server?.status === "error",
@@ -1636,7 +1657,7 @@ function ChatFeed({
   const shown = start === 0 && end === feed.length ? feed : feed.slice(start, end);
   feedRef.current = shown;
   windowRef.current = { feed, start, end, rows };
-  const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
+  const bodyWidth = chatBodyRoom(paneWidth, nickWidth, time.width);
   // The folded Line of each run, kept from the last render while its run and width
   // stay the same, so its memoized row does not draw again for each new Line.
   const lastFolds = foldsRef.current;
@@ -1712,6 +1733,7 @@ function ChatFeed({
                   colorNames={colorNamesInText}
                   nicksKnown={nicksKnown}
                   nickWidth={nickWidth}
+                  showTime={time.shown}
                   eventGlyph={folded?.glyph}
                   modeSyntax={server?.modeSyntax}
                   myNick={myNick}

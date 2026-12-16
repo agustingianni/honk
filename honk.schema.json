@@ -414,6 +414,20 @@
       "description": "The time on each chat line. \"HH:mm\" when left out.",
       "default": "HH:mm"
     },
+    "hideTimeBelow": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A terminal narrower than this many columns, such as a phone held upright, shows no time on chat lines, and a time divider after 15 quiet minutes instead. 0 always shows the time. 60 when left out.",
+      "default": 60
+    },
     "nickColumnMax": {
       "anyOf": [
         {
