@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.0](https://github.com/agustingianni/honk/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* give each channel in the config an optional key ([#766](https://github.com/agustingianni/honk/issues/766))
+
+### Features
+
+* give each channel in the config an optional key ([#766](https://github.com/agustingianni/honk/issues/766)) ([f3765b5](https://github.com/agustingianni/honk/commit/f3765b5614d2d200661faec4f4cd99cbd91ea7ff))
+* hide the time on a narrow screen, such as a phone ([#785](https://github.com/agustingianni/honk/issues/785)) ([f5f52fe](https://github.com/agustingianni/honk/commit/f5f52fe045505b256eb6e5807a002b19c0b3c93a))
+* remember channel keys between restarts ([#757](https://github.com/agustingianni/honk/issues/757)) ([e531de1](https://github.com/agustingianni/honk/commit/e531de16b60c36d82a533aea19bb0b6c54f54725))
+* show DMs in the sidebar without the @ sign ([#777](https://github.com/agustingianni/honk/issues/777)) ([7b6da71](https://github.com/agustingianni/honk/commit/7b6da71cb3c7991beb22813dd1108a3ee3e52e5d))
+* show the time and a dim nick on each message from the same nick ([#779](https://github.com/agustingianni/honk/issues/779)) ([67f9e38](https://github.com/agustingianni/honk/commit/67f9e387fb2f3ad99eea85c65743d56bff8499eb))
+
+
+### Bug Fixes
+
+* a saved channel the server refuses shows as a buffer you can close ([#756](https://github.com/agustingianni/honk/issues/756)) ([ed6cba2](https://github.com/agustingianni/honk/commit/ed6cba292a0ac0e6bd33d6194a2e3ecfeebbeb8f))
+
 ## [0.4.0](https://github.com/agustingianni/honk/compare/v0.3.0...v0.4.0) (2026-12-10)
 
 
