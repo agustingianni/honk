@@ -64,6 +64,25 @@ file, or use `--timestamps` for one run:
 If you write a format honk does not know, it uses `HH:mm` and lists the valid
 formats in `*status`. Log search (Ctrl+F) always shows `HH:mm`.
 
+### Narrow screens
+
+On a narrow screen, such as a phone held upright, the time would take room
+the messages need. So when the chat is narrower than 60 columns, honk leaves
+the time out. When nobody spoke for 15 minutes or more, a dim line with the
+time goes above the next message instead:
+
+```
+     fern │ are you around?
+ ─────────────── 14:29 ───────────────
+    alice │ back now
+```
+
+To change the width, set `hideTimeBelow`. `0` always shows the time:
+
+```json
+{ "hideTimeBelow": 0, "servers": [] }
+```
+
 ## Nick column
 
 The nick column in the chat is as wide as the longest nick in the buffer, from

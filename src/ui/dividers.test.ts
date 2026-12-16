@@ -119,3 +119,21 @@ test("after History came, the marker says how many Lines it brought, or that som
   expect(label(undefined)).toBe("offline 14:03 - 14:41");
   expect(label({ other: { kind: "missing" } })).toBe("offline 14:03 - 14:41");
 });
+
+test("with timeGaps, a time divider goes above a Line that comes 15 minutes or more after the one before", () => {
+  const lines = [line(at(14, 0)), line(at(14, 14)), line(at(14, 29)), line(at(14, 30))];
+  expect(dividers(lines, { now: NOW, timeGaps: true })).toEqual([
+    [],
+    [],
+    [{ kind: "time", label: "14:29" }],
+    [],
+    [],
+  ]);
+  // A wide pane shows the time on each line, so no divider.
+  expect(dividers(lines, { now: NOW }).flat()).toEqual([]);
+});
+
+test("a day divider takes the place of a time divider", () => {
+  const lines = [line(new Date(2026, 10, 26, 23, 0)), line(at(9, 0))];
+  expect(dividers(lines, { now: NOW, timeGaps: true })[1]).toEqual([{ kind: "day", label: dayLabel(at(9, 0), NOW) }]);
+});

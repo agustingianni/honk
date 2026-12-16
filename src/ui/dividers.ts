@@ -1,11 +1,11 @@
 import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
 import { lastLineIndex } from "../irc/offlineTimes.ts";
-import { formatTime } from "./timeFormat.ts";
+import { formatTime, timeLabel } from "./timeFormat.ts";
 
 /** One divider: a rule with a label across the chat, above a Line or after the last one. */
 export interface DividerMark {
-  kind: "day" | "offline" | "new";
+  kind: "day" | "offline" | "new" | "time";
   label: string;
 }
 
@@ -17,12 +17,22 @@ export interface DividerInput {
   waitsForConnect?: boolean;
   /** The Line the "new" marker goes above. */
   firstUnreadId?: string;
+  /**
+   * True when the chat lines show no time because the pane is narrow ("hideTimeBelow").
+   * Then a time divider goes above a Line that comes TIME_GAP_MS or more after the one
+   * before it, so you still see when things were said.
+   */
+  timeGaps?: boolean;
 }
+
+/** The quiet time after which a narrow pane shows a time divider: 15 minutes. */
+export const TIME_GAP_MS = 15 * 60 * 1000;
 
 /**
  * The dividers of a Buffer, in drawing order. Item `i` holds the ones above
  * `messages[i]`; the last item holds the ones after the last Line. Above one Line,
- * the day comes first, then the offline marker, then "new".
+ * the day (or the time, when `timeGaps` and the day stays the same) comes first,
+ * then the offline marker, then "new".
  */
 export function dividers(messages: readonly ChatMessage[], input: DividerInput): DividerMark[][] {
   const offline = offlineAt(messages, input.offline ?? []);
@@ -39,8 +49,12 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
     const above: DividerMark[] = [];
     const date = new Date(msg.timestamp);
     const day = dayLabelBefore(prev, date, input.now);
+    const before = prev;
     prev = date;
     if (day !== null) above.push({ kind: "day", label: day });
+    else if (input.timeGaps && before && date.getTime() - before.getTime() >= TIME_GAP_MS) {
+      above.push({ kind: "time", label: timeLabel(date) });
+    }
     above.push(...offlineMark(idx));
     if (msg.id === input.firstUnreadId) above.push({ kind: "new", label: "new" });
     return above;

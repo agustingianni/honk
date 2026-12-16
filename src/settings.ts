@@ -173,6 +173,9 @@ export const NICK_COL_MAX_LIMIT = 32;
 /** "density": "auto" drops the padding on a screen with fewer rows than this. */
 export const COMPACT_BELOW_ROWS = 30;
 
+/** "hideTimeBelow" when left out: a phone held upright has fewer columns, a laptop more. */
+export const HIDE_TIME_BELOW_DEFAULT = 60;
+
 const NICK_COL_MAX_DEFAULT = 16;
 const PASTE_CONFIRM_LINES_DEFAULT = 5;
 const LAG_THRESHOLD_DEFAULT = 1;
@@ -237,6 +240,14 @@ export const SETTINGS = {
       `a format such as "${DEFAULT_TIME_FORMAT}"`,
     ),
     { scope: "client", group: "Look", flag: "string" },
+  ),
+  hideTimeBelow: setting(
+    wholeNumber(
+      { min: 0, max: 1000 },
+      HIDE_TIME_BELOW_DEFAULT,
+      `A chat pane narrower than this many cells, such as on a phone, shows no time on its lines, and a time divider after 15 quiet minutes instead. 0 always shows the time. ${HIDE_TIME_BELOW_DEFAULT} when left out.`,
+    ),
+    { scope: "client", group: "Look", show: (v) => (v === 0 ? "never" : `below ${v} cells`) },
   ),
   nickColumnMax: setting(
     wholeNumber(

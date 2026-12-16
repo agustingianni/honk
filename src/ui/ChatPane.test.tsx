@@ -436,6 +436,35 @@ describe("timestamps", () => {
   }
 });
 
+describe("hideTimeBelow", () => {
+  const at = (minutes: number, i: number): ChatMessage => ({ ...message(i), timestamp: noonToday().getTime() + minutes * 60_000 });
+
+  test("a pane narrower than it shows no time, and a time divider after 15 quiet minutes", async () => {
+    applyTimeFormat("HH:mm", 60);
+    try {
+      const screen = await renderLines({ messages: [at(0, 0), at(5, 1), at(20, 2)] }, 45);
+      const rows = screen.filter((row) => row.includes("line ") || row.includes("─")).map((row) => row.trimEnd());
+      expect(rows[0]).toStartWith("     fern │ line 0");
+      expect(rows[1]).toStartWith("     fern │ line 1");
+      expect(rows[2]).toMatch(/^ ─+ 12:20 ─+$/);
+      expect(rows[3]).toStartWith("     fern │ line 2");
+    } finally {
+      applyTimeFormat(DEFAULT_TIME_FORMAT);
+    }
+  });
+
+  test("a pane as wide as it keeps the time on each line and shows no time divider", async () => {
+    applyTimeFormat("HH:mm", 60);
+    try {
+      const screen = await renderLines({ messages: [at(0, 0), at(20, 1)] }, 60);
+      const rows = screen.filter((row) => row.includes("line ") || row.includes("─"));
+      expect(rows.map((row) => row.slice(0, row.indexOf("│") + 1))).toEqual([" 12:00     fern │", " 12:20     fern │"]);
+    } finally {
+      applyTimeFormat(DEFAULT_TIME_FORMAT);
+    }
+  });
+});
+
 test("a wide channel name and topic fit the header", async () => {
   const screen = await renderLines({
     name: "#日本語",

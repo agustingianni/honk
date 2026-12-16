@@ -99,7 +99,7 @@ interface AppState {
 
 /**
  * Puts the client's settings `next` in use, after /reload or a save. A new "ascii",
- * "timestamps" or "theme" changes the text and colors of rows App keeps, so App draws
+ * "timestamps", "hideTimeBelow" or "theme" changes the text and colors of rows App keeps, so App draws
  * them again, as the theme picker makes it do. `warnings` go to *status.
  */
 function useClientSettings(app: AppState, next: ClientSettings, warnings: string[]): void {
@@ -107,7 +107,7 @@ function useClientSettings(app: AppState, next: ClientSettings, warnings: string
   const theme = selectTheme(next.live.theme, app.themes);
   if (next.live.theme !== now.theme && theme.warning) warnings = [...warnings, theme.warning];
   for (const warning of warnings) app.manager.addAppNotice(warning);
-  if (next.live.ascii !== now.ascii || next.live.timeFormat !== now.timeFormat || theme.entry.id !== app.themeId) app.styleVersion += 1;
+  if (next.live.ascii !== now.ascii || next.live.timeFormat !== now.timeFormat || next.live.hideTimeBelow !== now.hideTimeBelow || theme.entry.id !== app.themeId) app.styleVersion += 1;
   app.client = next;
   app.themeId = theme.entry.id;
   app.renderer.useMouse = next.live.mouse;
@@ -385,7 +385,7 @@ function renderApp(app: AppState): void {
   const { live, keys } = app.client;
   applyGlyphs(live.ascii);
   applyBindings(resolveBindings(keys));
-  applyTimeFormat(live.timeFormat);
+  applyTimeFormat(live.timeFormat, live.hideTimeBelow);
   app.root.render(
     <App
       manager={app.manager}

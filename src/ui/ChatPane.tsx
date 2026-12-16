@@ -43,7 +43,7 @@ import { modeSegments } from "./modeLine.ts";
 import { SETTINGS } from "../settings.ts";
 import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
-import { chatTime, chatTimeWidth } from "./timeFormat.ts";
+import { chatTime, narrowHidesTime, timeShown } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
 
 interface ChatPaneProps {
@@ -346,16 +346,20 @@ function Divider({ label, color, paneWidth }: { label: string; color: string; pa
   );
 }
 
-/** The dividers above a Line, or after the last one, with a blank line above and below them. */
+/**
+ * The dividers above a Line, or after the last one, with a blank line above and below
+ * them. A time divider alone takes one row: in a narrow pane it may come often.
+ */
 export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; paneWidth: number }) {
   if (marks.length === 0) return null;
+  const margin = marks.every((mark) => mark.kind === "time") ? 0 : 1;
   return (
-    <box flexDirection="column" marginTop={1} marginBottom={1}>
+    <box flexDirection="column" marginTop={margin} marginBottom={margin}>
       {marks.map((mark) => (
         <Divider
           key={mark.kind}
           label={mark.label}
-          color={mark.kind === "new" ? theme.red : theme.fgMuted}
+          color={mark.kind === "new" ? theme.red : mark.kind === "time" ? theme.fgDim : theme.fgMuted}
           paneWidth={paneWidth}
         />
       ))}
@@ -377,6 +381,7 @@ export const MessageRow = memo(function MessageRow({
   nicksKnown = false,
   highlighted = false,
   nickWidth,
+  showTime,
   eventGlyph,
   modeSyntax,
   myNick,
@@ -387,6 +392,8 @@ export const MessageRow = memo(function MessageRow({
   grouped?: boolean;
   /** The cells of the nick column. See useNickColumn. */
   nickWidth: number;
+  /** The time goes at the start of the line: see timeShown, for a narrow pane. */
+  showTime: boolean;
   /** False in a DM: every line there is to you, so painting each one adds nothing. */
   highlightMentions: boolean;
   /** What a click on a name does. None in a Context view: there no name opens anything. */
@@ -417,6 +424,7 @@ export const MessageRow = memo(function MessageRow({
   // A bot's message or notice: its mark takes cells of the nick column.
   const mark = msg.kind === "message" || msg.kind === "notice" ? botMark(msg) : "";
   const nickRoom = nickRoomAfter(mark, nickWidth);
+  const time = chatTime(new Date(msg.timestamp), showTime);
   let label: ReactNode;
   let labelFg: string;
   // What people write (messages, actions, notices) is parsed into segments, so
@@ -532,8 +540,8 @@ export const MessageRow = memo(function MessageRow({
         starts after this. The spaces are text, so a drag from the time copies
         "14:02 kai hello" (OpenTUI joins the pieces of one row with nothing between).
       */}
-      <box width={chatTimeWidth() + nickWidth + 1} flexShrink={0} flexDirection="row">
-        <text fg={theme.fgMuted}>{chatTime(new Date(msg.timestamp))}</text>
+      <box width={time.length + nickWidth + 1} flexShrink={0} flexDirection="row">
+        {time && <text fg={theme.fgMuted}>{time}</text>}
         {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
         <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
           {clickableNick && names ? (
@@ -1603,9 +1611,11 @@ function ChatFeed({
   );
 
   const now = new Date();
+  const showTime = timeShown(paneWidth);
   const marks = buffer
     ? dividers(buffer.messages, {
         now,
+        timeGaps: narrowHidesTime(paneWidth),
         // The status buffer has no Line in them: it says in words when the connection drops.
         offline: server?.offline,
         waitsForConnect: server?.status === "disconnected" || server?.status === "error",
@@ -1712,6 +1722,7 @@ function ChatFeed({
                   colorNames={colorNamesInText}
                   nicksKnown={nicksKnown}
                   nickWidth={nickWidth}
+                  showTime={showTime}
                   eventGlyph={folded?.glyph}
                   modeSyntax={server?.modeSyntax}
                   myNick={myNick}

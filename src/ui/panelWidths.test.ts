@@ -4,7 +4,7 @@ import { buffer, server } from "../testFixtures.ts";
 import { truncate } from "./display.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 import { nicklistNickRoom, nicklistWidth } from "./Nicklist.tsx";
-import { measureNickColumn, nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
+import { chatBodyRoom, measureNickColumn, nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
 import { bufferNameRoom, serverNameRoom, sidebarWidth } from "./Sidebar.tsx";
 
 let nextId = 1;
@@ -102,6 +102,19 @@ test("the nick column takes at most half of a narrow chat pane, and never less t
   // 6 cells of time and space, then the nick: 6 + 14 is half of 40.
   expect(nickColumnInPane(16, 40)).toBe(14);
   expect(nickColumnInPane(16, 10)).toBe(8);
+});
+
+test("a pane narrower than hideTimeBelow gives the time's cells to the nick and the text", () => {
+  try {
+    applyTimeFormat("HH:mm", 60);
+    // 45 cells: no time, so the nick column can take the whole half.
+    expect(nickColumnInPane(30, 45)).toBe(22);
+    expect(chatBodyRoom(45, 10)).toBe(45 - 2 - 10 - 3 - 1);
+    // 60 cells and wider keep the time.
+    expect(chatBodyRoom(60, 10)).toBe(60 - 2 - 6 - 10 - 3 - 1);
+  } finally {
+    applyTimeFormat(DEFAULT_TIME_FORMAT);
+  }
 });
 
 test("the nick column leaves half of the pane with the time in the format in use", () => {

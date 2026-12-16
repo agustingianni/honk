@@ -37,28 +37,57 @@ export const TIME_WIDTHS: Readonly<Record<TimeFormat, number>> = {
   none: 0,
 };
 
-// The format in use, and the width of its chat time. Set once at startup,
-// like the theme and the glyphs.
+// The format in use, the width of its chat time, and the narrowest chat pane that
+// shows it. Set at startup and on /reload, like the theme and the glyphs.
 let current: TimeFormat = DEFAULT_TIME_FORMAT;
 let currentWidth = chatWidth(current);
+let hideBelow = 0;
 
 function chatWidth(format: TimeFormat): number {
   return format === "none" ? 0 : TIME_WIDTHS[format] + 1;
 }
 
-export function applyTimeFormat(format: TimeFormat): void {
+/**
+ * Puts `format` in use. A chat pane fewer than `hideTimeBelow` cells wide, such as
+ * a phone's, shows no time on its lines; 0 shows it at any width.
+ */
+export function applyTimeFormat(format: TimeFormat, hideTimeBelow = 0): void {
   current = format;
   currentWidth = chatWidth(format);
+  hideBelow = hideTimeBelow;
 }
 
-/** The start of a chat line: the time and a space, such as "09:05 ", or "" for none. */
-export function chatTime(date: Date): string {
-  return current === "none" ? "" : `${formatTime(date, current)} `;
+/**
+ * True when the lines of a chat pane `paneWidth` cells wide show their time: the
+ * format is not "none" and the pane is not narrower than "hideTimeBelow".
+ *
+ *   hideTimeBelow 60: timeShown(45) -> false, timeShown(100) -> true
+ */
+export function timeShown(paneWidth: number): boolean {
+  return current !== "none" && paneWidth >= hideBelow;
 }
 
-/** The cells that chatTime takes. */
-export function chatTimeWidth(): number {
-  return currentWidth;
+/**
+ * True when a chat pane `paneWidth` cells wide hides a time that a wider pane shows.
+ * Such a pane shows time dividers instead (see dividers).
+ */
+export function narrowHidesTime(paneWidth: number): boolean {
+  return current !== "none" && paneWidth < hideBelow;
+}
+
+/** The start of a chat line: the time and a space, such as "09:05 ", or "" when not `shown`. */
+export function chatTime(date: Date, shown: boolean): string {
+  return shown ? `${formatTime(date, current)} ` : "";
+}
+
+/** The cells that chatTime takes in a chat pane `paneWidth` cells wide. */
+export function chatTimeWidth(paneWidth: number): number {
+  return timeShown(paneWidth) ? currentWidth : 0;
+}
+
+/** `date` in the format in use, without padding, such as "14:05" or "2:05 PM". */
+export function timeLabel(date: Date): string {
+  return formatTime(date, current).trimStart();
 }
 
 /** The format for the config value `value`, or the default with a warning for *status. */

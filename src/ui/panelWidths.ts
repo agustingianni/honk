@@ -57,20 +57,20 @@ export function measureNickColumn(
 
 /**
  * The nick column of `width` cells, made smaller when the time (in the format
- * in use) and the nick would take more than half of a chat pane `paneWidth`
+ * in use, when the pane shows it) and the nick would take more than half of a chat pane `paneWidth`
  * cells wide, so the text keeps room. Never less than NICK_COL_MIN.
  */
 export function nickColumnInPane(width: number, paneWidth: number): number {
-  return clamp(Math.floor(paneWidth / 2) - chatTimeWidth(), NICK_COL_MIN, width);
+  return clamp(Math.floor(paneWidth / 2) - chatTimeWidth(paneWidth), NICK_COL_MIN, width);
 }
 
 /**
  * The cells of a Line's text in a chat pane `paneWidth` cells wide, with a nick
  * column of `nickWidth`: the pane less MessageRow's padding (1 each side), the time
- * and nick columns, the gutter (a space, the line, a space), and a scrollbar.
+ * column (none in a pane narrower than "hideTimeBelow") and the nick column, the gutter (a space, the line, a space), and a scrollbar.
  */
 export function chatBodyRoom(paneWidth: number, nickWidth: number): number {
-  return paneWidth - 2 - chatTimeWidth() - nickWidth - 3 - SCROLLBAR;
+  return paneWidth - 2 - chatTimeWidth(paneWidth) - nickWidth - 3 - SCROLLBAR;
 }
 
 /**

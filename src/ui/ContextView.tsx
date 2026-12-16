@@ -7,6 +7,7 @@ import { theme } from "../theme.ts";
 import type { ServerState } from "../types.ts";
 import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dividers } from "./dividers.ts";
+import { narrowHidesTime, timeShown } from "./timeFormat.ts";
 import { useBarRows, scrollboxStyle, scrollHitIntoView } from "./display.ts";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
@@ -70,7 +71,8 @@ export function ContextView({
   });
 
   // Only days: the Log keeps no offline times, and a Context view has no "new".
-  const marks = dividers(messages, { now: new Date() });
+  const showTime = timeShown(paneWidth);
+  const marks = dividers(messages, { now: new Date(), timeGaps: narrowHidesTime(paneWidth) });
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
       <box
@@ -107,6 +109,7 @@ export function ContextView({
                   highlightMentions={context.bufferKind === "channel"}
                   highlighted={idx === context.match}
                   nickWidth={nickWidth}
+                  showTime={showTime}
                   modeSyntax={context.modeSyntax ?? server?.modeSyntax}
                   myNick={server?.nick}
                   casemapping={server?.casemapping}
