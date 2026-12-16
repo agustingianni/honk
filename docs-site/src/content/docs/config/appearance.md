@@ -67,8 +67,8 @@ formats in `*status`. Log search (Ctrl+F) always shows `HH:mm`.
 ### Narrow screens
 
 On a narrow screen, such as a phone held upright, the time would take room
-the messages need. So when the chat is narrower than 60 columns, honk leaves
-the time out. When nobody spoke for 15 minutes or more, a dim line with the
+the messages need. So when the terminal is narrower than 60 columns, honk
+leaves the time out. When nobody spoke for 15 minutes or more, a dim line with the
 time goes above the next message instead. The line that marks unread messages
 says when the first one came, such as `new since 14:29`:
 

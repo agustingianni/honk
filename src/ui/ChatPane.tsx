@@ -43,7 +43,7 @@ import { modeSegments } from "./modeLine.ts";
 import { SETTINGS } from "../settings.ts";
 import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
-import { chatTime, narrowHidesTime, timeShown } from "./timeFormat.ts";
+import { chatTime, chatTimeWidth, narrowHidesTime, timeShown } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
 
 interface ChatPaneProps {
@@ -293,6 +293,16 @@ function isChatLine(m: ChatMessage): boolean {
 }
 
 /**
+ * How chat lines show their time on this terminal: `shown` on each line, in `width`
+ * cells, or not, and then with time dividers (`gaps`). See timeShown.
+ */
+export function useChatTime(): { shown: boolean; width: number; gaps: boolean } {
+  const screenWidth = useTerminalDimensions().width;
+  const shown = timeShown(screenWidth);
+  return { shown, width: chatTimeWidth(shown), gaps: narrowHidesTime(screenWidth) };
+}
+
+/**
  * The cells of the nick column for `messages` in a chat pane `paneWidth` cells
  * wide. It only grows while the same `key` (a buffer) is on screen, so the lines
  * do not move left and right as people with long nicks come and go. A new key
@@ -308,6 +318,7 @@ export function useNickColumn(
 ): number {
   // The theme version changes with the width method, and then nicks are measured again.
   const themeVersion = useThemeVersion();
+  const time = useChatTime();
   // A new buffer, max, or theme version measures all Lines again; otherwise only the new ones.
   // The ref is written during render. A render React throws away is still safe: the next
   // measure only skips Lines that the thrown-away one measured.
@@ -320,7 +331,7 @@ export function useNickColumn(
     return last.width;
   }, [messages, max, measureKey]);
   // The width kept from the old measure may be too wide, so a new theme version starts over.
-  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth);
+  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth, time.width);
 }
 
 /**
@@ -348,7 +359,7 @@ function Divider({ label, color, paneWidth }: { label: string; color: string; pa
 
 /**
  * The dividers above a Line, or after the last one, with a blank line above and below
- * them. A time divider alone takes one row: in a narrow pane it may come often.
+ * them. A time divider alone takes one row: on a narrow terminal it may come often.
  */
 export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; paneWidth: number }) {
   if (marks.length === 0) return null;
@@ -392,7 +403,7 @@ export const MessageRow = memo(function MessageRow({
   grouped?: boolean;
   /** The cells of the nick column. See useNickColumn. */
   nickWidth: number;
-  /** The time goes at the start of the line: see timeShown, for a narrow pane. */
+  /** The time goes at the start of the line: see useChatTime, for a narrow terminal. */
   showTime: boolean;
   /** False in a DM: every line there is to you, so painting each one adds nothing. */
   highlightMentions: boolean;
@@ -1611,11 +1622,11 @@ function ChatFeed({
   );
 
   const now = new Date();
-  const showTime = timeShown(paneWidth);
+  const time = useChatTime();
   const marks = buffer
     ? dividers(buffer.messages, {
         now,
-        timeGaps: narrowHidesTime(paneWidth),
+        timeGaps: time.gaps,
         // The status buffer has no Line in them: it says in words when the connection drops.
         offline: server?.offline,
         waitsForConnect: server?.status === "disconnected" || server?.status === "error",
@@ -1646,7 +1657,7 @@ function ChatFeed({
   const shown = start === 0 && end === feed.length ? feed : feed.slice(start, end);
   feedRef.current = shown;
   windowRef.current = { feed, start, end, rows };
-  const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
+  const bodyWidth = chatBodyRoom(paneWidth, nickWidth, time.width);
   // The folded Line of each run, kept from the last render while its run and width
   // stay the same, so its memoized row does not draw again for each new Line.
   const lastFolds = foldsRef.current;
@@ -1722,7 +1733,7 @@ function ChatFeed({
                   colorNames={colorNamesInText}
                   nicksKnown={nicksKnown}
                   nickWidth={nickWidth}
-                  showTime={showTime}
+                  showTime={time.shown}
                   eventGlyph={folded?.glyph}
                   modeSyntax={server?.modeSyntax}
                   myNick={myNick}

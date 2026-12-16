@@ -439,7 +439,7 @@ describe("timestamps", () => {
 describe("hideTimeBelow", () => {
   const at = (minutes: number, i: number): ChatMessage => ({ ...message(i), timestamp: noonToday().getTime() + minutes * 60_000 });
 
-  test("a pane narrower than it shows no time, and a time divider after 15 quiet minutes", async () => {
+  test("a terminal narrower than it shows no time, and a time divider after 15 quiet minutes", async () => {
     applyTimeFormat("HH:mm", 60);
     try {
       const screen = await renderLines({ messages: [at(0, 0), at(5, 1), at(20, 2)] }, 45);
@@ -453,7 +453,7 @@ describe("hideTimeBelow", () => {
     }
   });
 
-  test("a pane as wide as it keeps the time on each line and shows no time divider", async () => {
+  test("a terminal as wide as it keeps the time on each line and shows no time divider", async () => {
     applyTimeFormat("HH:mm", 60);
     try {
       const screen = await renderLines({ messages: [at(0, 0), at(20, 1)] }, 60);

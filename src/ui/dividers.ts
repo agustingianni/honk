@@ -26,7 +26,7 @@ export interface DividerInput {
   timeGaps?: boolean;
 }
 
-/** The quiet time after which a narrow pane shows a time divider: 15 minutes. */
+/** The quiet time after which a narrow terminal shows a time divider: 15 minutes. */
 export const TIME_GAP_MS = 15 * 60 * 1000;
 
 /** The Lines someone said, as opposed to Events such as joins and modes. */

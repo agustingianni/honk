@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatTime, selectTimeFormat, TIME_FORMATS, TIME_WIDTHS } from "./timeFormat.ts";
+import { applyTimeFormat, chatTimeWidth, DEFAULT_TIME_FORMAT, formatTime, narrowHidesTime, selectTimeFormat, TIME_FORMATS, TIME_WIDTHS, timeShown } from "./timeFormat.ts";
 
 const at = (hours: number, minutes: number, seconds = 0) => new Date(2026, 10, 28, hours, minutes, seconds);
 
@@ -47,5 +47,23 @@ describe("selectTimeFormat", () => {
       format: "HH:mm",
       warning: 'unknown timestamps format "hh:mm", using HH:mm. The formats are: "HH:mm", "HH:mm:ss", "h:mm a", "none"',
     });
+  });
+});
+
+describe("hideTimeBelow", () => {
+  test("a terminal narrower than it shows no time on chat lines, and time dividers instead", () => {
+    try {
+      applyTimeFormat("HH:mm", 60);
+      expect([timeShown(45), narrowHidesTime(45), chatTimeWidth(timeShown(45))]).toEqual([false, true, 0]);
+      expect([timeShown(60), narrowHidesTime(60), chatTimeWidth(timeShown(60))]).toEqual([true, false, 6]);
+      // 0: the time shows at any width.
+      applyTimeFormat("HH:mm", 0);
+      expect([timeShown(20), narrowHidesTime(20)]).toEqual([true, false]);
+      // "none" shows no time anywhere, so nothing takes its place either.
+      applyTimeFormat("none", 60);
+      expect([timeShown(100), narrowHidesTime(45)]).toEqual([false, false]);
+    } finally {
+      applyTimeFormat(DEFAULT_TIME_FORMAT);
+    }
   });
 });

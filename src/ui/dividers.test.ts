@@ -129,7 +129,7 @@ test("with timeGaps, a time divider goes above a Line that comes 15 minutes or m
     [],
     [],
   ]);
-  // A wide pane shows the time on each line, so no divider.
+  // A wide terminal shows the time on each line, so no divider.
   expect(dividers(lines, { now: NOW }).flat()).toEqual([]);
 });
 
@@ -144,7 +144,7 @@ test("with timeGaps, the new divider says when the first unread Line came, in pl
   // 20 quiet minutes before the first unread Line: one divider, not two.
   expect(unreadAt(lines[1]!.id, true)[1]).toEqual([{ kind: "new", label: "new since 14:20" }]);
   expect(unreadAt(lines[2]!.id, true)[2]).toEqual([{ kind: "new", label: "new since 14:21" }]);
-  // A wide pane shows the time on each line.
+  // A wide terminal shows the time on each line.
   expect(unreadAt(lines[2]!.id, false)[2]).toEqual([{ kind: "new", label: "new" }]);
 });
 

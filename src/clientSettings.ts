@@ -26,7 +26,7 @@ type Line = { text: string; kind: MessageKind };
 export interface LiveSettings {
   display: AppDisplay;
   timeFormat: TimeFormat;
-  /** "hideTimeBelow": the narrowest chat pane that shows the time. */
+  /** "hideTimeBelow": the narrowest terminal that shows the time on chat lines. */
   hideTimeBelow: number;
   ascii: boolean;
   linkCommand: string[] | false | undefined;
