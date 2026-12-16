@@ -43,7 +43,7 @@ import { modeSegments } from "./modeLine.ts";
 import { SETTINGS } from "../settings.ts";
 import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
-import { chatTime, chatTimeWidth, narrowHidesTime, timeShown } from "./timeFormat.ts";
+import { chatTime, chatTimeMode, chatTimeWidth } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
 
 interface ChatPaneProps {
@@ -294,12 +294,11 @@ function isChatLine(m: ChatMessage): boolean {
 
 /**
  * How chat lines show their time on this terminal: `shown` on each line, in `width`
- * cells, or not, and then with time dividers (`gaps`). See timeShown.
+ * cells, or not, and then with time dividers (`gaps`). See chatTimeMode.
  */
 export function useChatTime(): { shown: boolean; width: number; gaps: boolean } {
-  const screenWidth = useTerminalDimensions().width;
-  const shown = timeShown(screenWidth);
-  return { shown, width: chatTimeWidth(shown), gaps: narrowHidesTime(screenWidth) };
+  const mode = chatTimeMode(useTerminalDimensions().width);
+  return { shown: mode === "line", width: chatTimeWidth(mode === "line"), gaps: mode === "dividers" };
 }
 
 /**
@@ -314,11 +313,12 @@ export function useNickColumn(
   messages: readonly ChatMessage[],
   max: number,
   paneWidth: number,
+  /** The cells of the time column: see useChatTime. */
+  timeWidth: number,
   memory?: WidthMemory,
 ): number {
   // The theme version changes with the width method, and then nicks are measured again.
   const themeVersion = useThemeVersion();
-  const time = useChatTime();
   // A new buffer, max, or theme version measures all Lines again; otherwise only the new ones.
   // The ref is written during render. A render React throws away is still safe: the next
   // measure only skips Lines that the thrown-away one measured.
@@ -331,7 +331,7 @@ export function useNickColumn(
     return last.width;
   }, [messages, max, measureKey]);
   // The width kept from the old measure may be too wide, so a new theme version starts over.
-  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth, time.width);
+  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth, timeWidth);
 }
 
 /**
@@ -551,7 +551,7 @@ export const MessageRow = memo(function MessageRow({
         starts after this. The spaces are text, so a drag from the time copies
         "14:02 kai hello" (OpenTUI joins the pieces of one row with nothing between).
       */}
-      <box width={time.length + nickWidth + 1} flexShrink={0} flexDirection="row">
+      <box width={chatTimeWidth(showTime) + nickWidth + 1} flexShrink={0} flexDirection="row">
         {time && <text fg={theme.fgMuted}>{time}</text>}
         {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
         <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
@@ -1058,7 +1058,7 @@ export function ChatPane({
     refreshCompletion();
   }, [channelList?.channels, channelListLoading]);
   const messages = buffer?.messages ?? NO_MESSAGES;
-  const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
+  const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, useChatTime().width, nickColumnMemory);
 
   const title = buffer ? buffer.name : STATUS_BUFFER;
   // Cut at the end to fit beside the title and the user count (2 + 2 padding,

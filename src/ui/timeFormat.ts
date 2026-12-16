@@ -51,30 +51,24 @@ function chatWidth(format: TimeFormat): number {
  * Puts `format` in use. A terminal fewer than `hideTimeBelow` columns wide, such as
  * a phone's, shows no time on chat lines; 0 shows it at any width.
  */
-export function applyTimeFormat(format: TimeFormat, hideTimeBelow = 0): void {
+export function applyTimeFormat(format: TimeFormat, hideTimeBelow: number): void {
   current = format;
   currentWidth = chatWidth(format);
   hideBelow = hideTimeBelow;
 }
 
 /**
- * True when chat lines show their time in a terminal `screenWidth` columns wide: the
- * format is not "none" and the terminal is not narrower than "hideTimeBelow". It goes
- * by the terminal, not the chat pane, so a desktop terminal with the side panels open
- * keeps the time, and a phone held upright does not.
+ * Where chat lines show their time in a terminal `screenWidth` columns wide: on each
+ * "line"; in "dividers" after a quiet time, when the terminal is narrower than
+ * "hideTimeBelow"; or "none" for the format "none". It goes by the terminal, not the
+ * chat pane, so a desktop terminal with the side panels open keeps the time, and a
+ * phone held upright does not.
  *
- *   hideTimeBelow 60: timeShown(45) -> false, timeShown(80) -> true
+ *   hideTimeBelow 60: chatTimeMode(45) -> "dividers", chatTimeMode(80) -> "line"
  */
-export function timeShown(screenWidth: number): boolean {
-  return current !== "none" && screenWidth >= hideBelow;
-}
-
-/**
- * True when a terminal `screenWidth` columns wide hides a time that a wider one shows.
- * Then the chat shows time dividers instead (see dividers).
- */
-export function narrowHidesTime(screenWidth: number): boolean {
-  return current !== "none" && screenWidth < hideBelow;
+export function chatTimeMode(screenWidth: number): "line" | "dividers" | "none" {
+  if (current === "none") return "none";
+  return screenWidth < hideBelow ? "dividers" : "line";
 }
 
 /** The start of a chat line: the time and a space, such as "09:05 ", or "" when not `shown`. */

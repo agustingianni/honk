@@ -1,4 +1,5 @@
-import type { ChatMessage, MessageKind, OfflineFill, OfflineTime } from "../types.ts";
+import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
+import { isTalkKind } from "../irc/readMarker.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
 import { lastLineIndex } from "../irc/offlineTimes.ts";
 import { formatTime, timeLabel } from "./timeFormat.ts";
@@ -18,19 +19,16 @@ export interface DividerInput {
   /** The Line the "new" marker goes above. */
   firstUnreadId?: string;
   /**
-   * True when the chat lines show no time because the pane is narrow ("hideTimeBelow").
-   * Then a time divider goes above a message, action or notice that comes TIME_GAP_MS or
-   * more after the one before it, and the "new" divider says the time of the first unread Line, such as
+   * True when the chat lines show no time because the terminal is narrow ("hideTimeBelow").
+   * It does two things. A time divider goes above a message, action or notice that comes
+   * TIME_GAP_MS or more after the one before it, and the "new" divider says the time of the first unread Line, such as
    * "new since 14:29", so you still see when things were said.
    */
   timeGaps?: boolean;
 }
 
 /** The quiet time after which a narrow terminal shows a time divider: 15 minutes. */
-export const TIME_GAP_MS = 15 * 60 * 1000;
-
-/** The Lines someone said, as opposed to Events such as joins and modes. */
-const SAID: ReadonlySet<MessageKind> = new Set(["message", "action", "notice"]);
+const TIME_GAP_MS = 15 * 60 * 1000;
 
 /**
  * The dividers of a Buffer, in drawing order. Item `i` holds the ones above
@@ -60,7 +58,7 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
     // A time divider goes only above something said, and counts from the last thing
     // said: a join in between does not reset the quiet, and Events, which may be
     // hidden or folded, get none of their own.
-    const said = SAID.has(msg.kind);
+    const said = isTalkKind(msg.kind);
     const quiet = said && lastSaid !== undefined && date.getTime() - lastSaid >= TIME_GAP_MS;
     if (said) lastSaid = date.getTime();
     if (day !== null) above.push({ kind: "day", label: day });

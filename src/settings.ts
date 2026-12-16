@@ -174,7 +174,7 @@ export const NICK_COL_MAX_LIMIT = 32;
 export const COMPACT_BELOW_ROWS = 30;
 
 /** "hideTimeBelow" when left out: a phone held upright has fewer columns, a laptop more. */
-export const HIDE_TIME_BELOW_DEFAULT = 60;
+const HIDE_TIME_BELOW_DEFAULT = 60;
 
 const NICK_COL_MAX_DEFAULT = 16;
 const PASTE_CONFIRM_LINES_DEFAULT = 5;

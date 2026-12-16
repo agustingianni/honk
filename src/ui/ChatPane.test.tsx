@@ -422,7 +422,7 @@ describe("timestamps", () => {
     ["none", ""],
   ] as const) {
     test(`${format}: a grouped line keeps its time and nick, lined up with the line above`, async () => {
-      applyTimeFormat(format);
+      applyTimeFormat(format, 0);
       try {
         const screen = await renderLines({ messages: [message(0), message(1)] });
         const labels = screen
@@ -430,7 +430,7 @@ describe("timestamps", () => {
           .map((line) => line.slice(0, line.indexOf("│") + 1));
         expect(labels).toEqual([` ${time}    fern │`, ` ${time}    fern │`]);
       } finally {
-        applyTimeFormat(DEFAULT_TIME_FORMAT);
+        applyTimeFormat(DEFAULT_TIME_FORMAT, 0);
       }
     });
   }
@@ -449,7 +449,7 @@ describe("hideTimeBelow", () => {
       expect(rows[2]).toMatch(/^ ─+ 12:20 ─+$/);
       expect(rows[3]).toStartWith("     fern │ line 2");
     } finally {
-      applyTimeFormat(DEFAULT_TIME_FORMAT);
+      applyTimeFormat(DEFAULT_TIME_FORMAT, 0);
     }
   });
 
@@ -460,7 +460,7 @@ describe("hideTimeBelow", () => {
       const rows = screen.filter((row) => row.includes("line ") || row.includes("─"));
       expect(rows.map((row) => row.slice(0, row.indexOf("│") + 1))).toEqual([" 12:00     fern │", " 12:20     fern │"]);
     } finally {
-      applyTimeFormat(DEFAULT_TIME_FORMAT);
+      applyTimeFormat(DEFAULT_TIME_FORMAT, 0);
     }
   });
 });

@@ -51,7 +51,8 @@ export function ContextView({
   const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines, context.relay), [context]);
   const matchId = messages[context.match]?.id;
-  const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
+  const time = useChatTime();
+  const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth, time.width);
 
   // The hit starts a third of the way down (scrollHitIntoView).
   useEffect(() => {
@@ -69,8 +70,7 @@ export function ContextView({
     }
   });
 
-  // Only days: the Log keeps no offline times, and a Context view has no "new".
-  const time = useChatTime();
+  // Only days, and times on a narrow terminal: the Log keeps no offline times, and a Context view has no "new".
   const marks = dividers(messages, { now: new Date(), timeGaps: time.gaps });
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
