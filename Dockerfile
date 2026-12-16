@@ -6,7 +6,7 @@
 # needs, and a "nonroot" user (65532). Bun carries its own root certificates,
 # so TLS works without ca-certificates. Dependabot updates the digest, and
 # scripts/verify-base-image.sh checks Google's signature on it.
-FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:4006ac92504be607b70de01d1f64f38288c69fcd8faa820f6d3aed266ea32ac5
+FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b
 
 LABEL org.opencontainers.image.source="https://github.com/agustingianni/honk" \
       org.opencontainers.image.description="honk, an IRC client for your terminal" \
