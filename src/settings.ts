@@ -247,7 +247,7 @@ export const SETTINGS = {
       HIDE_TIME_BELOW_DEFAULT,
       `A chat pane narrower than this many cells, such as on a phone, shows no time on its lines, and a time divider after 15 quiet minutes instead. 0 always shows the time. ${HIDE_TIME_BELOW_DEFAULT} when left out.`,
     ),
-    { scope: "client", group: "Look", show: (v) => (v === 0 ? "never" : `below ${v} cells`) },
+    { scope: "client", group: "Look", show: (v) => (v === 0 ? "never" : `${v} cells`) },
   ),
   nickColumnMax: setting(
     wholeNumber(
