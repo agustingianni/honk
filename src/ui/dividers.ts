@@ -20,7 +20,8 @@ export interface DividerInput {
   /**
    * True when the chat lines show no time because the pane is narrow ("hideTimeBelow").
    * Then a time divider goes above a Line that comes TIME_GAP_MS or more after the one
-   * before it, so you still see when things were said.
+   * before it, and the "new" divider says the time of the first unread Line, such as
+   * "new since 14:29", so you still see when things were said.
    */
   timeGaps?: boolean;
 }
@@ -51,12 +52,14 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
     const day = dayLabelBefore(prev, date, input.now);
     const before = prev;
     prev = date;
+    const unread = msg.id === input.firstUnreadId;
     if (day !== null) above.push({ kind: "day", label: day });
-    else if (input.timeGaps && before && date.getTime() - before.getTime() >= TIME_GAP_MS) {
+    // The "new" divider below says the time itself.
+    else if (input.timeGaps && !unread && before && date.getTime() - before.getTime() >= TIME_GAP_MS) {
       above.push({ kind: "time", label: timeLabel(date) });
     }
     above.push(...offlineMark(idx));
-    if (msg.id === input.firstUnreadId) above.push({ kind: "new", label: "new" });
+    if (unread) above.push({ kind: "new", label: input.timeGaps ? `new since ${timeLabel(date)}` : "new" });
     return above;
   });
   marks.push(offlineMark(messages.length));

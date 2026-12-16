@@ -137,3 +137,13 @@ test("a day divider takes the place of a time divider", () => {
   const lines = [line(new Date(2026, 10, 26, 23, 0)), line(at(9, 0))];
   expect(dividers(lines, { now: NOW, timeGaps: true })[1]).toEqual([{ kind: "day", label: dayLabel(at(9, 0), NOW) }]);
 });
+
+test("with timeGaps, the new divider says when the first unread Line came, in place of a time divider", () => {
+  const lines = [line(at(14, 0)), line(at(14, 20)), line(at(14, 21))];
+  const unreadAt = (id: string, timeGaps: boolean) => dividers(lines, { now: NOW, firstUnreadId: id, timeGaps });
+  // 20 quiet minutes before the first unread Line: one divider, not two.
+  expect(unreadAt(lines[1]!.id, true)[1]).toEqual([{ kind: "new", label: "new since 14:20" }]);
+  expect(unreadAt(lines[2]!.id, true)[2]).toEqual([{ kind: "new", label: "new since 14:21" }]);
+  // A wide pane shows the time on each line.
+  expect(unreadAt(lines[2]!.id, false)[2]).toEqual([{ kind: "new", label: "new" }]);
+});
