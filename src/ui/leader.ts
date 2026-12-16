@@ -66,10 +66,10 @@ export function cameAfterLeader(key: KeyEvent): boolean {
   return afterLeader.has(key);
 }
 
-/** Starts waiting for the key after the leader, for LEADER_TIMEOUT_MS. */
-export function startLeader(): void {
+/** Starts waiting for the key after the leader, for `waitMs`. */
+export function startLeader(waitMs = LEADER_TIMEOUT_MS): void {
   clearTimeout(timer);
-  timer = setTimeout(stopLeader, LEADER_TIMEOUT_MS);
+  timer = setTimeout(stopLeader, waitMs);
   changed();
 }
 

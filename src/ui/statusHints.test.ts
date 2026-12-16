@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { type StatusHintOptions, statusHints } from "./statusHints.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { applyBindings, resolveBindings } from "../keys.ts";
+import { leaderHints, type StatusHintOptions, statusHints } from "./statusHints.ts";
 
 const all = { sidebarFits: true, nicklistFits: true, canListChannels: false, pinCount: 0 };
 const upgradeable = { latest: "v0.3.0", upgradeable: true };
@@ -65,5 +66,47 @@ describe("statusHints", () => {
 
   test("in very little space, ^O omnibox and ^C quit stay longest", () => {
     expect(line({ ...all, update: upgradeable }, 22)).toBe("^O omnibox  ^C quit");
+  });
+});
+
+describe("what a click on a hint does", () => {
+  afterEach(() => applyBindings());
+
+  /** Each hint as "key label: action", with "|" between the parts of a key in parts. */
+  const actions = (hints: ReturnType<typeof statusHints>) =>
+    hints.map(({ key, label, action, parts }) =>
+      parts
+        ? `${parts.map((p) => p.text).join("|")} ${label}: ${parts.map((p) => p.action).join(" ")}`
+        : `${key} ${label}: ${action ?? "-"}`,
+    );
+
+  test("each key hint runs its action; the pins, quit and the update run nothing", () => {
+    expect(actions(statusHints({ ...all, canListChannels: true, pinCount: 3, update: upgradeable }, 300))).toEqual([
+      "v0.3.0 available: honk upgrade: -",
+      "^O omnibox: omnibox",
+      "^F search: search",
+      "Alt+↑|/↓ switch: previousBuffer nextBuffer",
+      "Alt+1-3 pins: -",
+      "^X more: leader",
+      "^B sidebar: toggleSidebar",
+      "Alt+U users: toggleUserList",
+      "Alt+L channels: listChannels",
+      "^C quit: -",
+    ]);
+  });
+
+  test("after the leader, Esc cancels", () => {
+    expect(actions(leaderHints({ ...all, pinCount: 0 }, 300))).toContain("Esc cancel: cancel");
+    expect(actions(leaderHints({ ...all, pinCount: 0 }, 300))).toContain("↑|/↓ switch: previousBuffer nextBuffer");
+  });
+
+  test("switch keys other than Up and Down split at the space between them", () => {
+    applyBindings(resolveBindings({ previousBuffer: ["alt+k"], nextBuffer: ["alt+j"] }));
+    expect(actions(statusHints({ ...all, update: null }, 300))).toContain("Alt+K| Alt+J switch: previousBuffer nextBuffer");
+  });
+
+  test("with only one switch key, the whole hint runs it", () => {
+    applyBindings(resolveBindings({ previousBuffer: [] }));
+    expect(actions(statusHints({ ...all, update: null }, 300))).toContain("Alt+Down switch: nextBuffer");
   });
 });

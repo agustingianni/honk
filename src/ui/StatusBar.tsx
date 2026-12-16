@@ -5,8 +5,15 @@ import type { Copied } from "./useSelectionCopy.ts";
 import { cellWidth, serverVia, statusIndicator, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
-import { leaderHints, repeatHints, statusHints } from "./statusHints.ts";
+import { type Hint, type HintAction, leaderHints, repeatHints, statusHints } from "./statusHints.ts";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { useLeaderState } from "./leader.ts";
+
+/** What a click on a key hint does: see StatusBar's onHint. */
+export interface HintClicks {
+  run(action: HintAction): void;
+  runs(action: HintAction): boolean;
+}
 
 /** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
 function copyNotice({ result, chars }: Copied): { text: string; color: "accent" | "yellow" | "red" } {
@@ -59,6 +66,11 @@ interface StatusBarProps {
   quitPending?: boolean;
   /** The "lagThreshold" config key: show the lag above this many seconds; false never. */
   lagThreshold: number | false;
+  /**
+   * A click on a key hint, such as "^B sidebar": `run` does what its key does. A hint
+   * whose action `runs` says does nothing now, as in the settings, is plain text.
+   */
+  onHint?: HintClicks;
 }
 
 export function StatusBar({
@@ -71,9 +83,14 @@ export function StatusBar({
   copied,
   quitPending = false,
   lagThreshold,
+  onHint,
 }: StatusBarProps) {
   const leader = useLeaderState();
   const bar = useBarRows();
+  // One for every hint: a click changes the hints, as "^X more" turns into the keys after
+  // the leader, and the second press of a double-click must not run the hint that moved
+  // under the mouse. See useGuardedClick.
+  const guarded = useGuardedClick();
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -173,16 +190,62 @@ export function StatusBar({
         )}
       </text>
 
-      <text fg={notice ? theme[notice.color] : theme.fgMuted} flexShrink={0} wrapMode="none">
-        {notice
-          ? truncate(notice.text, Math.max(1, room))
-          : hints.map((h, i) => (
-              <span key={h.key}>
-                {i > 0 ? "  " : ""}
-                <span fg={theme.accent}>{h.key}</span> {h.label}
-              </span>
-            ))}
-      </text>
+      {notice ? (
+        <text fg={theme[notice.color]} flexShrink={0} wrapMode="none">
+          {truncate(notice.text, Math.max(1, room))}
+        </text>
+      ) : (
+        <box flexDirection="row" flexShrink={0} gap={2}>
+          {hints.map((h) => (
+            <HintText key={h.key} hint={h} onHint={onHint} guarded={guarded} />
+          ))}
+        </box>
+      )}
+    </box>
+  );
+}
+
+/**
+ * One key hint, "^B sidebar". With `onHint`, a click on it does what the key does, for
+ * people without a keyboard, such as on a phone. A hint that names two keys is two
+ * click targets: "Alt+↑" goes up, "/↓ switch" goes down.
+ */
+function HintText({ hint, onHint, guarded }: {
+  hint: Hint;
+  onHint: HintClicks | undefined;
+  guarded: ReturnType<typeof useGuardedClick>;
+}) {
+  const { key, label, action, parts = [{ text: key, action }] } = hint;
+  return (
+    <box flexDirection="row">
+      {parts.map((part, i) => {
+        // Under the mouse, a hint lights up whole, or in parts only its lit text: the
+        // arrow of "Alt+↑", so it shows which way a click goes. One cell of the hover
+        // color is hard to see, so the lit text is drawn inverted.
+        const [from, to] = "lit" in part ? part.lit : [0, 0];
+        const words = (hovered: boolean) => (
+          <text fg={theme.fgMuted} wrapMode="none">
+            <span fg={theme.accent}>{part.text.slice(0, from)}</span>
+            <span fg={hovered ? theme.bgFooter : theme.accent} bg={hovered ? theme.accent : undefined}>
+              {part.text.slice(from, to)}
+            </span>
+            <span fg={theme.accent}>{part.text.slice(to)}</span>
+            {i === parts.length - 1 ? ` ${label}` : ""}
+          </text>
+        );
+        const act = part.action;
+        const id = `${key} ${i}`;
+        if (!act || !onHint?.runs(act)) return <box key={id}>{words(false)}</box>;
+        return (
+          <Clickable
+            key={id}
+            hoverColor={"lit" in part ? undefined : theme.bgRowHover}
+            {...guarded(LEFT_BUTTON, id, () => onHint.run(act))}
+          >
+            {words}
+          </Clickable>
+        );
+      })}
     </box>
   );
 }

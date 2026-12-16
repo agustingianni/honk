@@ -29,10 +29,11 @@ import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWid
 import type { LogSearch } from "./ui/logSearch.ts";
 import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
-import { StatusBar } from "./ui/StatusBar.tsx";
+import { type HintClicks, StatusBar } from "./ui/StatusBar.tsx";
+import type { HintAction } from "./ui/statusHints.ts";
 import { Welcome } from "./ui/Welcome.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
-import { type Action, matches, pinFor } from "./keys.ts";
+import { type Action, LEADER_CLICK_TIMEOUT_MS, matches, PIN_ACTIONS } from "./keys.ts";
 import { cameAfterLeader, repeatAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
@@ -124,6 +125,29 @@ type HitOpen = { back: Omit<OmniboxOpen, "key"> } & (
   | { kind: "context"; view: LogContext }
   | { kind: "jump"; serverId: string; buffer: string; lineId: string }
 );
+
+/**
+ * The actions App runs from a key, in the order it checks the key against them. The
+ * defaults are Alt+U and Alt+W, not Ctrl+U and Ctrl+W: in the input, those clear the
+ * line and delete a word, as in a shell.
+ */
+const KEY_ORDER: Action[] = [
+  "omnibox",
+  "search",
+  "leader",
+  "settings",
+  "preview",
+  "toggleSidebar",
+  "toggleUserList",
+  "toggleHideRead",
+  "mentions",
+  "listChannels",
+  "closeBuffer",
+  // In the order the sidebar shows the pins.
+  ...PIN_ACTIONS,
+  "previousBuffer",
+  "nextBuffer",
+];
 
 export function App({
   manager,
@@ -530,6 +554,63 @@ export function App({
   }, [chatView]);
   useEffect(() => stopLeader, []);
 
+  // What a key does, also run by a click on its hint in the status bar (hintClicks).
+  const runAction = (action: Action): void => {
+    const pin = (PIN_ACTIONS as readonly Action[]).indexOf(action);
+    if (pin !== -1) return manager.selectPin(pin + 1);
+    switch (action) {
+      case "omnibox":
+        if (omniboxOpen) setOmnibox(null);
+        else openOmnibox();
+        return;
+      case "search":
+        return openSearch("");
+      case "settings":
+        return openSettings();
+      case "preview":
+        return openPreview();
+      case "toggleSidebar":
+        return toggleSidebar();
+      case "toggleUserList":
+        return toggleNicklist();
+      case "toggleHideRead":
+        return toggleHideRead();
+      case "mentions":
+        return openMentions();
+      case "listChannels": {
+        const serverId = snapshot.active?.serverId;
+        if (serverId) openChannels(serverId, "");
+        return;
+      }
+      case "closeBuffer":
+        return manager.closeActive();
+      case "previousBuffer":
+        return manager.cycleBuffer(-1);
+      case "nextBuffer":
+        return manager.cycleBuffer(1);
+    }
+  };
+  // Which actions work now, by key or by a click on their hint. The image preview takes
+  // every key. The omnibox, the Context view and the settings take their own keys
+  // (Esc, scrolling), but Ctrl+O and Ctrl+F. The leader works in the chat view only.
+  const available = (action: HintAction): boolean => {
+    if (previewOpen) return false;
+    if (omniboxOpen || context || settingsOpen) return action === "omnibox" || action === "search";
+    return action !== "leader" || chatView;
+  };
+  // A click on a key hint in the status bar, for people without a keyboard: it does
+  // what the key does, but starts no repeat after the leader (no key to repeat). Like
+  // the key after the leader, it ends the leader's wait first, and "Esc cancel" does
+  // only that. "^X more" waits longer than the key.
+  const hintClicks: HintClicks = {
+    runs: available,
+    run: (action) => {
+      stopLeader();
+      if (action === "leader") startLeader(LEADER_CLICK_TIMEOUT_MS);
+      else if (action !== "cancel") runAction(action);
+    },
+  };
+
   useKeys((key) => {
     // The key right after the leader ends the wait, whatever the key does.
     const afterLeader = cameAfterLeader(key);
@@ -553,80 +634,21 @@ export function App({
     // The image preview takes every other key: any key closes it.
     if (previewOpen) return false;
     // Right after the leader, only the keys after it count, such as "<leader>w".
+    // Ctrl+P / Ctrl+N are not here: they belong to the input (sent-line history).
     const is = (action: Action) => matches(key, action, afterLeader);
-    if (is("omnibox")) {
-      if (omniboxOpen) setOmnibox(null);
-      else openOmnibox();
-      return true;
-    }
-    if (is("search")) {
-      openSearch("");
-      return true;
-    }
-    // The Context view and the settings take their own keys (Esc, scrolling).
-    if (omniboxOpen || context || settingsOpen) return false;
-
-    if (chatView && !afterLeader && is("leader")) {
-      startLeader();
-      return true;
-    }
-    if (is("settings")) {
-      openSettings();
-      return true;
-    }
-    if (is("preview")) {
-      openPreview();
-      return true;
-    }
-    if (is("toggleSidebar")) {
-      toggleSidebar();
-      return true;
-    }
-    // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
-    if (is("toggleUserList")) {
-      toggleNicklist();
-      return true;
-    }
-    if (is("toggleHideRead")) {
-      toggleHideRead();
-      return true;
-    }
-    if (is("mentions")) {
-      openMentions();
-      return true;
-    }
-    if (is("listChannels")) {
-      const serverId = snapshot.active?.serverId;
-      if (serverId) openChannels(serverId, "");
-      return true;
-    }
-    // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
-    if (is("closeBuffer")) {
-      manager.closeActive();
-      return true;
-    }
-    // The pins, in the order the sidebar shows them.
-    const pin = pinFor(key, afterLeader);
-    if (pin !== undefined) {
-      manager.selectPin(pin);
-      return true;
-    }
-    // Ctrl+X Up, then Up alone for a moment: see repeatAfterLeader.
-    if (is("previousBuffer")) {
-      manager.cycleBuffer(-1);
-      if (afterLeader) repeatAfterLeader(key);
-      return true;
-    }
-    if (is("nextBuffer")) {
-      manager.cycleBuffer(1);
-      if (afterLeader) repeatAfterLeader(key);
-      return true;
-    }
-    // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
-
+    const action = KEY_ORDER.find(is);
     // A key after the leader is used up, also when it does nothing, such as Esc: it
     // must not type into the input. opencode does the same.
-    return afterLeader;
+    if (!action) return afterLeader;
+    if (!available(action)) return false;
+    if (action === "leader") {
+      if (!afterLeader) startLeader();
+      return true;
+    }
+    runAction(action);
+    // Ctrl+X Up, then Up alone for a moment: see repeatAfterLeader.
+    if (afterLeader && (action === "previousBuffer" || action === "nextBuffer")) repeatAfterLeader(key);
+    return true;
   }, { afterLeader: true });
 
   const activeServer = snapshot.active
@@ -848,6 +870,7 @@ export function App({
               copied={copied}
               quitPending={quitPending}
               lagThreshold={lagThreshold}
+              onHint={hintClicks}
             />
           </>
         )}

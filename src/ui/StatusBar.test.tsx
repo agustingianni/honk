@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, onTestFinished, test } from "bun:test";
 import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { server as testServer } from "../testFixtures.ts";
+import { cellOf, server as testServer } from "../testFixtures.ts";
 import type { ServerState } from "../types.ts";
 import type { Copied } from "./useSelectionCopy.ts";
 import { SETTINGS } from "../settings.ts";
 import { StatusBar } from "./StatusBar.tsx";
 import { theme } from "../theme.ts";
+import { glyphs } from "./glyphs.ts";
+import { DOUBLE_CLICK_MS, stopClickClock } from "./Clickable.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
@@ -138,5 +140,116 @@ describe("the lag (#367)", () => {
   test("a server that is not connected shows no lag", async () => {
     const bar = await render("connecting", { lagMs: 3000 });
     expect(bar).not.toContain("lag");
+  });
+});
+
+describe("a click on a key hint", () => {
+  /**
+   * The status bar with every panel and `pinCount` pins, and the actions its clicks ask
+   * for. Hints of the actions in `idle` do nothing now.
+   */
+  async function clicks({ pinCount = 3, idle = [] as string[] } = {}) {
+    const asked: string[] = [];
+    const width = 140;
+    const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
+      <StatusBar
+        server={testServer("lab", [], { status: "connected" })}
+        width={width}
+        sidebarFits
+        nicklistFits
+        pinCount={pinCount}
+        copied={null}
+        update={null}
+        lagThreshold={false}
+        onHint={{ run: (action) => void asked.push(action), runs: (action) => !idle.includes(action) }}
+      />,
+      { width, height: 3 },
+    );
+    destroy = () => act(() => renderer.destroy());
+    await act(async () => {
+      await renderOnce();
+    });
+    const rows = captureCharFrame().split("\n");
+    const click = async (words: string, dx = 0) => {
+      const { x, y } = cellOf(rows, words, 0, dx);
+      await act(() => mockMouse.click(x, y));
+    };
+    /** The text lit under the mouse when it is over `words` + `dx`: drawn on the accent color. */
+    const litOver = async (words: string, dx = 0) => {
+      const { x, y } = cellOf(rows, words, 0, dx);
+      await act(() => mockMouse.moveTo(x, y));
+      await act(async () => {
+        await renderOnce();
+      });
+      const accent = parseColor(theme.accent);
+      return captureSpans()
+        .lines.flatMap((l) => l.spans)
+        .filter((sp) => sp.bg.equals(accent))
+        .map((sp) => sp.text)
+        .join("");
+    };
+    return { click, asked, litOver };
+  }
+
+  // A click this soon after another is taken as the second press of a double-click.
+  const pause = () => act(() => Bun.sleep(DOUBLE_CLICK_MS + 10));
+
+  test("asks for the hint's action", async () => {
+    const { click, asked } = await clicks();
+    await click("^B sidebar");
+    await pause();
+    await click("users", 2);
+    await pause();
+    await click("^X more");
+    expect(asked).toEqual(["toggleSidebar", "toggleUserList", "leader"]);
+  });
+
+  test("a second click right after one does nothing, wherever it lands: the hints may have moved", async () => {
+    const { click, asked } = await clicks();
+    // The clock stands still: the second click stays "right after" on a slow machine.
+    onTestFinished(stopClickClock());
+    await click("^B sidebar");
+    await click("users", 2);
+    expect(asked).toEqual(["toggleSidebar"]);
+  });
+
+  test("with one pin, Alt+1 pin selects it", async () => {
+    const { click, asked } = await clicks({ pinCount: 1 });
+    await click("Alt+1 pin");
+    expect(asked).toEqual(["pin1"]);
+  });
+
+  test("a hint whose action does nothing now takes no click", async () => {
+    const { click, asked } = await clicks({ idle: ["toggleSidebar"] });
+    await click("^B sidebar");
+    await pause();
+    await click("^O omnibox");
+    expect(asked).toEqual(["omnibox"]);
+  });
+
+  test("on the switch hint, the key up goes up and the rest goes down", async () => {
+    const { click, asked } = await clicks();
+    const [up, down] = glyphs.upDown.split("/");
+    await click(`+${up}`, 1);
+    await pause();
+    await click(`${down} switch`);
+    await pause();
+    await click("switch", 2);
+    expect(asked).toEqual(["previousBuffer", "nextBuffer", "nextBuffer"]);
+  });
+
+  test("on the switch hint, the arrow a click would take lights up, not half the hint", async () => {
+    const { litOver } = await clicks();
+    const [up, down] = glyphs.upDown.split("/") as [string, string];
+    expect(await litOver(`+${up}`, 0)).toBe(up);
+    expect(await litOver("switch", 2)).toBe(down);
+  });
+
+  test("a hint that names several keys, or quit, asks for nothing", async () => {
+    const { click, asked } = await clicks();
+    await click("pins", 1);
+    await pause();
+    await click("quit", 1);
+    expect(asked).toEqual([]);
   });
 });
